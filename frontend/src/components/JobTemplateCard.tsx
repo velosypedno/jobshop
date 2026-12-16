@@ -6,7 +6,8 @@ import GrainIcon from '@mui/icons-material/Grain'
 import TimerIcon from '@mui/icons-material/Timer'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
-import { DagNetworkGraph } from './DagNetworkGraph'
+import { DagNetworkGraph } from './graph/DagNetworkGraph'
+import type { JobTemplateError } from '../api/errors'
 
 interface Operation {
   id: number
@@ -29,19 +30,22 @@ interface JobTemplate {
 
 export function JobTemplateCard({
   template,
-  machineColorMap
+  machineColorMap,
+  templateError,
 }: {
-  template: JobTemplate;
+  template: JobTemplate
   machineColorMap: Record<number, string>
+  templateError?: JobTemplateError | null
 }) {
   const [expanded, setExpanded] = useState(false)
-  const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph') // За замовчуванням показуємо граф
+  const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph')
+  const hasErrors = Boolean(templateError)
 
   return (
     <Paper
       elevation={0}
       sx={{
-        border: '1px solid #dadce0',
+        border: hasErrors ? '1px solid #f28b82' : '1px solid #dadce0',
         borderRadius: '8px',
         background: '#ffffff',
         overflow: 'hidden',
@@ -75,9 +79,25 @@ export function JobTemplateCard({
             <AccountTreeIcon fontSize="small" />
           </Box>
           <Box>
-            <Typography sx={{ fontSize: '16px', fontWeight: 600, color: '#202124' }}>
-              {template.name}
-            </Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <Typography sx={{ fontSize: '16px', fontWeight: 600, color: '#202124' }}>
+                {template.name.trim() ? template.name : '(unnamed template)'}
+              </Typography>
+              {hasErrors && (
+                <Chip
+                  label="Has validation errors"
+                  size="small"
+                  sx={{
+                    height: '20px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    backgroundColor: '#fce8e6',
+                    color: '#c5221f',
+                    borderRadius: '4px',
+                  }}
+                />
+              )}
+            </Box>
             <Typography sx={{ fontSize: '12px', color: '#5f6368' }}>
               ID: {template.id} • {template.operations.length} operations • {template.edges.length} dependencies
             </Typography>
@@ -129,6 +149,7 @@ export function JobTemplateCard({
               operations={template.operations}
               edges={template.edges}
               machineColorMap={machineColorMap}
+              templateError={templateError}
             />
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

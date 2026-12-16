@@ -5,6 +5,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility'
 import { MachineConfigCard } from './MachineConfigCard'
 import { JobTemplateCard } from './JobTemplateCard'
 import { buildMachineColorMap } from '../utils/colorUtils'
+import type { FactoryConfigErrorDetails, JobTemplateError } from '../api/errors'
 
 export interface FactoryConfigData {
   machines: Array<{ type_id: number; type_name: string; count: number }>
@@ -16,12 +17,25 @@ export interface FactoryConfigData {
   }>
 }
 
-export function FactoryConfigViewer({ configData }: { configData: FactoryConfigData }) {
+interface FactoryConfigViewerProps {
+  configData: FactoryConfigData
+  validationError?: FactoryConfigErrorDetails | null
+}
+
+export function FactoryConfigViewer({ configData, validationError }: FactoryConfigViewerProps) {
   const [showRawJson, setShowRawJson] = useState(false)
 
   const machineColorMap = useMemo(() => {
     return buildMachineColorMap(configData?.machines || [])
   }, [configData?.machines])
+
+  const templateErrorsByIndex = useMemo(() => {
+    const map = new Map<number, JobTemplateError>()
+    for (const jtErr of validationError?.job_template_errors ?? []) {
+      map.set(jtErr.index, jtErr)
+    }
+    return map
+  }, [validationError])
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -95,6 +109,7 @@ export function FactoryConfigViewer({ configData }: { configData: FactoryConfigD
                   key={`${template.id}-${idx}`}
                   template={template}
                   machineColorMap={machineColorMap}
+                  templateError={templateErrorsByIndex.get(idx) ?? null}
                 />
               ))}
             </Box>

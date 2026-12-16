@@ -174,7 +174,10 @@ export function DetailPage() {
       )}
 
       {/* Visual & Raw JSON Viewer */}
-      <FactoryConfigViewer configData={config.config as FactoryConfigData} />
+      <FactoryConfigViewer
+        configData={config.config as FactoryConfigData}
+        validationError={config.validation_error}
+      />
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
