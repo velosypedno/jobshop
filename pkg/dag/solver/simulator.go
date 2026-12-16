@@ -1,4 +1,4 @@
-package simulator
+package solver
 
 import (
 	"time"
@@ -6,18 +6,17 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-type SimulationResult struct {
-	Cost     float64
-	Solution core.Solution
+type simulationResult struct {
+	cost     float64
+	solution core.Solution
 }
 
-type FactorySimulator struct {
+type factorySimulator struct {
 	ops     []*core.Operation
-	problem *core.Problem // to access machines, jobs and start time
+	problem *core.Problem
 }
 
-// Be sure that problem will not be changed, so you do not need to do copy
-func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
+func newFactorySimulator(problem *core.Problem) *factorySimulator {
 	opsAmount := 0
 	for _, job := range problem.Jobs {
 		opsAmount += len(job.Ops)
@@ -30,27 +29,23 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 		}
 	}
 
-	sim := &FactorySimulator{
+	return &factorySimulator{
 		ops:     ops,
 		problem: problem,
 	}
-	return sim
 }
 
-// Use to identidy how long should be slice of weigths of operations for simulation
-func (s *FactorySimulator) TotalOperations() int {
+func (s *factorySimulator) totalOperations() int {
 	return len(s.ops)
 }
 
-// Simulate constructs a schedule using the provided priority weights for each operation
-// Algorithm chose ready operations with the highest priority (LOWER weight values represent HIGHER priority)
-// Then add new operaions to ready list if it is possible
-//
-// Expects len(weights) match with TotalOperations(). If len is not the same it will panic
-func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
+// simulate constructs a schedule using the provided priority weights for each operation.
+// Lower weight values represent higher priority.
+// Expects len(weights) == totalOperations().
+func (s *factorySimulator) simulate(weights []float64) *simulationResult {
 	total := len(s.ops)
 	if total == 0 {
-		return &SimulationResult{Solution: core.NewSolution()}
+		return &simulationResult{solution: core.NewSolution()}
 	}
 
 	currentInDegrees := make([]int, total)
@@ -59,7 +54,6 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 	}
 
 	readyList := make([]core.OpID, 0, total)
-
 	for index, deg := range currentInDegrees {
 		if deg == 0 {
 			readyList = append(readyList, core.OpID(index))
@@ -67,7 +61,7 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 	}
 
 	sess := newSession(s.problem.Machines)
-	var finishOffset time.Duration = 0
+	var finishOffset time.Duration
 
 	for len(readyList) > 0 {
 		mostPrioritized := 0
@@ -82,7 +76,7 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 		readyList[mostPrioritized] = readyList[len(readyList)-1]
 		readyList = readyList[:len(readyList)-1]
 
-		opSolution := sess.FindOpSulotion(op)
+		opSolution := sess.findOpSolution(op)
 
 		if opSolution.Period.End() > finishOffset {
 			finishOffset = opSolution.Period.End()
@@ -94,11 +88,10 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 				readyList = append(readyList, successorOpID)
 			}
 		}
-
 	}
 
-	return &SimulationResult{
-		Cost:     finishOffset.Seconds(),
-		Solution: sess.Solution,
+	return &simulationResult{
+		cost:     finishOffset.Seconds(),
+		solution: sess.solution,
 	}
 }

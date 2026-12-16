@@ -231,12 +231,12 @@ func addSolutionSeries(chart *charts.Custom, solution *core.Solution, startTime 
 	}
 }
 
-func formatStrategyDescription(report engine.Report) string {
-	execTime := report.StrategyMetrics.SchedulingTime.Round(time.Millisecond).String()
+func formatSolverDescription(report engine.Report) string {
+	execTime := report.SolverMetrics.SchedulingTime.Round(time.Millisecond).String()
 	makespan := report.SolutionMetrics.MakeSpan.String()
 	utilization := fmt.Sprintf("%.1f%%", report.SolutionMetrics.UtilizationLevel*100)
 
-	line1 := fmt.Sprintf("STRATEGY: %s", strings.ToUpper(report.StrategyMetrics.StrategyType))
+	line1 := fmt.Sprintf("SOLVER: %s", strings.ToUpper(report.SolverMetrics.SolverType))
 
 	line2 := fmt.Sprintf("TIME: %s  │  MAKESPAN: %s  │  UTILIZATION: %s",
 		execTime, makespan, utilization)
@@ -247,7 +247,7 @@ func formatStrategyDescription(report engine.Report) string {
 			"%s",
 		line1,
 		line2,
-		report.StrategyMetrics.StrategyDescription,
+		report.SolverMetrics.SolverDescription,
 	)
 }
 
@@ -262,11 +262,11 @@ func GenerateFromSolutions(
 
 	page := components.NewPage()
 	page.SetLayout(components.PageNoneLayout)
-	page.PageTitle = "Multi-Strategy Comparison"
+	page.PageTitle = "Multi-Solver Comparison"
 
 	for _, r := range reports {
 		period := r.Solution.GetPeriod()
-		description := formatStrategyDescription(r)
+		description := formatSolverDescription(r)
 
 		chart := createBaseCustomChart(problem.Machines, period, startTime, description)
 		addSolutionSeries(chart, r.Solution, startTime, problemCtx)

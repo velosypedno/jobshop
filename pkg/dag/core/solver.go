@@ -1,7 +1,7 @@
 package core
 
-type Strategy interface {
-	Plan(*Problem) Solution
+type Solver interface {
+	Solve(*Problem) Solution
 	Type() string
 	Name() string
 	Description() string

@@ -1,4 +1,4 @@
-package simulator
+package solver
 
 import (
 	"sort"
@@ -7,41 +7,32 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-type MachineTimeSlots map[core.MachineID][]core.Period
-type MachineTypeIndex map[core.MachineType][]core.MachineID
+type machineTimeSlots map[core.MachineID][]core.Period
+type machineTypeIndex map[core.MachineType][]core.MachineID
 
 type session struct {
-	occupiedMap      MachineTimeSlots
-	machineTypeIndex MachineTypeIndex
-
-	Solution core.Solution
+	occupiedMap      machineTimeSlots
+	machineTypeIndex machineTypeIndex
+	solution         core.Solution
 }
 
 func newSession(machines []*core.Machine) *session {
-	timeSlotsMap := make(map[core.MachineID][]core.Period)
+	timeSlotsMap := make(map[core.MachineID][]core.Period, len(machines))
+	typeIdx := make(map[core.MachineType][]core.MachineID)
+
 	for _, machine := range machines {
 		timeSlotsMap[machine.ID] = []core.Period{}
+		typeIdx[machine.Type] = append(typeIdx[machine.Type], machine.ID)
 	}
 
-	machineTypeIndex := make(map[core.MachineType][]core.MachineID)
-	for _, machine := range machines {
-		machineTypeIndex[machine.Type] = append(machineTypeIndex[machine.Type], machine.ID)
-	}
-
-	solution := core.Solution{
-		OperationMap: make(map[core.OpID]core.OpSolution),
-	}
 	return &session{
 		occupiedMap:      timeSlotsMap,
-		machineTypeIndex: machineTypeIndex,
-
-		Solution: solution,
+		machineTypeIndex: typeIdx,
+		solution:         core.NewSolution(),
 	}
 }
 
-func (s *session) FindOpSulotion(
-	op *core.Operation,
-) core.OpSolution {
+func (s *session) findOpSolution(op *core.Operation) core.OpSolution {
 	startOffset := s.getReadyOffset(op)
 	targetMachineIDs := s.machineTypeIndex[op.MachineType]
 
@@ -64,7 +55,7 @@ func (s *session) FindOpSulotion(
 		MachineID: bestMachineID,
 	}
 
-	s.Solution.OperationMap[op.ID] = opSolution
+	s.solution.OperationMap[op.ID] = opSolution
 	s.occupiedMap[bestMachineID] = append(s.occupiedMap[bestMachineID], bestPeriod)
 
 	return opSolution
@@ -78,7 +69,7 @@ func (s *session) findEarliestGap(startOffset time.Duration, duration time.Durat
 	candidateOffset := startOffset
 
 	for _, slot := range occupied {
-		if slot.End() < candidateOffset || slot.End() == candidateOffset {
+		if slot.End() <= candidateOffset {
 			continue
 		}
 
@@ -101,12 +92,12 @@ func (s *session) findEarliestGap(startOffset time.Duration, duration time.Durat
 }
 
 func (s *session) getReadyOffset(op *core.Operation) time.Duration {
-	var readyOffset time.Duration = 0
+	var readyOffset time.Duration
 
 	for _, predecessorID := range op.Predecessors {
-		if predecessorOpSoluiton, ok := s.Solution.OperationMap[predecessorID]; ok {
-			if predecessorOpSoluiton.Period.End() > readyOffset {
-				readyOffset = predecessorOpSoluiton.Period.End()
+		if predecessorOpSolution, ok := s.solution.OperationMap[predecessorID]; ok {
+			if predecessorOpSolution.Period.End() > readyOffset {
+				readyOffset = predecessorOpSolution.Period.End()
 			}
 		}
 	}

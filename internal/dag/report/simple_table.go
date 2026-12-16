@@ -21,16 +21,16 @@ func (f *SimpleTableReporter) format(results []engine.Report) (string, error) {
 	var buf strings.Builder
 	w := tabwriter.NewWriter(&buf, 0, 0, 3, ' ', tabwriter.TabIndent)
 
-	fmt.Fprintln(w, "Strategy\tType\tMakeSpan\tUtil %\tSched Time")
-	fmt.Fprintln(w, "--------\t----\t--------\t------\t----------")
+	fmt.Fprintln(w, "Solver\tType\tMakeSpan\tUtil %\tSched Time")
+	fmt.Fprintln(w, "------\t----\t--------\t------\t----------")
 
 	for _, res := range results {
 		_, err := fmt.Fprintf(w, "%s\t%s\t%v\t%.2f%%\t%v\n",
-			res.StrategyMetrics.StrategyName,
-			res.StrategyMetrics.StrategyType,
+			res.SolverMetrics.SolverName,
+			res.SolverMetrics.SolverType,
 			res.SolutionMetrics.MakeSpan,
 			res.SolutionMetrics.UtilizationLevel*100,
-			res.StrategyMetrics.SchedulingTime,
+			res.SolverMetrics.SchedulingTime,
 		)
 		if err != nil {
 			return "", err

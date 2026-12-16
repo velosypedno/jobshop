@@ -11,7 +11,7 @@ import (
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/internal/dag/report"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/strategy"
+	"github.com/velosypedno/jobshop/pkg/dag/solver"
 )
 
 func main() {
@@ -73,8 +73,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	randomStrategy := strategy.RandomStrategy{}
-	e := engine.New(&randomStrategy)
+	randomSolver := solver.NewRandom()
+	e := engine.New(randomSolver)
 
 	r, err := e.Solve(problem)
 	if err != nil {

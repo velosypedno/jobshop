@@ -9,15 +9,15 @@ import (
 
 type Report struct {
 	Solution        *core.Solution
-	StrategyMetrics StrategyMetrics
+	SolverMetrics   SolverMetrics
 	SolutionMetrics SolutionMetrics
 }
 
-type StrategyMetrics struct {
-	StrategyType        string
-	StrategyName        string
-	StrategyDescription string
-	SchedulingTime      time.Duration
+type SolverMetrics struct {
+	SolverType        string
+	SolverName        string
+	SolverDescription string
+	SchedulingTime    time.Duration
 }
 
 type SolutionMetrics struct {
@@ -25,31 +25,31 @@ type SolutionMetrics struct {
 	UtilizationLevel float64
 }
 
-var ErrNoStrategySet = errors.New("no strategy set")
+var ErrNoSolverSet = errors.New("no solver set")
 
 type Engine struct {
-	strategy core.Strategy
+	solver core.Solver
 }
 
-func New(strategy core.Strategy) *Engine {
+func New(solver core.Solver) *Engine {
 	return &Engine{
-		strategy: strategy,
+		solver: solver,
 	}
 }
 
 func (e *Engine) Solve(p *core.Problem) (Report, error) {
-	if e.strategy == nil {
-		return Report{}, ErrNoStrategySet
+	if e.solver == nil {
+		return Report{}, ErrNoSolverSet
 	}
 
 	startPlanning := time.Now()
-	solution := e.strategy.Plan(p)
+	solution := e.solver.Solve(p)
 
-	metaInfo := StrategyMetrics{
-		StrategyName:        e.strategy.Name(),
-		StrategyType:        e.strategy.Type(),
-		StrategyDescription: e.strategy.Description(),
-		SchedulingTime:      time.Since(startPlanning),
+	metaInfo := SolverMetrics{
+		SolverName:        e.solver.Name(),
+		SolverType:        e.solver.Type(),
+		SolverDescription: e.solver.Description(),
+		SchedulingTime:    time.Since(startPlanning),
 	}
 
 	workflowPeriod := solution.GetPeriod()
@@ -65,7 +65,7 @@ func (e *Engine) Solve(p *core.Problem) (Report, error) {
 			MakeSpan:         makeSpan,
 			UtilizationLevel: utilization,
 		},
-		StrategyMetrics: metaInfo,
+		SolverMetrics: metaInfo,
 	}
 
 	return report, nil
