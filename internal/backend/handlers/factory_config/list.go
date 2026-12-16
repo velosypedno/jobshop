@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"go.uber.org/zap"
 )
@@ -19,13 +20,13 @@ type listFactoryConfigsResponse struct {
 	Items []getFactoryConfigResponse `json:"items"`
 }
 
-func NewListFactoryConfigsHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewListHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		records, err := repo.List(c.Request.Context())
 		if err != nil {
 			err = fmt.Errorf("list factory configs handler: failed to list: %w", err)
 			logger.Error("failed to list factory configs", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to list factory configs", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to list factory configs", nil)
 			return
 		}
 
@@ -35,7 +36,7 @@ func NewListFactoryConfigsHandler(repo listFactoryConfigsRepo, logger *zap.Logge
 			if err != nil {
 				err = fmt.Errorf("list factory configs handler: failed to marshal config: %w", err)
 				logger.Error("failed to marshal config", zap.Error(err))
-				respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to marshal config", nil)
+				handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to marshal config", nil)
 				return
 			}
 

@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -31,27 +32,27 @@ type getFactoryConfigResponse struct {
 	Config          json.RawMessage          `json:"config"`
 }
 
-func NewGetFactoryConfigHandler(repo getFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(repo getFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		idParam := c.Param("id")
 		id, err := uuid.Parse(idParam)
 		if err != nil {
 			err = fmt.Errorf("get factory config handler: invalid uuid format: %w", err)
 			logger.Warn("invalid uuid format", zap.Error(err))
-			respondError(c, http.StatusBadRequest, ErrCodeInvalidUUID, "invalid uuid format", nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidUUID, "invalid uuid format", nil)
 			return
 		}
 
 		record, err := repo.GetByID(c.Request.Context(), id)
 		if errors.Is(err, sql.ErrNoRows) {
 			logger.Warn("factory config not found", zap.String("id", idParam))
-			respondError(c, http.StatusNotFound, ErrCodeNotFound, "factory config not found", nil)
+			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "factory config not found", nil)
 			return
 		}
 		if err != nil {
 			err = fmt.Errorf("get factory config handler: failed to get by id: %w", err)
 			logger.Error("failed to get factory config", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to get factory config", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to get factory config", nil)
 			return
 		}
 
@@ -59,7 +60,7 @@ func NewGetFactoryConfigHandler(repo getFactoryConfigRepo, logger *zap.Logger) g
 		if err != nil {
 			err = fmt.Errorf("get factory config handler: failed to marshal config: %w", err)
 			logger.Error("failed to marshal config", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to marshal config", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to marshal config", nil)
 			return
 		}
 

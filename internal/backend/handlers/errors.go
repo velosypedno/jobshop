@@ -20,7 +20,7 @@ type ErrorResponse struct {
 	Details any       `json:"details,omitempty"`
 }
 
-func respondError(c *gin.Context, status int, code ErrorCode, message string, details any) {
+func RespondError(c *gin.Context, status int, code ErrorCode, message string, details any) {
 	c.JSON(status, ErrorResponse{
 		Error:   code,
 		Message: message,

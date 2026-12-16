@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"go.uber.org/zap"
@@ -20,19 +21,19 @@ type createFactoryConfigRequestBody struct {
 	Config   json.RawMessage `json:"config"`
 }
 
-func NewCreateFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewCreateHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req createFactoryConfigRequestBody
 		if err := c.ShouldBindJSON(&req); err != nil {
 			err = fmt.Errorf("create factory config handler: failed to decode request body: %w", err)
 			logger.Warn("failed to decode request body", zap.Error(err))
-			respondError(c, http.StatusBadRequest, ErrCodeInvalidRequestBody, "invalid request body", nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, "invalid request body", nil)
 			return
 		}
 
 		if len(bytes.TrimSpace(req.Config)) == 0 {
 			logger.Warn("missing config field in request body")
-			respondError(c, http.StatusBadRequest, ErrCodeInvalidRequestBody, "config field is required", nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, "config field is required", nil)
 			return
 		}
 
@@ -41,7 +42,7 @@ func NewCreateFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Log
 			parsed, err := uuid.Parse(*req.ParentID)
 			if err != nil {
 				logger.Warn("invalid parent_id uuid format", zap.Error(err))
-				respondError(c, http.StatusBadRequest, ErrCodeInvalidUUID, "invalid parent_id uuid format", nil)
+				handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidUUID, "invalid parent_id uuid format", nil)
 				return
 			}
 			parentID = &parsed
@@ -51,14 +52,14 @@ func NewCreateFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Log
 		if err != nil {
 			err = fmt.Errorf("create factory config handler: failed to parse config json: %w", err)
 			logger.Warn("failed to parse config json", zap.Error(err))
-			respondError(c, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
 			return
 		}
 
 		isValid, cfgErr, err := validateFactoryConfig(config)
 		if err != nil {
 			logger.Error("failed to initialize manufactory", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to validate factory configuration", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to validate factory configuration", nil)
 			return
 		}
 
@@ -76,12 +77,12 @@ func NewCreateFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Log
 		})
 		if errors.Is(err, repos.ErrParentFactoryConfigNotFound) {
 			logger.Warn("parent factory config not found", zap.Any("parent_id", parentID))
-			respondError(c, http.StatusNotFound, ErrCodeNotFound, "parent factory config not found", nil)
+			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "parent factory config not found", nil)
 			return
 		}
 		if err != nil {
 			logger.Error("failed to create factory config", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create factory config", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to create factory config", nil)
 			return
 		}
 

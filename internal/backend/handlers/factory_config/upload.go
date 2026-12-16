@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -25,13 +26,13 @@ type createFactoryConfigResponse struct {
 	ValidationError *core.FactoryConfigError `json:"validation_error"`
 }
 
-func NewUploadFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewUploadHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		file, _, err := c.Request.FormFile("file")
 		if err != nil {
 			err = fmt.Errorf("upload factory config handler: failed to get file from form: %w", err)
 			logger.Warn("failed to get file from form", zap.Error(err))
-			respondError(c, http.StatusBadRequest, ErrCodeMissingFile, "failed to get file from form", nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeMissingFile, "failed to get file from form", nil)
 			return
 		}
 		defer file.Close()
@@ -41,7 +42,7 @@ func NewUploadFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Log
 			parsed, err := uuid.Parse(parentIDParam)
 			if err != nil {
 				logger.Warn("invalid parent_id uuid format", zap.Error(err))
-				respondError(c, http.StatusBadRequest, ErrCodeInvalidUUID, "invalid parent_id uuid format", nil)
+				handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidUUID, "invalid parent_id uuid format", nil)
 				return
 			}
 			parentID = &parsed
@@ -51,14 +52,14 @@ func NewUploadFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Log
 		if err != nil {
 			err = fmt.Errorf("upload factory config handler: failed to parse json: %w", err)
 			logger.Warn("failed to parse json", zap.Error(err))
-			respondError(c, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
 			return
 		}
 
 		isValid, cfgErr, err := validateFactoryConfig(config)
 		if err != nil {
 			logger.Error("failed to initialize manufactory", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to validate factory configuration", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to validate factory configuration", nil)
 			return
 		}
 
@@ -76,12 +77,12 @@ func NewUploadFactoryConfigHandler(repo createFactoryConfigRepo, logger *zap.Log
 		})
 		if errors.Is(err, repos.ErrParentFactoryConfigNotFound) {
 			logger.Warn("parent factory config not found", zap.Any("parent_id", parentID))
-			respondError(c, http.StatusNotFound, ErrCodeNotFound, "parent factory config not found", nil)
+			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "parent factory config not found", nil)
 			return
 		}
 		if err != nil {
 			logger.Error("failed to create factory config", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to create factory config", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to create factory config", nil)
 			return
 		}
 

@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -20,7 +21,7 @@ func TestValidateFactoryConfigHandler(t *testing.T) {
 
 	t.Run("ValidConfigReturns200IsValidTrue", func(t *testing.T) {
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/validate", NewValidateFactoryConfigHandler(logger))
+		router.POST("/api/v1/factory-configs/validate", NewValidateHandler(logger))
 
 		payload := `{
 			"machines": [
@@ -53,7 +54,7 @@ func TestValidateFactoryConfigHandler(t *testing.T) {
 
 	t.Run("InvalidDomainConfigReturns200IsValidFalseWithDetails", func(t *testing.T) {
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/validate", NewValidateFactoryConfigHandler(logger))
+		router.POST("/api/v1/factory-configs/validate", NewValidateHandler(logger))
 
 		payload := `{
 			"machines": [],
@@ -89,7 +90,7 @@ func TestValidateFactoryConfigHandler(t *testing.T) {
 
 	t.Run("MalformedJSONReturns400", func(t *testing.T) {
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/validate", NewValidateFactoryConfigHandler(logger))
+		router.POST("/api/v1/factory-configs/validate", NewValidateHandler(logger))
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/factory-configs/validate", bytes.NewBufferString(`{broken`))
 		req.Header.Set("Content-Type", "application/json")
@@ -98,8 +99,8 @@ func TestValidateFactoryConfigHandler(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeInvalidJSON, resp.Error)
+		assert.Equal(t, handlers.ErrCodeInvalidJSON, resp.Error)
 	})
 }

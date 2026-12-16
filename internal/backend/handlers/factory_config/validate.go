@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -27,20 +28,20 @@ func validateFactoryConfig(config core.FactoryConfig) (bool, *core.FactoryConfig
 	return true, nil, nil
 }
 
-func NewValidateFactoryConfigHandler(logger *zap.Logger) gin.HandlerFunc {
+func NewValidateHandler(logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		config, err := parser.ParseFactoryConfig(c.Request.Body)
 		if err != nil {
 			err = fmt.Errorf("validate factory config handler: failed to parse json: %w", err)
 			logger.Warn("failed to parse json", zap.Error(err))
-			respondError(c, http.StatusBadRequest, ErrCodeInvalidJSON, err.Error(), nil)
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
 			return
 		}
 
 		isValid, cfgErr, err := validateFactoryConfig(config)
 		if err != nil {
 			logger.Error("failed to initialize manufactory", zap.Error(err))
-			respondError(c, http.StatusInternalServerError, ErrCodeInternalError, "failed to validate factory configuration", nil)
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to validate factory configuration", nil)
 			return
 		}
 

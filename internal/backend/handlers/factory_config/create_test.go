@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -26,7 +27,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
 
 		body := `{
 			"name": "Derived v2",
@@ -74,7 +75,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
 
 		body := `{
 			"name": "WIP Draft",
@@ -120,7 +121,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 	t.Run("MissingConfigFieldReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/factory-configs", bytes.NewBufferString(`{"name":"NoConfig"}`))
 		req.Header.Set("Content-Type", "application/json")
@@ -130,15 +131,15 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.False(t, repo.called)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeInvalidRequestBody, resp.Error)
+		assert.Equal(t, handlers.ErrCodeInvalidRequestBody, resp.Error)
 	})
 
 	t.Run("UnknownParentIDReturns404", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{err: repos.ErrParentFactoryConfigNotFound}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
 
 		body := `{"parent_id":"` + uuid.New().String() + `","config":{"machines":[],"job_templates":[]}}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/factory-configs", bytes.NewBufferString(body))
@@ -147,8 +148,8 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		router.ServeHTTP(rec, req)
 
 		assert.Equal(t, http.StatusNotFound, rec.Code)
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeNotFound, resp.Error)
+		assert.Equal(t, handlers.ErrCodeNotFound, resp.Error)
 	})
 }

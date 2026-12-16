@@ -12,7 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kelseyhightower/envconfig"
 	_ "github.com/lib/pq"
-	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	factoryconfig "github.com/velosypedno/jobshop/internal/backend/handlers/factory_config"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -183,12 +183,12 @@ func (a *App) setupRouter() *gin.Engine {
 	{
 		factoryConfigs := v1.Group("/factory-configs")
 		{
-			factoryConfigs.POST("", handlers.NewCreateFactoryConfigHandler(factoryConfigRepo, a.l))
-			factoryConfigs.POST("/upload", handlers.NewUploadFactoryConfigHandler(factoryConfigRepo, a.l))
-			factoryConfigs.POST("/validate", handlers.NewValidateFactoryConfigHandler(a.l))
-			factoryConfigs.GET("", handlers.NewListFactoryConfigsHandler(factoryConfigRepo, a.l))
-			factoryConfigs.GET("/:id", handlers.NewGetFactoryConfigHandler(factoryConfigRepo, a.l))
-			factoryConfigs.DELETE("/:id", handlers.NewDeleteFactoryConfigHandler(factoryConfigRepo, a.l))
+			factoryConfigs.POST("", factoryconfig.NewCreateHandler(factoryConfigRepo, a.l))
+			factoryConfigs.POST("/upload", factoryconfig.NewUploadHandler(factoryConfigRepo, a.l))
+			factoryConfigs.POST("/validate", factoryconfig.NewValidateHandler(a.l))
+			factoryConfigs.GET("", factoryconfig.NewListHandler(factoryConfigRepo, a.l))
+			factoryConfigs.GET("/:id", factoryconfig.NewGetHandler(factoryConfigRepo, a.l))
+			factoryConfigs.DELETE("/:id", factoryconfig.NewDeleteHandler(factoryConfigRepo, a.l))
 		}
 
 	}

@@ -1,4 +1,4 @@
-package handlers
+package factoryconfig
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -74,7 +75,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		payload := `{
 			"machines": [
@@ -120,7 +121,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		payload := `{
 			"machines": [
@@ -190,7 +191,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	t.Run("MissingFileReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		req := newMultipartUploadRequest(t, "", nil, "NoFile", "")
 		rec := httptest.NewRecorder()
@@ -199,15 +200,15 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.False(t, repo.called)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeMissingFile, resp.Error)
+		assert.Equal(t, handlers.ErrCodeMissingFile, resp.Error)
 	})
 
 	t.Run("InvalidParentIDReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		req := newMultipartUploadRequest(t, "config.json", []byte(`{}`), "", "not-a-uuid")
 		rec := httptest.NewRecorder()
@@ -216,15 +217,15 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.False(t, repo.called)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeInvalidUUID, resp.Error)
+		assert.Equal(t, handlers.ErrCodeInvalidUUID, resp.Error)
 	})
 
 	t.Run("UnknownParentIDReturns404", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{err: repos.ErrParentFactoryConfigNotFound}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		req := newMultipartUploadRequest(t, "config.json", []byte(`{"machines":[],"job_templates":[]}`), "", uuid.New().String())
 		rec := httptest.NewRecorder()
@@ -233,15 +234,15 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 		assert.True(t, repo.called)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeNotFound, resp.Error)
+		assert.Equal(t, handlers.ErrCodeNotFound, resp.Error)
 	})
 
 	t.Run("MalformedJSONReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		req := newMultipartUploadRequest(t, "broken.json", []byte(`{not valid json`), "", "")
 		rec := httptest.NewRecorder()
@@ -250,15 +251,15 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.False(t, repo.called)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeInvalidJSON, resp.Error)
+		assert.Equal(t, handlers.ErrCodeInvalidJSON, resp.Error)
 	})
 
 	t.Run("RepoFailureReturns500", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{err: errors.New("db down")}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadFactoryConfigHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 
 		req := newMultipartUploadRequest(t, "config.json", []byte(`{"machines":[],"job_templates":[]}`), "", "")
 		rec := httptest.NewRecorder()
@@ -267,8 +268,8 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.True(t, repo.called)
 
-		var resp ErrorResponse
+		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		assert.Equal(t, ErrCodeInternalError, resp.Error)
+		assert.Equal(t, handlers.ErrCodeInternalError, resp.Error)
 	})
 }
