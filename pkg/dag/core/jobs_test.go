@@ -1,7 +1,6 @@
 package core
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -13,7 +12,7 @@ import (
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-// buildLinearTemplate creates a chain: 1 → 2 → … → n
+// buildLinearTemplate creates a chain: 1 -> 2 -> … -> n
 func buildLinearTemplate(n int) JobGraphTemplate {
 	t := InitJobTemplate("linear")
 	for i := 1; i <= n; i++ {
@@ -172,47 +171,44 @@ func TestAddEdge(main *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TestValidateTemplate
+// TestAnalyzeOperationsTopology
 // ─────────────────────────────────────────────────────────────────────────────
 
-func TestValidateTemplate(main *testing.T) {
+func TestAnalyzeOperationsTopology(main *testing.T) {
 	main.Run("Valid", func(t *testing.T) {
 		t.Run("EmptyTemplate", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("empty")
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			assert.NoError(t, err)
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.DuplicateEdges)
+			assert.Empty(t, res.Cycles)
 		})
 
 		t.Run("SingleOpNoEdges", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("t")
 			tmpl.AddOpTemplate(OpTemplate{ID: 1})
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			assert.NoError(t, err)
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.DuplicateEdges)
+			assert.Empty(t, res.Cycles)
 		})
 
 		t.Run("LinearChain", func(t *testing.T) {
-			// Arrange
 			tmpl := buildLinearTemplate(4)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			assert.NoError(t, err)
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.DuplicateEdges)
+			assert.Empty(t, res.Cycles)
 		})
 
 		t.Run("DiamondDAG", func(t *testing.T) {
-			// Arrange — diamond: 1 → {2,3} → 4
+			// diamond: 1 -> {2,3} -> 4
 			tmpl := InitJobTemplate("diamond")
 			for i := OpTemplateID(1); i <= 4; i++ {
 				tmpl.AddOpTemplate(OpTemplate{ID: i})
@@ -222,15 +218,15 @@ func TestValidateTemplate(main *testing.T) {
 			tmpl.AddEdge(2, 4)
 			tmpl.AddEdge(3, 4)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			assert.NoError(t, err)
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.DuplicateEdges)
+			assert.Empty(t, res.Cycles)
 		})
 
 		t.Run("MultipleRoots", func(t *testing.T) {
-			// Arrange — two sources converge: 1 → 3, 2 → 3
+			// two sources converge: 1 -> 3, 2 -> 3
 			tmpl := InitJobTemplate("multi-root")
 			for i := OpTemplateID(1); i <= 3; i++ {
 				tmpl.AddOpTemplate(OpTemplate{ID: i})
@@ -238,98 +234,120 @@ func TestValidateTemplate(main *testing.T) {
 			tmpl.AddEdge(1, 3)
 			tmpl.AddEdge(2, 3)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			assert.NoError(t, err)
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.DuplicateEdges)
+			assert.Empty(t, res.Cycles)
 		})
 
 		t.Run("LongChain100Nodes", func(t *testing.T) {
-			// Arrange
 			tmpl := buildLinearTemplate(100)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			assert.NoError(t, err)
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.DuplicateEdges)
+			assert.Empty(t, res.Cycles)
 		})
 	})
 
 	main.Run("InvalidEdges", func(t *testing.T) {
 		t.Run("MissingFromNode", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("t")
 			tmpl.AddOpTemplate(OpTemplate{ID: 2})
 			tmpl.AddEdge(1, 2) // ID 1 does not exist
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
+			require.Len(t, res.UnknownEdgeOps, 1)
+			assert.Equal(t, UnknownEdgeOpError{
+				EdgeIndex:   0,
+				From:        1,
+				To:          2,
+				MissingFrom: true,
+				MissingTo:   false,
+			}, res.UnknownEdgeOps[0])
 		})
 
 		t.Run("MissingToNode", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("t")
 			tmpl.AddOpTemplate(OpTemplate{ID: 1})
 			tmpl.AddEdge(1, 99) // ID 99 does not exist
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
+			require.Len(t, res.UnknownEdgeOps, 1)
+			assert.Equal(t, UnknownEdgeOpError{
+				EdgeIndex:   0,
+				From:        1,
+				To:          99,
+				MissingFrom: false,
+				MissingTo:   true,
+			}, res.UnknownEdgeOps[0])
 		})
 
 		t.Run("BothNodesMissing", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("t")
 			tmpl.AddEdge(10, 20) // neither 10 nor 20 exists
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
+			require.Len(t, res.UnknownEdgeOps, 1)
+			assert.Equal(t, UnknownEdgeOpError{
+				EdgeIndex:   0,
+				From:        10,
+				To:          20,
+				MissingFrom: true,
+				MissingTo:   true,
+			}, res.UnknownEdgeOps[0])
+		})
+
+		t.Run("DuplicateEdges", func(t *testing.T) {
+			tmpl := InitJobTemplate("t")
+			tmpl.AddOpTemplate(OpTemplate{ID: 1})
+			tmpl.AddOpTemplate(OpTemplate{ID: 2})
+			tmpl.AddOpTemplate(OpTemplate{ID: 3})
+			tmpl.AddEdge(1, 2) // index 0
+			tmpl.AddEdge(2, 3) // index 1
+			tmpl.AddEdge(1, 2) // index 2
+			tmpl.AddEdge(1, 2) // index 3
+
+			res := tmpl.analyzeOperationsTopology()
+
+			assert.Empty(t, res.UnknownEdgeOps)
+			assert.Empty(t, res.Cycles)
+			assert.Equal(t, []DuplicateEdgeError{
+				{From: 1, To: 2, EdgeIndices: []int{0, 2, 3}},
+			}, res.DuplicateEdges)
 		})
 	})
 
 	main.Run("Cycles", func(t *testing.T) {
 		t.Run("SelfLoop", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("t")
 			tmpl.AddOpTemplate(OpTemplate{ID: 1})
 			tmpl.AddEdge(1, 1)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
-			assert.True(t, errors.Is(err, ErrCycleInGraph))
+			assert.Equal(t, [][]OpTemplateID{{1}}, res.Cycles)
 		})
 
 		t.Run("TwoNodeCycle", func(t *testing.T) {
-			// Arrange
 			tmpl := InitJobTemplate("t")
 			tmpl.AddOpTemplate(OpTemplate{ID: 1})
 			tmpl.AddOpTemplate(OpTemplate{ID: 2})
 			tmpl.AddEdge(1, 2)
 			tmpl.AddEdge(2, 1)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
-			assert.True(t, errors.Is(err, ErrCycleInGraph))
+			assert.Equal(t, [][]OpTemplateID{{1, 2}}, res.Cycles)
 		})
 
 		t.Run("ThreeNodeCycle", func(t *testing.T) {
-			// Arrange — 1 → 2 → 3 → 1
+			// 1 -> 2 -> 3 -> 1
 			tmpl := InitJobTemplate("t")
 			for i := OpTemplateID(1); i <= 3; i++ {
 				tmpl.AddOpTemplate(OpTemplate{ID: i})
@@ -338,31 +356,88 @@ func TestValidateTemplate(main *testing.T) {
 			tmpl.AddEdge(2, 3)
 			tmpl.AddEdge(3, 1)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
-			assert.True(t, errors.Is(err, ErrCycleInGraph))
+			assert.Equal(t, [][]OpTemplateID{{1, 2, 3}}, res.Cycles)
 		})
 
 		t.Run("CycleWithExtraNodes", func(t *testing.T) {
-			// Arrange — node 4 is a valid source; nodes 1→2→3→1 form a cycle
+			// node 4 is a valid source; nodes 1->2->3->1 form a cycle; node 5 is a sink
 			tmpl := InitJobTemplate("t")
-			for i := OpTemplateID(1); i <= 4; i++ {
+			for i := OpTemplateID(1); i <= 5; i++ {
 				tmpl.AddOpTemplate(OpTemplate{ID: i})
 			}
 			tmpl.AddEdge(4, 1)
 			tmpl.AddEdge(1, 2)
 			tmpl.AddEdge(2, 3)
 			tmpl.AddEdge(3, 1)
+			tmpl.AddEdge(3, 5)
 
-			// Act
-			err := tmpl.validateOperationsTopology()
+			res := tmpl.analyzeOperationsTopology()
 
-			// Assert
-			require.Error(t, err)
-			assert.True(t, errors.Is(err, ErrCycleInGraph))
+			assert.Equal(t, [][]OpTemplateID{{1, 2, 3}}, res.Cycles)
+		})
+
+		t.Run("MultipleDisjointSCCsAndSelfLoop", func(t *testing.T) {
+			// SCC 1: {1, 2}
+			// SCC 2: {4} (self-loop)
+			// SCC 3: {5, 6, 7}
+			// Acyclic nodes: 3, 8
+			tmpl := InitJobTemplate("multi-scc")
+			for i := OpTemplateID(1); i <= 8; i++ {
+				tmpl.AddOpTemplate(OpTemplate{ID: i})
+			}
+			tmpl.AddEdge(1, 2)
+			tmpl.AddEdge(2, 1)
+			tmpl.AddEdge(2, 3)
+			tmpl.AddEdge(3, 4)
+			tmpl.AddEdge(4, 4)
+			tmpl.AddEdge(4, 5)
+			tmpl.AddEdge(5, 6)
+			tmpl.AddEdge(6, 7)
+			tmpl.AddEdge(7, 5)
+			tmpl.AddEdge(7, 8)
+
+			res := tmpl.analyzeOperationsTopology()
+
+			assert.Equal(t, [][]OpTemplateID{
+				{1, 2},
+				{4},
+				{5, 6, 7},
+			}, res.Cycles)
+		})
+
+		t.Run("OverlappingFigureEightCyclesFormSingleSCC", func(t *testing.T) {
+			// 1 -> 2 -> 3 -> 1 and 3 -> 4 -> 5 -> 3 share vertex 3 => single SCC {1,2,3,4,5}
+			tmpl := InitJobTemplate("figure8")
+			for i := OpTemplateID(1); i <= 5; i++ {
+				tmpl.AddOpTemplate(OpTemplate{ID: i})
+			}
+			tmpl.AddEdge(1, 2)
+			tmpl.AddEdge(2, 3)
+			tmpl.AddEdge(3, 1)
+			tmpl.AddEdge(3, 4)
+			tmpl.AddEdge(4, 5)
+			tmpl.AddEdge(5, 3)
+
+			res := tmpl.analyzeOperationsTopology()
+
+			assert.Equal(t, [][]OpTemplateID{{1, 2, 3, 4, 5}}, res.Cycles)
+		})
+
+		t.Run("FindsCyclesEvenWhenInvalidEdgesExist", func(t *testing.T) {
+			tmpl := InitJobTemplate("mixed")
+			tmpl.AddOpTemplate(OpTemplate{ID: 1})
+			tmpl.AddOpTemplate(OpTemplate{ID: 2})
+			tmpl.AddEdge(1, 99) // invalid edge
+			tmpl.AddEdge(1, 2)
+			tmpl.AddEdge(2, 1)
+
+			res := tmpl.analyzeOperationsTopology()
+
+			require.Len(t, res.UnknownEdgeOps, 1)
+			assert.Equal(t, OpTemplateID(99), res.UnknownEdgeOps[0].To)
+			assert.Equal(t, [][]OpTemplateID{{1, 2}}, res.Cycles)
 		})
 	})
 }

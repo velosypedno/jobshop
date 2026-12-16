@@ -45,8 +45,13 @@
 //	Problem
 //
 //	// Error Details
-//	ErrUnknownOpTemplateDetail
-//	ErrMissingMachineTypeDetail
+//	FactoryConfigError
+//	MachineConfigError
+//	DuplicateJobTemplateIDError
+//	JobTemplateError
+//	OpTemplateError
+//	UnknownEdgeOpError
+//	DuplicateEdgeError
 //	ErrUnknownJobTemplateDetail
 //
 // ## Main Functions & Methods
@@ -58,7 +63,7 @@
 //
 //	// Factory Construction
 //	NewMachine(id MachineID, machineType MachineType, machineName string) Machine
-//	NewManufactory(machineConfigs []MachineConfigEntry, jobTemplates []JobGraphTemplate) (*Manufactory, error)
+//	NewManufactory(factoryConfig FactoryConfig) (*Manufactory, error)
 //
 //	// Problem Generation
 //	(*Manufactory).NewProblem(orders []OrderEntry) (*Problem, error)

@@ -1,7 +1,9 @@
 package core
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -47,60 +49,136 @@ func (j *JobGraphTemplate) AddEdge(from, to OpTemplateID) {
 	j.Edges = append(j.Edges, OpTemplateDependencyEdge{from, to})
 }
 
-func (t *JobGraphTemplate) validateOperationsTopology() error {
-	// check all edge endpoint IDs exist
-	for _, edge := range t.Edges {
-		if _, ok := t.Ops[edge.From]; !ok {
-			return &ErrUnknownOpTemplateDetail{ID: edge.From}
+type topologyAnalysis struct {
+	UnknownEdgeOps []UnknownEdgeOpError
+	DuplicateEdges []DuplicateEdgeError
+	Cycles         [][]OpTemplateID
+}
+
+func (t *JobGraphTemplate) analyzeOperationsTopology() topologyAnalysis {
+	var res topologyAnalysis
+
+	edgeOccurrences := make(map[OpTemplateDependencyEdge][]int, len(t.Edges))
+	adj := make(map[OpTemplateID][]OpTemplateID, len(t.Ops))
+	selfLoops := make(map[OpTemplateID]bool)
+
+	for i, edge := range t.Edges {
+		edgeOccurrences[edge] = append(edgeOccurrences[edge], i)
+
+		_, fromExists := t.Ops[edge.From]
+		_, toExists := t.Ops[edge.To]
+		if !fromExists || !toExists {
+			res.UnknownEdgeOps = append(res.UnknownEdgeOps, UnknownEdgeOpError{
+				EdgeIndex:   i,
+				From:        edge.From,
+				To:          edge.To,
+				MissingFrom: !fromExists,
+				MissingTo:   !toExists,
+			})
+			continue
 		}
-		if _, ok := t.Ops[edge.To]; !ok {
-			return &ErrUnknownOpTemplateDetail{ID: edge.To}
+
+		if edge.From == edge.To {
+			selfLoops[edge.From] = true
+		}
+
+		if len(edgeOccurrences[edge]) == 1 {
+			adj[edge.From] = append(adj[edge.From], edge.To)
 		}
 	}
 
-	// detect cycles via Kahn's algorithm
-	inDegreeMap := make(map[OpTemplateID]int, len(t.Ops))
-	for _, opTemplate := range t.Ops {
-		inDegreeMap[opTemplate.ID] = 0
-	}
-	for _, edge := range t.Edges {
-		inDegreeMap[edge.To]++
-	}
-
-	successorsMap := make(map[OpTemplateID][]OpTemplateID)
-	for _, edge := range t.Edges {
-		successorsMap[edge.From] = append(successorsMap[edge.From], edge.To)
-	}
-
-	sources := []OpTemplateID{}
-	for opTemplateID, inDegreeValue := range inDegreeMap {
-		if inDegreeValue == 0 {
-			sources = append(sources, opTemplateID)
+	for edge, indices := range edgeOccurrences {
+		if len(indices) > 1 {
+			res.DuplicateEdges = append(res.DuplicateEdges, DuplicateEdgeError{
+				From:        edge.From,
+				To:          edge.To,
+				EdgeIndices: indices,
+			})
 		}
 	}
-	unvisited := len(inDegreeMap) - len(sources)
-	for {
-		if len(sources) == 0 {
-			break
+	slices.SortFunc(res.DuplicateEdges, func(a, b DuplicateEdgeError) int {
+		return cmp.Compare(a.EdgeIndices[0], b.EdgeIndices[0])
+	})
+
+	nodes := make([]OpTemplateID, 0, len(t.Ops))
+	for id := range t.Ops {
+		nodes = append(nodes, id)
+	}
+	slices.Sort(nodes)
+	for id := range adj {
+		slices.Sort(adj[id])
+	}
+
+	res.Cycles = findCyclicSCCs(nodes, adj, selfLoops)
+
+	return res
+}
+
+func findCyclicSCCs(
+	nodes []OpTemplateID,
+	adj map[OpTemplateID][]OpTemplateID,
+	selfLoops map[OpTemplateID]bool,
+) [][]OpTemplateID {
+	var (
+		nextIndex int
+		indices   = make(map[OpTemplateID]int, len(nodes))
+		lowlink   = make(map[OpTemplateID]int, len(nodes))
+		onStack   = make(map[OpTemplateID]bool, len(nodes))
+		stack     = make([]OpTemplateID, 0, len(nodes))
+		cycles    [][]OpTemplateID
+	)
+
+	var strongConnect func(v OpTemplateID)
+	strongConnect = func(v OpTemplateID) {
+		indices[v] = nextIndex
+		lowlink[v] = nextIndex
+		nextIndex++
+		stack = append(stack, v)
+		onStack[v] = true
+
+		for _, w := range adj[v] {
+			if _, visited := indices[w]; !visited {
+				strongConnect(w)
+				if lowlink[w] < lowlink[v] {
+					lowlink[v] = lowlink[w]
+				}
+			} else if onStack[w] {
+				if indices[w] < lowlink[v] {
+					lowlink[v] = indices[w]
+				}
+			}
 		}
 
-		source := sources[0]
-		sources = sources[1:]
-		successorsTemplatesIDs := successorsMap[source]
-		for _, successorTemplateID := range successorsTemplatesIDs {
-			inDegreeMap[successorTemplateID]--
-			if inDegreeMap[successorTemplateID] == 0 {
-				unvisited--
-				sources = append(sources, successorTemplateID)
+		if lowlink[v] == indices[v] {
+			var scc []OpTemplateID
+			for {
+				w := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				onStack[w] = false
+				scc = append(scc, w)
+				if w == v {
+					break
+				}
+			}
+
+			if len(scc) > 1 || (len(scc) == 1 && selfLoops[scc[0]]) {
+				slices.Sort(scc)
+				cycles = append(cycles, scc)
 			}
 		}
 	}
 
-	if unvisited != 0 {
-		return ErrCycleInGraph
+	for _, v := range nodes {
+		if _, visited := indices[v]; !visited {
+			strongConnect(v)
+		}
 	}
 
-	return nil
+	slices.SortFunc(cycles, func(a, b []OpTemplateID) int {
+		return cmp.Compare(a[0], b[0])
+	})
+
+	return cycles
 }
 
 // allow machines with different names, but equal types

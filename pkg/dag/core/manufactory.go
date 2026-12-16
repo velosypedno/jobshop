@@ -1,8 +1,10 @@
 package core
 
 import (
+	"cmp"
 	"encoding/json"
-	"fmt"
+	"slices"
+	"strings"
 )
 
 // readonly
@@ -16,49 +18,128 @@ type Manufactory struct {
 	templates map[JobTemplateID]JobGraphTemplate
 }
 
-// No checks or constraints for machineConfigs are needed.
-//
-// 1. We do not check MachineType for uniqueness.
-//
-// 2. So allowed entries with the same MachineType, but different names.
-//
-// 3. Even entirely duplicated MachineConfigEntry are allowed, they will not ruin invariants, and will not cause errors
 func NewManufactory(factoryConfig FactoryConfig) (*Manufactory, error) {
 	f := &Manufactory{}
+	var cfgErr FactoryConfigError
+
+	if len(factoryConfig.MachineConfigs) == 0 {
+		cfgErr.EmptyMachineConfigs = true
+	}
 
 	machineTypeSet := make(map[MachineType]struct{}, len(factoryConfig.MachineConfigs))
 
-	// create machines and set of available MachineTypes
+	// parse machines and build set of available MachineTypes
 	var machineCounter int
-	for _, mConf := range factoryConfig.MachineConfigs {
-		mType := mConf.Type
-		machineTypeSet[mType] = struct{}{}
-
-		for i := 0; i < mConf.Count; i++ {
-			machineCounter++
-			m := NewMachine(MachineID(machineCounter), mType, mConf.Name)
-			f.machines = append(f.machines, &m)
+	for i, mConf := range factoryConfig.MachineConfigs {
+		mcErr := MachineConfigError{
+			Index:       i,
+			MachineType: mConf.Type,
+			Name:        mConf.Name,
+			Count:       mConf.Count,
 		}
-	}
+		if strings.TrimSpace(mConf.Name) == "" {
+			mcErr.EmptyName = true
+		}
+		if mConf.Count <= 0 {
+			mcErr.InvalidCount = true
+		}
+		if mcErr.HasErrors() {
+			cfgErr.MachineConfigErrors = append(cfgErr.MachineConfigErrors, mcErr)
+		}
 
-	// check for missing machine type
-	for _, jobTemplate := range factoryConfig.JobTemplates {
-		for _, opTemplate := range jobTemplate.Ops {
-			if _, ok := machineTypeSet[opTemplate.MachineType]; !ok {
-				return nil, &ErrMissingMachineTypeDetail{MachineType: opTemplate.MachineType}
+		if mConf.Count > 0 {
+			machineTypeSet[mConf.Type] = struct{}{}
+			for j := 0; j < mConf.Count; j++ {
+				machineCounter++
+				m := NewMachine(MachineID(machineCounter), mConf.Type, mConf.Name)
+				f.machines = append(f.machines, &m)
 			}
 		}
 	}
 
-	// check for right topology of operations in template
-	f.templates = make(map[JobTemplateID]JobGraphTemplate)
-	for _, jobTemplate := range factoryConfig.JobTemplates {
-		err := jobTemplate.validateOperationsTopology()
-		if err != nil {
-			return nil, fmt.Errorf("manufactory initialization: %w", err)
+	if len(factoryConfig.JobTemplates) == 0 {
+		cfgErr.EmptyJobTemplates = true
+	}
+
+	jobTemplateIndices := make(map[JobTemplateID][]int, len(factoryConfig.JobTemplates))
+
+	for i, jobTemplate := range factoryConfig.JobTemplates {
+		jobTemplateIndices[jobTemplate.ID] = append(jobTemplateIndices[jobTemplate.ID], i)
+
+		jtErr := JobTemplateError{
+			Index:         i,
+			JobTemplateID: jobTemplate.ID,
+			Name:          jobTemplate.Name,
 		}
+		if strings.TrimSpace(jobTemplate.Name) == "" {
+			jtErr.EmptyName = true
+		}
+		if len(jobTemplate.Ops) == 0 {
+			jtErr.EmptyOps = true
+		}
+
+		// Inspect operations in deterministic map-key order.
+		opKeys := make([]OpTemplateID, 0, len(jobTemplate.Ops))
+		for k := range jobTemplate.Ops {
+			opKeys = append(opKeys, k)
+		}
+		slices.Sort(opKeys)
+
+		for _, mapKey := range opKeys {
+			op := jobTemplate.Ops[mapKey]
+			opErr := OpTemplateError{
+				MapKey: mapKey,
+				OpID:   op.ID,
+				Name:   op.Name,
+			}
+			if mapKey != op.ID {
+				opErr.IDMismatch = true
+			}
+			if strings.TrimSpace(op.Name) == "" {
+				opErr.EmptyName = true
+			}
+			if op.ProcessingTime <= 0 {
+				opErr.InvalidProcessingTime = true
+				opErr.ProcessingTime = op.ProcessingTime
+			}
+			if _, ok := machineTypeSet[op.MachineType]; !ok {
+				mt := op.MachineType
+				opErr.MissingMachineType = &mt
+			}
+			if opErr.HasErrors() {
+				jtErr.OpErrors = append(jtErr.OpErrors, opErr)
+			}
+		}
+
+		topo := jobTemplate.analyzeOperationsTopology()
+		jtErr.UnknownEdgeOps = topo.UnknownEdgeOps
+		jtErr.DuplicateEdges = topo.DuplicateEdges
+		jtErr.Cycles = topo.Cycles
+
+		if jtErr.HasErrors() {
+			cfgErr.JobTemplateErrors = append(cfgErr.JobTemplateErrors, jtErr)
+		}
+	}
+
+	for id, indices := range jobTemplateIndices {
+		if len(indices) > 1 {
+			cfgErr.DuplicateJobTemplateIDs = append(cfgErr.DuplicateJobTemplateIDs, DuplicateJobTemplateIDError{
+				JobTemplateID: id,
+				Indices:       indices,
+			})
+		}
+	}
+	slices.SortFunc(cfgErr.DuplicateJobTemplateIDs, func(a, b DuplicateJobTemplateIDError) int {
+		return cmp.Compare(a.JobTemplateID, b.JobTemplateID)
+	})
+
+	if cfgErr.HasErrors() {
+		return nil, &cfgErr
+	}
+
+	f.templates = make(map[JobTemplateID]JobGraphTemplate, len(factoryConfig.JobTemplates))
+	for _, jobTemplate := range factoryConfig.JobTemplates {
 		f.templates[jobTemplate.ID] = jobTemplate
-		fmt.Println(jobTemplate.ID)
 	}
 
 	return f, nil
