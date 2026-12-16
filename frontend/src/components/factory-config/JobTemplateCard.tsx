@@ -42,14 +42,20 @@ export function JobTemplateCard({
   machineColorMap,
   machineNameMap = {},
   templateError,
+  expanded: controlledExpanded,
+  onToggleExpand,
 }: {
   template: JobTemplate
   machineColorMap: Record<number, string>
   machineNameMap?: Record<number, string>
   templateError?: JobTemplateError | null
+  expanded?: boolean
+  onToggleExpand?: () => void
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [internalExpanded, setInternalExpanded] = useState(false)
   const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph')
+  const expanded = controlledExpanded ?? internalExpanded
+  const handleToggle = onToggleExpand ?? (() => setInternalExpanded((prev) => !prev))
   const hasErrors = Boolean(templateError)
 
   return (
@@ -63,8 +69,17 @@ export function JobTemplateCard({
         transition: 'all 0.2s',
       }}
     >
-      {/* Header */}
+      {/* Clickable Header */}
       <Box
+        onClick={handleToggle}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            handleToggle()
+          }
+        }}
         sx={{
           p: '20px',
           display: 'flex',
@@ -72,6 +87,9 @@ export function JobTemplateCard({
           alignItems: 'center',
           backgroundColor: '#f8f9fa',
           borderBottom: expanded ? '1px solid #e0e0e0' : 'none',
+          cursor: 'pointer',
+          transition: 'background-color 150ms ease',
+          '&:hover': { backgroundColor: '#f1f3f4' },
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -118,7 +136,10 @@ export function JobTemplateCard({
 
         <Button
           size="small"
-          onClick={() => setExpanded(!expanded)}
+          onClick={(e) => {
+            e.stopPropagation()
+            handleToggle()
+          }}
           endIcon={expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
           sx={{ textTransform: 'none', color: '#1a73e8', fontWeight: 500 }}
         >

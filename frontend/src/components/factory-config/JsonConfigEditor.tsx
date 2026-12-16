@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Box, Button, TextField, Typography } from '@mui/material'
 
 interface JsonConfigEditorProps {
@@ -12,6 +13,23 @@ interface JsonConfigEditorProps {
   onSave: () => void
 }
 
+function getJsonSyntaxStatus(raw: string): { valid: boolean; error?: string; lineCount: number } {
+  const lineCount = raw ? raw.split('\n').length : 0
+  if (!raw.trim()) {
+    return { valid: false, error: 'JSON is empty', lineCount }
+  }
+  try {
+    JSON.parse(raw)
+    return { valid: true, lineCount }
+  } catch (err) {
+    return {
+      valid: false,
+      error: err instanceof Error ? err.message : 'Invalid JSON syntax',
+      lineCount,
+    }
+  }
+}
+
 export function JsonConfigEditor({
   name,
   jsonText,
@@ -23,6 +41,31 @@ export function JsonConfigEditor({
   onValidate,
   onSave,
 }: JsonConfigEditorProps) {
+  const syntaxStatus = useMemo(() => getJsonSyntaxStatus(jsonText), [jsonText])
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      const textarea = e.currentTarget
+      const start = textarea.selectionStart
+      const end = textarea.selectionEnd
+      const next = `${jsonText.slice(0, start)}  ${jsonText.slice(end)}`
+      onJsonChange(next)
+      requestAnimationFrame(() => {
+        textarea.selectionStart = start + 2
+        textarea.selectionEnd = start + 2
+      })
+      return
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault()
+      if (!validating && !saving) {
+        onValidate()
+      }
+    }
+  }
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -71,6 +114,7 @@ export function JsonConfigEditor({
           component="textarea"
           value={jsonText}
           onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onJsonChange(e.target.value)}
+          onKeyDown={handleKeyDown}
           spellCheck={false}
           sx={{
             width: '100%',
@@ -80,17 +124,41 @@ export function JsonConfigEditor({
             lineHeight: 1.5,
             padding: '16px',
             borderRadius: '8px',
-            border: '1px solid #333',
+            border: syntaxStatus.valid ? '1px solid #333' : '1.5px solid #d93025',
             backgroundColor: '#1e1e1e',
             color: '#d4d4d4',
             resize: 'vertical',
             boxSizing: 'border-box',
             outline: 'none',
             '&:focus': {
-              borderColor: '#2e7d32',
+              borderColor: syntaxStatus.valid ? '#2e7d32' : '#d93025',
             },
           }}
         />
+
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+            px: '2px',
+          }}
+        >
+          {syntaxStatus.valid ? (
+            <Typography sx={{ fontSize: '12px', color: '#2e7d32', fontWeight: 500 }}>
+              ✓ Valid JSON · {syntaxStatus.lineCount} lines
+            </Typography>
+          ) : (
+            <Typography sx={{ fontSize: '12px', color: '#c5221f', fontWeight: 500 }}>
+              ✕ {syntaxStatus.error}
+            </Typography>
+          )}
+          <Typography sx={{ fontSize: '11px', color: '#80868b' }}>
+            Tab: indent · Ctrl+Enter: validate
+          </Typography>
+        </Box>
       </Box>
 
       <Box sx={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>

@@ -1,87 +1,144 @@
-import React from 'react'
-import { Box, Typography, Button } from '@mui/material'
+import React, { useState } from 'react'
+import {
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  Tooltip,
+  Typography,
+} from '@mui/material'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import CheckIcon from '@mui/icons-material/Check'
+import { useToast } from './ToastContext'
+
+interface CopyButtonProps {
+  text: string
+  label?: string
+  toastMessage?: string
+  size?: 'small' | 'medium'
+}
+
+export function CopyButton({
+  text,
+  label = 'Copy',
+  toastMessage = 'Copied to clipboard',
+  size = 'small',
+}: CopyButtonProps) {
+  const [copied, setCopied] = useState(false)
+  const { showToast } = useToast()
+
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      showToast(toastMessage, 'success')
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      showToast('Failed to copy to clipboard', 'error')
+    }
+  }
+
+  return (
+    <Tooltip title={copied ? 'Copied!' : label}>
+      <IconButton
+        size={size}
+        onClick={handleCopy}
+        aria-label={label}
+        sx={{
+          color: copied ? '#2e7d32' : '#5f6368',
+          padding: '4px',
+          '&:hover': { backgroundColor: '#e8eaed', color: '#202124' },
+        }}
+      >
+        {copied ? (
+          <CheckIcon sx={{ fontSize: '15px' }} />
+        ) : (
+          <ContentCopyIcon sx={{ fontSize: '15px' }} />
+        )}
+      </IconButton>
+    </Tooltip>
+  )
+}
 
 interface ConfirmModalProps {
   title: string
   message: string
+  confirmLabel?: string
   onConfirm: () => void
   onCancel: () => void
 }
 
-export function ConfirmModal({ title, message, onConfirm, onCancel }: ConfirmModalProps) {
+export function ConfirmModal({
+  title,
+  message,
+  confirmLabel = 'Confirm',
+  onConfirm,
+  onCancel,
+}: ConfirmModalProps) {
   return (
-    <Box
-      className="modal-overlay"
-      sx={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 1000,
+    <Dialog
+      open
+      onClose={onCancel}
+      maxWidth="xs"
+      fullWidth
+      slotProps={{
+        paper: {
+          sx: {
+            borderRadius: '12px',
+            p: '8px',
+          },
+        },
       }}
     >
-      <Box
-        className="modal-card"
-        sx={{
-          background: '#fff',
-          padding: '32px',
-          borderRadius: '12px',
-          width: '100%',
-          maxWidth: '450px',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <Typography variant="h6" className="modal-title" sx={{ margin: '0 0 12px', fontSize: '20px', color: '#202124' }}>
-          {title}
-        </Typography>
-        <Typography variant="body2" className="modal-message" sx={{ margin: '0 0 24px', fontSize: '14px', color: '#5f6368', lineHeight: 1.5 }}>
+      <DialogTitle sx={{ fontSize: '20px', fontWeight: 600, color: '#202124', pb: '8px' }}>
+        {title}
+      </DialogTitle>
+      <DialogContent sx={{ pb: '16px' }}>
+        <DialogContentText sx={{ fontSize: '14px', color: '#5f6368', lineHeight: 1.5 }}>
           {message}
-        </Typography>
-        <Box className="modal-actions" sx={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-          <Button
-            variant="outlined"
-            onClick={onCancel}
-            sx={{
-              textTransform: 'none',
-              borderColor: '#dadce0',
-              color: '#3c4043',
-              borderRadius: '6px',
-              '&:hover': { borderColor: '#b0b3b8', background: '#f8f9fa' },
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            onClick={onConfirm}
-            sx={{
-              textTransform: 'none',
-              backgroundColor: '#d93025',
-              boxShadow: 'none',
-              borderRadius: '6px',
-              '&:hover': { backgroundColor: '#c5221f', boxShadow: 'none' },
-            }}
-          >
-            Confirm
-          </Button>
-        </Box>
-      </Box>
-    </Box>
+        </DialogContentText>
+      </DialogContent>
+      <DialogActions sx={{ px: '24px', pb: '16px', gap: '8px' }}>
+        <Button
+          variant="outlined"
+          onClick={onCancel}
+          sx={{
+            textTransform: 'none',
+            borderColor: '#dadce0',
+            color: '#3c4043',
+            borderRadius: '6px',
+            '&:hover': { borderColor: '#b0b3b8', background: '#f8f9fa' },
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          onClick={onConfirm}
+          autoFocus
+          sx={{
+            textTransform: 'none',
+            backgroundColor: '#d93025',
+            boxShadow: 'none',
+            borderRadius: '6px',
+            '&:hover': { backgroundColor: '#c5221f', boxShadow: 'none' },
+          }}
+        >
+          {confirmLabel}
+        </Button>
+      </DialogActions>
+    </Dialog>
   )
 }
 
-// --- НОВІ СПІЛЬНІ КОМПОНЕНТИ ---
-
 interface PageCardProps {
   children: React.ReactNode
-  borderColor?: string // Наприклад, зелений для головної/деталей, чи червоний для помилок
+  borderColor?: string
 }
 
 export function PageCard({ children, borderColor = '#2e7d32' }: PageCardProps) {
@@ -163,10 +220,10 @@ export function PageHeader({ title, onBack, backLabel = '← Back', action }: Pa
   )
 }
 
-
 interface MetaItem {
   label: string
   value: React.ReactNode
+  copyValue?: string
 }
 
 interface MetaInfoBoxProps {
@@ -189,9 +246,28 @@ export function MetaInfoBox({ items }: MetaInfoBoxProps) {
       }}
     >
       {items.map((item, index) => (
-        <Typography key={index} component="div" sx={{ fontSize: '14px', color: '#5f6368' }}>
-          <strong>{item.label}:</strong> {item.value}
-        </Typography>
+        <Box
+          key={index}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            flexWrap: 'wrap',
+            fontSize: '14px',
+            color: '#5f6368',
+          }}
+        >
+          <Typography component="span" sx={{ fontSize: '14px', color: '#5f6368' }}>
+            <strong>{item.label}:</strong> {item.value}
+          </Typography>
+          {item.copyValue && (
+            <CopyButton
+              text={item.copyValue}
+              label={`Copy ${item.label}`}
+              toastMessage={`${item.label} copied`}
+            />
+          )}
+        </Box>
       ))}
     </Box>
   )

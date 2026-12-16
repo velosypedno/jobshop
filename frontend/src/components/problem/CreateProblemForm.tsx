@@ -106,6 +106,37 @@ export function CreateProblemForm({
     setJsonText(buildDefaultOrderJson(tmpls))
   }
 
+  const jsonSyntaxStatus = useMemo(() => {
+    if (!jsonText.trim()) return { valid: false, error: 'JSON is empty' }
+    try {
+      const parsed = JSON.parse(jsonText) as unknown
+      if (!Array.isArray(parsed)) {
+        return { valid: false, error: 'Root JSON value must be an array' }
+      }
+      return { valid: true }
+    } catch (err) {
+      return {
+        valid: false,
+        error: err instanceof Error ? err.message : 'Invalid JSON syntax',
+      }
+    }
+  }, [jsonText])
+
+  const handleJsonKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      const textarea = e.currentTarget
+      const start = textarea.selectionStart
+      const end = textarea.selectionEnd
+      const next = `${jsonText.slice(0, start)}  ${jsonText.slice(end)}`
+      setJsonText(next)
+      requestAnimationFrame(() => {
+        textarea.selectionStart = start + 2
+        textarea.selectionEnd = start + 2
+      })
+    }
+  }
+
   const handleFormatJson = () => {
     try {
       const parsed = JSON.parse(jsonText)
@@ -291,6 +322,7 @@ export function CreateProblemForm({
             component="textarea"
             value={jsonText}
             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setJsonText(e.target.value)}
+            onKeyDown={handleJsonKeyDown}
             spellCheck={false}
             sx={{
               width: '100%',
@@ -300,15 +332,27 @@ export function CreateProblemForm({
               lineHeight: 1.5,
               padding: '14px',
               borderRadius: '8px',
-              border: '1px solid #333',
+              border: jsonSyntaxStatus.valid ? '1px solid #333' : '1.5px solid #d93025',
               backgroundColor: '#1e1e1e',
               color: '#d4d4d4',
               resize: 'vertical',
               boxSizing: 'border-box',
               outline: 'none',
-              '&:focus': { borderColor: '#2e7d32' },
+              '&:focus': { borderColor: jsonSyntaxStatus.valid ? '#2e7d32' : '#d93025' },
             }}
           />
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: '2px' }}>
+            {jsonSyntaxStatus.valid ? (
+              <Typography sx={{ fontSize: '12px', color: '#2e7d32', fontWeight: 500 }}>
+                ✓ Valid JSON array
+              </Typography>
+            ) : (
+              <Typography sx={{ fontSize: '12px', color: '#c5221f', fontWeight: 500 }}>
+                ✕ {jsonSyntaxStatus.error}
+              </Typography>
+            )}
+            <Typography sx={{ fontSize: '11px', color: '#80868b' }}>Tab: indent</Typography>
+          </Box>
         </Box>
       )}
 

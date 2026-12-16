@@ -1,17 +1,33 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  InputAdornment,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/material'
+import SearchIcon from '@mui/icons-material/Search'
 import type { CreateFactoryConfigResponse, FactoryConfigItem } from '../../types'
 import { ConfirmModal, PageCard, PageHeader } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
 import { UploadConfigForm } from '../../components/factory-config/UploadConfigForm'
 import { FactoryConfigTable } from '../../components/factory-config/FactoryConfigTable'
 import { fetchFactoryConfigs, uploadFactoryConfig, deleteFactoryConfig } from '../../api/factoryConfigs'
 import { ApiError, isFactoryConfigError, toApiError } from '../../api/errors'
 
+type StatusFilter = 'all' | 'valid' | 'invalid'
+
 export function ListPage() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
+
   const [configs, setConfigs] = useState<FactoryConfigItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
@@ -20,6 +36,9 @@ export function ListPage() {
   const [actionError, setActionError] = useState<ApiError | null>(null)
   const [uploading, setUploading] = useState(false)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
   const loadConfigs = async () => {
     setLoading(true)
@@ -38,18 +57,31 @@ export function ListPage() {
     loadConfigs()
   }, [])
 
-  const handleUpload = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = e.currentTarget
-    const fileInput = form.elements.namedItem('file') as HTMLInputElement
-    const nameInput = form.elements.namedItem('name') as HTMLInputElement
+  const validCount = useMemo(() => configs.filter((c) => c.is_valid).length, [configs])
+  const invalidCount = configs.length - validCount
 
-    if (!fileInput.files || fileInput.files.length === 0) return
+  const filteredConfigs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return configs.filter((cfg) => {
+      if (statusFilter === 'valid' && !cfg.is_valid) return false
+      if (statusFilter === 'invalid' && cfg.is_valid) return false
+      if (!q) return true
+      const nameMatch = (cfg.name || '').toLowerCase().includes(q)
+      const idMatch = cfg.id.toLowerCase().includes(q)
+      return nameMatch || idMatch
+    })
+  }, [configs, searchQuery, statusFilter])
 
+  const deleteTarget = useMemo(
+    () => configs.find((c) => c.id === deleteTargetId) ?? null,
+    [configs, deleteTargetId],
+  )
+
+  const handleUpload = async (file: File, name: string): Promise<boolean> => {
     const formData = new FormData()
-    formData.append('file', fileInput.files[0])
-    if (nameInput.value) {
-      formData.append('name', nameInput.value)
+    formData.append('file', file)
+    if (name) {
+      formData.append('name', name)
     }
 
     setUploading(true)
@@ -57,13 +89,17 @@ export function ListPage() {
     setUploadedInvalid(null)
     try {
       const created = await uploadFactoryConfig(formData)
-      form.reset()
       if (!created.is_valid && created.validation_error) {
         setUploadedInvalid(created)
+        showToast('Configuration uploaded as invalid draft', 'warning')
+      } else {
+        showToast('Configuration uploaded successfully', 'success')
       }
       await loadConfigs()
+      return true
     } catch (err) {
       setUploadError(toApiError(err, 'Upload failed'))
+      return false
     } finally {
       setUploading(false)
     }
@@ -74,7 +110,8 @@ export function ListPage() {
     setActionError(null)
     try {
       await deleteFactoryConfig(deleteTargetId)
-      setConfigs(configs.filter((c) => c.id !== deleteTargetId))
+      setConfigs((prev) => prev.filter((c) => c.id !== deleteTargetId))
+      showToast('Configuration deleted', 'success')
     } catch (err) {
       setActionError(toApiError(err, 'Delete failed'))
     } finally {
@@ -106,7 +143,7 @@ export function ListPage() {
         }
       />
 
-      <UploadConfigForm uploading={uploading} onSubmit={handleUpload} />
+      <UploadConfigForm uploading={uploading} onUpload={handleUpload} />
 
       {uploadedInvalid && uploadedInvalid.validation_error && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -153,6 +190,66 @@ export function ListPage() {
         <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />
       )}
 
+      {/* Search & Status Filter Toolbar */}
+      {!loading && configs.length > 0 && (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <TextField
+            size="small"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by name or ID…"
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{
+              minWidth: '260px',
+              flex: '1 1 260px',
+              maxWidth: '380px',
+              backgroundColor: '#fff',
+              '& .MuiOutlinedInput-root': {
+                borderRadius: '6px',
+                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+              },
+            }}
+          />
+
+          <ToggleButtonGroup
+            value={statusFilter}
+            exclusive
+            onChange={(_, next: StatusFilter | null) => next && setStatusFilter(next)}
+            size="small"
+            sx={{
+              backgroundColor: '#f8f9fa',
+              '& .MuiToggleButton-root': {
+                textTransform: 'none',
+                fontSize: '12px',
+                fontWeight: 500,
+                px: '12px',
+                py: '6px',
+              },
+            }}
+          >
+            <ToggleButton value="all">All ({configs.length})</ToggleButton>
+            <ToggleButton value="valid">Valid ({validCount})</ToggleButton>
+            <ToggleButton value="invalid">Invalid ({invalidCount})</ToggleButton>
+          </ToggleButtonGroup>
+        </Box>
+      )}
+
       <Box sx={{ overflowX: 'auto' }}>
         {loading && (
           <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
@@ -170,9 +267,15 @@ export function ListPage() {
           </Typography>
         )}
 
-        {!loading && configs.length > 0 && (
+        {!loading && configs.length > 0 && filteredConfigs.length === 0 && (
+          <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
+            No configurations match your current search or filter.
+          </Typography>
+        )}
+
+        {!loading && filteredConfigs.length > 0 && (
           <FactoryConfigTable
-            configs={configs}
+            configs={filteredConfigs}
             onSelect={(id) => navigate(`/configs/${id}`)}
             onDerive={(id) => navigate(`/configs/new?parent=${id}`)}
             onDelete={(id) => setDeleteTargetId(id)}
@@ -180,10 +283,11 @@ export function ListPage() {
         )}
       </Box>
 
-      {deleteTargetId && (
+      {deleteTarget && (
         <ConfirmModal
-          title="Confirm Deletion"
-          message="Are you sure you want to delete this configuration? This action cannot be undone."
+          title="Delete Configuration"
+          message={`Are you sure you want to delete "${deleteTarget.name || 'Unnamed'}" (${deleteTarget.id.slice(0, 8)}…)? This action cannot be undone.`}
+          confirmLabel="Delete"
           onConfirm={handleDelete}
           onCancel={() => setDeleteTargetId(null)}
         />

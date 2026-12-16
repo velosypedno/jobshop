@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Box, CircularProgress } from '@mui/material'
 import { PageCard, PageHeader } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { useToast } from '../../components/common/ToastContext'
 import { CreateProblemForm } from '../../components/problem/CreateProblemForm'
 import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
 import { fetchFactoryConfigs } from '../../api/factoryConfigs'
@@ -11,6 +12,7 @@ import type { FactoryConfigItem } from '../../types'
 
 export function CreatePage() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [searchParams] = useSearchParams()
   const initialConfigId = searchParams.get('config') ?? ''
 
@@ -88,7 +90,10 @@ export function CreatePage() {
         <CreateProblemForm
           configs={configs}
           initialConfigId={initialConfigId}
-          onCreated={(createdId) => navigate(`/problems/${createdId}`)}
+          onCreated={(createdId) => {
+            showToast('Problem created successfully', 'success')
+            navigate(`/problems/${createdId}`)
+          }}
         />
       )}
     </PageCard>

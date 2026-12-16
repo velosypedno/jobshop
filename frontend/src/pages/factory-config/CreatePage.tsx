@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Box, Chip, CircularProgress, Divider, Typography } from '@mui/material'
 import { PageCard, PageHeader } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigViewer, type FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
 import { JsonConfigEditor } from '../../components/factory-config/JsonConfigEditor'
 import { ValidationResultPanel } from '../../components/factory-config/ValidationResultPanel'
@@ -23,6 +24,7 @@ interface ValidatedSnapshot {
 
 export function CreatePage() {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [searchParams] = useSearchParams()
   const parentId = searchParams.get('parent')
 
@@ -152,6 +154,12 @@ export function CreatePage() {
         parent_id: parentId || null,
         config: parsedConfig,
       })
+      showToast(
+        created.is_valid
+          ? 'Configuration saved successfully'
+          : 'Configuration saved as invalid draft',
+        created.is_valid ? 'success' : 'warning',
+      )
       navigate(`/configs/${created.id}`)
     } catch (err) {
       setSaveError(toApiError(err, 'Failed to save configuration'))

@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom'
 import { Box, Button, Chip, CircularProgress, TextField, Typography } from '@mui/material'
 import { ConfirmModal, MetaInfoBox, PageCard, PageHeader } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { useToast } from '../../components/common/ToastContext'
 import { ProblemSummaryViewer } from '../../components/problem/ProblemSummaryViewer'
 import type { FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
 import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
@@ -14,6 +15,7 @@ import type { FactoryConfigItem, ProblemItem } from '../../types'
 export function DetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { showToast } = useToast()
 
   const [problem, setProblem] = useState<ProblemItem | null>(null)
   const [nameInput, setNameInput] = useState('')
@@ -59,6 +61,7 @@ export function DetailPage() {
       await updateProblemName(id, nextName)
       setProblem({ ...problem, name: nextName })
       setNameInput(nextName || '')
+      showToast('Problem name updated', 'success')
     } catch (err) {
       setActionError(toApiError(err, 'Failed to update problem name'))
     } finally {
@@ -71,6 +74,7 @@ export function DetailPage() {
     setActionError(null)
     try {
       await deleteProblem(id)
+      showToast('Problem deleted', 'success')
       navigate('/problems')
     } catch (err) {
       setActionError(toApiError(err, 'Failed to delete problem'))
@@ -201,8 +205,12 @@ export function DetailPage() {
 
       <MetaInfoBox
         items={[
-          { label: 'Problem ID', value: problem.id },
-          { label: 'Factory Config ID', value: problem.factory_config_id },
+          { label: 'Problem ID', value: problem.id, copyValue: problem.id },
+          {
+            label: 'Factory Config ID',
+            value: problem.factory_config_id,
+            copyValue: problem.factory_config_id,
+          },
           { label: 'Created At', value: new Date(problem.created_at).toLocaleString() },
         ]}
       />
@@ -216,7 +224,8 @@ export function DetailPage() {
       {showDeleteModal && (
         <ConfirmModal
           title="Delete Problem"
-          message="Are you sure you want to delete this problem?"
+          message={`Are you sure you want to delete "${problem.name || `Problem ${problem.id.slice(0, 8)}…`}"? This action cannot be undone.`}
+          confirmLabel="Delete"
           onConfirm={handleDelete}
           onCancel={() => setShowDeleteModal(false)}
         />

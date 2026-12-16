@@ -16,6 +16,7 @@ import { buildLayoutedGraph } from './dagLayout'
 import { customNodeTypes } from './MachineNode'
 import { customEdgeTypes } from './CustomEdges'
 import { exportGraphImage, type GraphExportFormat } from './graphExport'
+import { useToast } from '../common/ToastContext'
 
 export interface DagNetworkGraphProps {
   operations: GraphOperation[]
@@ -106,6 +107,7 @@ function FlowContent({
 }: DagNetworkGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const { getNodes, getNodesBounds } = useReactFlow()
+  const { showToast } = useToast()
   const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null)
   const [exporting, setExporting] = useState(false)
 
@@ -145,13 +147,15 @@ function FlowContent({
           fileNameBase: exportFileName || 'dag-topology-graph',
           hasCycles: validationIndex.cycles.length > 0,
         })
+        showToast(`Exported graph as ${format.toUpperCase()}`, 'success')
       } catch (err) {
         console.error(`Failed to export graph as ${format}`, err)
+        showToast(`Failed to export graph as ${format.toUpperCase()}`, 'error')
       } finally {
         setExporting(false)
       }
     },
-    [getNodes, getNodesBounds, exportFileName, validationIndex.cycles.length],
+    [getNodes, getNodesBounds, exportFileName, validationIndex.cycles.length, showToast],
   )
 
   if (!renderability.canRender) {

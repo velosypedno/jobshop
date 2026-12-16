@@ -17,6 +17,7 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree'
 import type { OrderEntry, ProblemData } from '../../types'
 import type { FactoryConfigData } from '../factory-config/FactoryConfigViewer'
 import { buildMachineColorMap } from '../../utils/colorUtils'
+import { CopyButton } from '../common/CommonComponents'
 import { TemplateGraphModal } from './TemplateGraphModal'
 
 interface ProblemSummaryViewerProps {
@@ -107,6 +108,8 @@ export function ProblemSummaryViewer({
     [jobs],
   )
 
+  const formattedJson = useMemo(() => JSON.stringify({ order, problem }, null, 2), [order, problem])
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -130,22 +133,42 @@ export function ProblemSummaryViewer({
       </Box>
 
       {showRawJson ? (
-        <Box
-          component="pre"
-          sx={{
-            background: '#1e1e1e',
-            color: '#d4d4d4',
-            border: '1px solid #333',
-            padding: '20px',
-            borderRadius: '8px',
-            fontSize: '13px',
-            fontFamily: 'monospace',
-            maxHeight: '70vh',
-            overflow: 'auto',
-            margin: 0,
-          }}
-        >
-          {JSON.stringify({ order, problem }, null, 2)}
+        <Box sx={{ position: 'relative' }}>
+          <Box
+            sx={{
+              position: 'absolute',
+              top: '12px',
+              right: '14px',
+              zIndex: 2,
+              backgroundColor: '#2d2d2d',
+              borderRadius: '6px',
+              border: '1px solid #444',
+              display: 'flex',
+              alignItems: 'center',
+              px: '4px',
+              '& .MuiIconButton-root': { color: '#d4d4d4' },
+              '& .MuiIconButton-root:hover': { backgroundColor: '#3c3c3c', color: '#ffffff' },
+            }}
+          >
+            <CopyButton text={formattedJson} label="Copy Raw JSON" toastMessage="JSON copied to clipboard" />
+          </Box>
+          <Box
+            component="pre"
+            sx={{
+              background: '#1e1e1e',
+              color: '#d4d4d4',
+              border: '1px solid #333',
+              padding: '20px',
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontFamily: 'monospace',
+              maxHeight: '70vh',
+              overflow: 'auto',
+              margin: 0,
+            }}
+          >
+            {formattedJson}
+          </Box>
         </Box>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>

@@ -4,6 +4,7 @@ import { Box, Typography, Button, CircularProgress, Chip, Collapse, Divider, Tex
 import type { FactoryConfigItem, ProblemItem } from '../../types'
 import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
 import { ProblemsTable } from '../../components/problem/ProblemsTable'
 import { CreateProblemForm } from '../../components/problem/CreateProblemForm'
@@ -17,6 +18,7 @@ import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
 export function DetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const [config, setConfig] = useState<FactoryConfigItem | null>(null)
   const [nameInput, setNameInput] = useState('')
   const [savingName, setSavingName] = useState(false)
@@ -64,6 +66,7 @@ export function DetailPage() {
       await updateFactoryConfigName(id, nextName)
       setConfig({ ...config, name: nextName })
       setNameInput(nextName || '')
+      showToast('Configuration name updated', 'success')
     } catch (err) {
       setActionError(toApiError(err, 'Failed to update configuration name'))
     } finally {
@@ -76,6 +79,7 @@ export function DetailPage() {
     setActionError(null)
     try {
       await deleteFactoryConfig(id)
+      showToast('Configuration deleted', 'success')
       navigate('/configs')
     } catch (err) {
       setActionError(toApiError(err, 'Delete failed'))
@@ -94,6 +98,7 @@ export function DetailPage() {
 
   const handleProblemCreated = async () => {
     setShowCreateProblem(false)
+    showToast('Problem created', 'success')
     if (!id) return
     try {
       const updated = await fetchProblemsByFactoryConfig(id)
@@ -109,6 +114,7 @@ export function DetailPage() {
     try {
       await deleteProblem(deleteProblemTargetId)
       setProblems((prev) => prev.filter((p) => p.id !== deleteProblemTargetId))
+      showToast('Problem deleted', 'success')
     } catch (err) {
       setActionError(toApiError(err, 'Failed to delete problem'))
     } finally {
@@ -273,7 +279,10 @@ export function DetailPage() {
       {/* Meta Info Box */}
       <MetaInfoBox
         items={[
-          { label: 'ID', value: config.id },
+          { label: 'ID', value: config.id, copyValue: config.id },
+          ...(config.parent_id
+            ? [{ label: 'Parent ID', value: config.parent_id, copyValue: config.parent_id }]
+            : []),
           { label: 'Version', value: config.version },
           { label: 'Created At', value: new Date(config.created_at).toLocaleString() },
         ]}
@@ -373,20 +382,26 @@ export function DetailPage() {
       </Box>
 
       {/* Delete Problem Confirmation Modal */}
-      {deleteProblemTargetId && (
-        <ConfirmModal
-          title="Delete Problem"
-          message="Are you sure you want to delete this problem?"
-          onConfirm={handleDeleteProblem}
-          onCancel={() => setDeleteProblemTargetId(null)}
-        />
-      )}
+      {deleteProblemTargetId && (() => {
+        const targetProb = problems.find((p) => p.id === deleteProblemTargetId)
+        const targetLabel = targetProb?.name || `Problem ${deleteProblemTargetId.slice(0, 8)}…`
+        return (
+          <ConfirmModal
+            title="Delete Problem"
+            message={`Are you sure you want to delete "${targetLabel}"? This action cannot be undone.`}
+            confirmLabel="Delete"
+            onConfirm={handleDeleteProblem}
+            onCancel={() => setDeleteProblemTargetId(null)}
+          />
+        )
+      })()}
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
         <ConfirmModal
           title="Delete Configuration"
-          message="Are you sure you want to delete this configuration?"
+          message={`Are you sure you want to delete "${config.name || 'Unnamed Configuration'}"? This action cannot be undone.`}
+          confirmLabel="Delete"
           onConfirm={handleDelete}
           onCancel={() => setShowDeleteModal(false)}
         />

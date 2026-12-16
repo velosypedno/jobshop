@@ -3,6 +3,7 @@ import { Box } from '@mui/material'
 import { Sidebar } from './Sidebar'
 import { BreadcrumbProvider } from './BreadcrumbContext'
 import { BreadcrumbsBar } from './BreadcrumbsBar'
+import { ToastProvider } from '../common/ToastContext'
 
 const SIDEBAR_STORAGE_KEY = 'jobshop_sidebar_open'
 
@@ -32,33 +33,35 @@ export function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <BreadcrumbProvider>
-      <Box
-        sx={{
-          display: 'flex',
-          width: '100%',
-          minHeight: '100vh',
-          backgroundColor: '#f8f9fa',
-        }}
-      >
-        <Sidebar open={sidebarOpen} onToggle={handleToggle} />
-
+    <ToastProvider>
+      <BreadcrumbProvider>
         <Box
-          component="main"
           sx={{
-            flex: 1,
-            minWidth: 0,
             display: 'flex',
-            flexDirection: 'column',
-            padding: { xs: '16px', md: '24px 40px 32px' },
-            boxSizing: 'border-box',
-            transition: 'padding 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+            width: '100%',
+            minHeight: '100vh',
+            backgroundColor: '#f8f9fa',
           }}
         >
-          <BreadcrumbsBar />
-          {children}
+          <Sidebar open={sidebarOpen} onToggle={handleToggle} />
+
+          <Box
+            component="main"
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              padding: { xs: '16px', md: '24px 40px 32px' },
+              boxSizing: 'border-box',
+              transition: 'padding 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+          >
+            <BreadcrumbsBar />
+            {children}
+          </Box>
         </Box>
-      </Box>
-    </BreadcrumbProvider>
+      </BreadcrumbProvider>
+    </ToastProvider>
   )
 }
