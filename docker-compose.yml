@@ -37,7 +37,7 @@ services:
   migrator:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.migrator
     environment:
       <<: *db-env
     volumes:

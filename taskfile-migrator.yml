@@ -1,0 +1,12 @@
+version: '3'
+
+tasks:
+  db:migrate:up:
+    desc: Run database migrations up
+    cmds:
+      - migrate -database "${DB_DRIVER}://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable" -path db/migrations up {{.CLI_ARGS}}
+
+  db:migrate:down:
+    desc: Run database migrations down
+    cmds:
+      - migrate -database "${DB_DRIVER}://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable" -path db/migrations down {{.CLI_ARGS}}
