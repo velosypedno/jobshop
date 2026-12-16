@@ -1,55 +1,44 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { Box, Typography, Button, CircularProgress, TextField } from '@mui/material'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import { Box, Typography, Button, CircularProgress, Chip } from '@mui/material'
 import type { FactoryConfigItem } from '../types'
 import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../components/CommonComponents'
-import { fetchFactoryConfigById, deleteFactoryConfig, updateFactoryConfig } from '../api/factoryConfigs'
+import { ApiErrorAlert } from '../components/ApiErrorAlert'
+import { FactoryConfigErrorPanel } from '../components/FactoryConfigErrorPanel'
+import { fetchFactoryConfigById, deleteFactoryConfig } from '../api/factoryConfigs'
+import { ApiError, toApiError } from '../api/errors'
 import { FactoryConfigViewer } from '../components/FactoryConfigViewer'
-import type { FactoryConfigData  } from '../components/FactoryConfigViewer'
+import type { FactoryConfigData } from '../components/FactoryConfigViewer'
 
 export function DetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [config, setConfig] = useState<FactoryConfigItem | null>(null)
-  const [name, setName] = useState('')
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<ApiError | null>(null)
+  const [actionError, setActionError] = useState<ApiError | null>(null)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
 
   useEffect(() => {
     if (!id) return
     fetchFactoryConfigById(id)
       .then((data) => {
+        setLoadError(null)
         setConfig(data)
-        setName(data.name || '')
       })
-      .catch((err) => setError(err.message))
+      .catch((err) => setLoadError(toApiError(err, 'Failed to fetch config details')))
       .finally(() => setLoading(false))
   }, [id])
 
-  const handleSave = async () => {
-    if (!id) return
-    setSaving(true)
-    try {
-      await updateFactoryConfig(id, name.trim() || null)
-      if (config) {
-        setConfig({ ...config, name: name.trim() || null })
-      }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Update failed')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const handleDelete = async () => {
     if (!id) return
+    setActionError(null)
     try {
       await deleteFactoryConfig(id)
       navigate('/configs')
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Delete failed')
+      setActionError(toApiError(err, 'Delete failed'))
+      setShowDeleteModal(false)
     }
   }
 
@@ -63,49 +52,53 @@ export function DetailPage() {
     )
   }
 
-  if (error || !config) {
+  if (loadError || !config) {
     return (
       <PageCard borderColor="#d93025">
-        <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center' }}>
-          {error || 'Not found'}
-        </Typography>
+        <PageHeader
+          title=""
+          onBack={() => navigate('/configs')}
+          backLabel="← Back to List"
+        />
+        {loadError ? (
+          <ApiErrorAlert error={loadError} />
+        ) : (
+          <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center' }}>
+            Configuration not found
+          </Typography>
+        )}
       </PageCard>
     )
   }
-
-  const isNameChanged = name !== (config.name || '')
 
   return (
     <PageCard>
       {/* Header Actions */}
       <PageHeader
-        title=""
+        title={config.name || 'Unnamed Configuration'}
         onBack={() => navigate('/configs')}
         backLabel="← Back to List"
         action={
-          <Box sx={{ display: 'flex', gap: '12px' }}>
-            {isNameChanged && (
-              <Button
-                variant="contained"
-                onClick={handleSave}
-                disabled={saving}
-                sx={{
-                  backgroundColor: '#2e7d32',
-                  color: '#fff',
-                  borderRadius: '6px',
-                  padding: '10px 20px',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  textTransform: 'none',
-                  boxShadow: 'none',
-                  '&:hover': {
-                    backgroundColor: '#1b5e20',
-                  },
-                }}
-              >
-                {saving ? 'Saving...' : 'Save Changes'}
-              </Button>
-            )}
+          <Box sx={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            <Button
+              variant="contained"
+              onClick={() => navigate(`/configs/new?parent=${config.id}`)}
+              sx={{
+                backgroundColor: '#1a73e8',
+                color: '#fff',
+                borderRadius: '6px',
+                padding: '10px 20px',
+                fontSize: '14px',
+                fontWeight: 500,
+                textTransform: 'none',
+                boxShadow: 'none',
+                '&:hover': {
+                  backgroundColor: '#1557b0',
+                },
+              }}
+            >
+              Create from this Config
+            </Button>
             <Button
               variant="contained"
               onClick={() => setShowDeleteModal(true)}
@@ -129,29 +122,41 @@ export function DetailPage() {
         }
       />
 
-      {/* Editable Name Field */}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <Typography component="label" sx={{ fontSize: '13px', fontWeight: 500, color: '#5f6368' }}>
-          Configuration Name:
-        </Typography>
-        <TextField
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Enter configuration name..."
+      {/* Action Error Alert (Delete) */}
+      {actionError && (
+        <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />
+      )}
+
+      {/* Status + Parent Lineage Badges */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <Chip
+          label={config.is_valid ? 'Valid Configuration' : 'Invalid Configuration'}
           size="small"
-          variant="outlined"
           sx={{
-            maxWidth: '400px',
-            background: '#fff',
-            '& .MuiOutlinedInput-root': {
-              borderRadius: '6px',
-              fontSize: '18px',
-              '& fieldset': { borderColor: '#dadce0' },
-              '&:hover fieldset': { borderColor: '#dadce0' },
-              '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-            },
+            backgroundColor: config.is_valid ? '#e8f5e9' : '#fce8e6',
+            color: config.is_valid ? '#2e7d32' : '#c5221f',
+            fontWeight: 600,
+            fontSize: '12px',
+            borderRadius: '4px',
           }}
         />
+        {config.parent_id && (
+          <Chip
+            component={Link}
+            to={`/configs/${config.parent_id}`}
+            clickable
+            label={`Parent: ${config.parent_id}`}
+            size="small"
+            sx={{
+              backgroundColor: '#e8f0fe',
+              color: '#1a73e8',
+              fontWeight: 500,
+              fontSize: '12px',
+              borderRadius: '4px',
+              fontFamily: 'monospace',
+            }}
+          />
+        )}
       </Box>
 
       {/* Meta Info Box */}
@@ -163,7 +168,12 @@ export function DetailPage() {
         ]}
       />
 
-      {/* Красивий візуалізатор конфігурації (Machines + Job Templates) із опцією перемикання на сирий JSON */}
+      {/* Persisted Validation Errors (if invalid) */}
+      {!config.is_valid && config.validation_error && (
+        <FactoryConfigErrorPanel details={config.validation_error} />
+      )}
+
+      {/* Visual & Raw JSON Viewer */}
       <FactoryConfigViewer configData={config.config as FactoryConfigData} />
 
       {/* Delete Confirmation Modal */}

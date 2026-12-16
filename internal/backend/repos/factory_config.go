@@ -3,19 +3,37 @@ package repos
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
+var ErrParentFactoryConfigNotFound = errors.New("parent factory config not found")
+
+const pqForeignKeyViolationCode = "23503"
+
 type FactoryConfigRecord struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-	Version   string
-	Name      *string
-	Config    core.FactoryConfig
+	ID              uuid.UUID
+	ParentID        *uuid.UUID
+	CreatedAt       time.Time
+	Version         string
+	Name            *string
+	IsValid         bool
+	ValidationError *core.FactoryConfigError
+	Config          core.FactoryConfig
+}
+
+type CreateFactoryConfigParams struct {
+	Name            *string
+	ParentID        *uuid.UUID
+	Config          core.FactoryConfig
+	IsValid         bool
+	ValidationError *core.FactoryConfigError
 }
 
 type FactoryConfigRepo struct {
@@ -28,28 +46,46 @@ func NewFactoryConfigRepo(db *sql.DB) *FactoryConfigRepo {
 	}
 }
 
-func (r *FactoryConfigRepo) Create(ctx context.Context, name *string, config core.FactoryConfig) (uuid.UUID, error) {
+func (r *FactoryConfigRepo) Create(ctx context.Context, params CreateFactoryConfigParams) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
 	const version string = "dag-v1"
 
-	jsonData, err := config.ToJSON()
+	jsonData, err := params.Config.ToJSON()
 	if err != nil {
 		return uuid.Nil, err
 	}
 
-	query := `
-		INSERT INTO factory_configurations (id, created_at, version, name, config)
-		VALUES ($1, $2, $3, $4, $5)
-	`
-
-	var nameVal any = nil
-	if name != nil {
-		nameVal = *name
+	var validationErrVal any
+	if params.ValidationError != nil {
+		validationErrJSON, err := json.Marshal(params.ValidationError)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		validationErrVal = validationErrJSON
 	}
 
-	_, err = r.db.ExecContext(ctx, query, id, createdAt, version, nameVal, jsonData)
+	var nameVal any
+	if params.Name != nil {
+		nameVal = *params.Name
+	}
+
+	var parentIDVal any
+	if params.ParentID != nil {
+		parentIDVal = *params.ParentID
+	}
+
+	query := `
+		INSERT INTO factory_configurations (id, parent_id, created_at, version, name, is_valid, validation_error, config)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	`
+
+	_, err = r.db.ExecContext(ctx, query, id, parentIDVal, createdAt, version, nameVal, params.IsValid, validationErrVal, jsonData)
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == pqForeignKeyViolationCode {
+			return uuid.Nil, ErrParentFactoryConfigNotFound
+		}
 		return uuid.Nil, err
 	}
 
@@ -58,28 +94,46 @@ func (r *FactoryConfigRepo) Create(ctx context.Context, name *string, config cor
 
 func (r *FactoryConfigRepo) GetByID(ctx context.Context, id uuid.UUID) (FactoryConfigRecord, error) {
 	query := `
-		SELECT id, created_at, version, name, config
+		SELECT id, parent_id, created_at, version, name, is_valid, validation_error, config
 		FROM factory_configurations
 		WHERE id = $1
 	`
 
 	var rec FactoryConfigRecord
-	var jsonData []byte
+	var parentIDNull uuid.NullUUID
 	var nameNull sql.NullString
+	var validationErrBytes []byte
+	var jsonData []byte
 
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&rec.ID,
+		&parentIDNull,
 		&rec.CreatedAt,
 		&rec.Version,
 		&nameNull,
+		&rec.IsValid,
+		&validationErrBytes,
 		&jsonData,
 	)
 	if err != nil {
 		return FactoryConfigRecord{}, err
 	}
 
+	if parentIDNull.Valid {
+		pid := parentIDNull.UUID
+		rec.ParentID = &pid
+	}
+
 	if nameNull.Valid {
 		rec.Name = &nameNull.String
+	}
+
+	if len(validationErrBytes) > 0 {
+		var cfgErr core.FactoryConfigError
+		if err := json.Unmarshal(validationErrBytes, &cfgErr); err != nil {
+			return FactoryConfigRecord{}, err
+		}
+		rec.ValidationError = &cfgErr
 	}
 
 	cfg, err := core.FromJSON(jsonData)
@@ -99,7 +153,7 @@ func (r *FactoryConfigRepo) Delete(ctx context.Context, id uuid.UUID) error {
 
 func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, error) {
 	query := `
-		SELECT id, created_at, version, name, config
+		SELECT id, parent_id, created_at, version, name, is_valid, validation_error, config
 		FROM factory_configurations
 		ORDER BY created_at DESC
 	`
@@ -113,15 +167,39 @@ func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, er
 	var records []FactoryConfigRecord
 	for rows.Next() {
 		var rec FactoryConfigRecord
-		var jsonData []byte
+		var parentIDNull uuid.NullUUID
 		var nameNull sql.NullString
+		var validationErrBytes []byte
+		var jsonData []byte
 
-		if err := rows.Scan(&rec.ID, &rec.CreatedAt, &rec.Version, &nameNull, &jsonData); err != nil {
+		if err := rows.Scan(
+			&rec.ID,
+			&parentIDNull,
+			&rec.CreatedAt,
+			&rec.Version,
+			&nameNull,
+			&rec.IsValid,
+			&validationErrBytes,
+			&jsonData,
+		); err != nil {
 			return nil, err
+		}
+
+		if parentIDNull.Valid {
+			pid := parentIDNull.UUID
+			rec.ParentID = &pid
 		}
 
 		if nameNull.Valid {
 			rec.Name = &nameNull.String
+		}
+
+		if len(validationErrBytes) > 0 {
+			var cfgErr core.FactoryConfigError
+			if err := json.Unmarshal(validationErrBytes, &cfgErr); err != nil {
+				return nil, err
+			}
+			rec.ValidationError = &cfgErr
 		}
 
 		cfg, err := core.FromJSON(jsonData)
@@ -138,33 +216,4 @@ func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, er
 	}
 
 	return records, nil
-}
-
-func (r *FactoryConfigRepo) Update(ctx context.Context, id uuid.UUID, name *string) error {
-	query := `
-		UPDATE factory_configurations
-		SET name = $1
-		WHERE id = $2
-	`
-
-	var nameVal any = nil
-	if name != nil {
-		nameVal = *name
-	}
-
-	result, err := r.db.ExecContext(ctx, query, nameVal, id)
-	if err != nil {
-		return err
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rowsAffected == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
 }

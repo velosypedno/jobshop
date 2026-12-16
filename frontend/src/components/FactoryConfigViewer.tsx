@@ -19,7 +19,6 @@ export interface FactoryConfigData {
 export function FactoryConfigViewer({ configData }: { configData: FactoryConfigData }) {
   const [showRawJson, setShowRawJson] = useState(false)
 
-  // Генеруємо мапу кольорів на основі всіх доступних машин
   const machineColorMap = useMemo(() => {
     return buildMachineColorMap(configData?.machines || [])
   }, [configData?.machines])
@@ -27,7 +26,7 @@ export function FactoryConfigViewer({ configData }: { configData: FactoryConfigD
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
 
-      {/* Кнопка перемикання між Візуальним режимом та сирим JSON */}
+      {}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="h6" sx={{ fontSize: '18px', color: '#202124', fontWeight: 600 }}>
           Factory Infrastructure & Templates
@@ -69,15 +68,15 @@ export function FactoryConfigViewer({ configData }: { configData: FactoryConfigD
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
 
-          {/* СЕКЦІЯ 1: Список машин (Machines) */}
+          {}
           <Box>
             <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#5f6368', textTransform: 'uppercase', mb: '12px', letterSpacing: '0.8px' }}>
               1. Available Machines ({configData.machines?.length || 0})
             </Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' }, gap: '16px' }}>
-              {configData.machines?.map((machine) => (
+              {configData.machines?.map((machine, idx) => (
                 <MachineConfigCard
-                  key={machine.type_id}
+                  key={`${machine.type_id}-${idx}`}
                   machine={machine}
                   color={machineColorMap[machine.type_id]}
                 />
@@ -85,15 +84,15 @@ export function FactoryConfigViewer({ configData }: { configData: FactoryConfigD
             </Box>
           </Box>
 
-          {/* СЕКЦІЯ 2: Шаблони завдань (Job Templates) */}
+          {}
           <Box>
             <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#5f6368', textTransform: 'uppercase', mb: '12px', letterSpacing: '0.8px' }}>
               2. Job Templates & DAG Workflows ({configData.job_templates?.length || 0})
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {configData.job_templates?.map((template) => (
+              {configData.job_templates?.map((template, idx) => (
                 <JobTemplateCard
-                  key={template.id}
+                  key={`${template.id}-${idx}`}
                   template={template}
                   machineColorMap={machineColorMap}
                 />

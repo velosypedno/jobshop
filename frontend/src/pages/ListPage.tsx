@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import {
+  Alert,
   Box,
   Typography,
   Button,
@@ -14,25 +15,32 @@ import {
   Chip,
   CircularProgress,
 } from '@mui/material'
-import type { FactoryConfigItem } from '../types'
+import type { CreateFactoryConfigResponse, FactoryConfigItem } from '../types'
 import { ConfirmModal, PageCard, PageHeader } from '../components/CommonComponents'
+import { ApiErrorAlert } from '../components/ApiErrorAlert'
+import { FactoryConfigErrorPanel } from '../components/FactoryConfigErrorPanel'
 import { fetchFactoryConfigs, uploadFactoryConfig, deleteFactoryConfig } from '../api/factoryConfigs'
+import { ApiError, isFactoryConfigError, toApiError } from '../api/errors'
 
 export function ListPage() {
   const navigate = useNavigate()
   const [configs, setConfigs] = useState<FactoryConfigItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<ApiError | null>(null)
+  const [uploadError, setUploadError] = useState<ApiError | null>(null)
+  const [uploadedInvalid, setUploadedInvalid] = useState<CreateFactoryConfigResponse | null>(null)
+  const [actionError, setActionError] = useState<ApiError | null>(null)
   const [uploading, setUploading] = useState(false)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
 
   const loadConfigs = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const items = await fetchFactoryConfigs()
       setConfigs(items)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load configs')
+      setLoadError(toApiError(err, 'Failed to load configs'))
     } finally {
       setLoading(false)
     }
@@ -57,12 +65,17 @@ export function ListPage() {
     }
 
     setUploading(true)
+    setUploadError(null)
+    setUploadedInvalid(null)
     try {
-      await uploadFactoryConfig(formData)
+      const created = await uploadFactoryConfig(formData)
       form.reset()
+      if (!created.is_valid && created.validation_error) {
+        setUploadedInvalid(created)
+      }
       await loadConfigs()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Upload failed')
+      setUploadError(toApiError(err, 'Upload failed'))
     } finally {
       setUploading(false)
     }
@@ -70,11 +83,12 @@ export function ListPage() {
 
   const handleDelete = async () => {
     if (!deleteTargetId) return
+    setActionError(null)
     try {
       await deleteFactoryConfig(deleteTargetId)
       setConfigs(configs.filter((c) => c.id !== deleteTargetId))
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Delete failed')
+      setActionError(toApiError(err, 'Delete failed'))
     } finally {
       setDeleteTargetId(null)
     }
@@ -87,6 +101,24 @@ export function ListPage() {
         title="Factory Configurations"
         onBack={() => navigate('/')}
         backLabel="← Back to Home"
+        action={
+          <Button
+            variant="contained"
+            onClick={() => navigate('/configs/new')}
+            sx={{
+              backgroundColor: '#1a73e8',
+              '&:hover': { backgroundColor: '#1557b0' },
+              textTransform: 'none',
+              borderRadius: '6px',
+              padding: '9px 18px',
+              fontSize: '14px',
+              fontWeight: 500,
+              boxShadow: 'none',
+            }}
+          >
+            + New in Editor
+          </Button>
+        }
       />
 
       {/* Upload Form */}
@@ -172,6 +204,54 @@ export function ListPage() {
         </Button>
       </Box>
 
+      {/* Saved-as-Invalid Notice + Validation Panel */}
+      {uploadedInvalid && uploadedInvalid.validation_error && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <Alert
+            severity="warning"
+            onClose={() => setUploadedInvalid(null)}
+            action={
+              <Button
+                component={Link}
+                to={`/configs/new?parent=${uploadedInvalid.id}`}
+                size="small"
+                sx={{ textTransform: 'none', fontWeight: 600, color: '#b06000' }}
+              >
+                Fix in Editor
+              </Button>
+            }
+            sx={{
+              borderRadius: '8px',
+              border: '1px solid #fdd663',
+              backgroundColor: '#fef7e0',
+              color: '#5f4300',
+            }}
+          >
+            Configuration was saved as <strong>Invalid</strong> (ID: {uploadedInvalid.id.slice(0, 8)}…). Review the validation errors below or open it in the editor to create a fixed version.
+          </Alert>
+          <FactoryConfigErrorPanel
+            details={uploadedInvalid.validation_error}
+            onClose={() => setUploadedInvalid(null)}
+          />
+        </Box>
+      )}
+
+      {/* Upload Error Panel / Alert */}
+      {uploadError &&
+        (isFactoryConfigError(uploadError) ? (
+          <FactoryConfigErrorPanel
+            details={uploadError.details}
+            onClose={() => setUploadError(null)}
+          />
+        ) : (
+          <ApiErrorAlert error={uploadError} onClose={() => setUploadError(null)} />
+        ))}
+
+      {/* Action Error Alert (e.g. Delete) */}
+      {actionError && (
+        <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />
+      )}
+
       {/* List / Table Container */}
       <Box sx={{ overflowX: 'auto' }}>
         {loading && (
@@ -180,13 +260,11 @@ export function ListPage() {
           </Box>
         )}
 
-        {error && (
-          <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center', padding: '40px 0' }}>
-            {error}
-          </Typography>
+        {loadError && (
+          <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />
         )}
 
-        {!loading && !error && configs.length === 0 && (
+        {!loading && !loadError && configs.length === 0 && (
           <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
             No configurations found.
           </Typography>
@@ -199,6 +277,9 @@ export function ListPage() {
                 <TableRow>
                   <TableCell sx={{ color: '#5f6368', fontWeight: 600, background: '#f8f9fa', borderBottom: '1px solid #e0e0e0', padding: '16px 20px' }}>
                     Name
+                  </TableCell>
+                  <TableCell sx={{ color: '#5f6368', fontWeight: 600, background: '#f8f9fa', borderBottom: '1px solid #e0e0e0', padding: '16px 20px' }}>
+                    Status
                   </TableCell>
                   <TableCell sx={{ color: '#5f6368', fontWeight: 600, background: '#f8f9fa', borderBottom: '1px solid #e0e0e0', padding: '16px 20px' }}>
                     Version
@@ -227,11 +308,24 @@ export function ListPage() {
                     </TableCell>
                     <TableCell sx={{ padding: '16px 20px', borderBottom: '1px solid #e0e0e0' }}>
                       <Chip
+                        label={cfg.is_valid ? 'Valid' : 'Invalid'}
+                        size="small"
+                        sx={{
+                          background: cfg.is_valid ? '#e8f5e9' : '#fce8e6',
+                          color: cfg.is_valid ? '#2e7d32' : '#c5221f',
+                          borderRadius: '4px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ padding: '16px 20px', borderBottom: '1px solid #e0e0e0' }}>
+                      <Chip
                         label={cfg.version}
                         size="small"
                         sx={{
-                          background: '#e8f5e9',
-                          color: '#2e7d32',
+                          background: '#f1f3f4',
+                          color: '#3c4043',
                           borderRadius: '4px',
                           fontSize: '12px',
                           fontWeight: 500,
@@ -242,30 +336,56 @@ export function ListPage() {
                       {new Date(cfg.created_at).toLocaleString()}
                     </TableCell>
                     <TableCell sx={{ padding: '16px 20px', borderBottom: '1px solid #e0e0e0' }}>
-                      <Button
-                        variant="contained"
-                        size="small"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setDeleteTargetId(cfg.id)
-                        }}
-                        sx={{
-                          backgroundColor: '#fce8e6',
-                          color: '#c5221f',
-                          padding: '6px 12px',
-                          fontSize: '13px',
-                          borderRadius: '4px',
-                          boxShadow: 'none',
-                          textTransform: 'none',
-                          fontWeight: 500,
-                          '&:hover': {
-                            backgroundColor: '#fad2cf',
+                      <Box sx={{ display: 'flex', gap: '8px' }}>
+                        <Button
+                          variant="contained"
+                          size="small"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            navigate(`/configs/new?parent=${cfg.id}`)
+                          }}
+                          sx={{
+                            backgroundColor: '#e8f0fe',
+                            color: '#1a73e8',
+                            padding: '6px 12px',
+                            fontSize: '13px',
+                            borderRadius: '4px',
                             boxShadow: 'none',
-                          },
-                        }}
-                      >
-                        Delete
-                      </Button>
+                            textTransform: 'none',
+                            fontWeight: 500,
+                            '&:hover': {
+                              backgroundColor: '#d2e3fc',
+                              boxShadow: 'none',
+                            },
+                          }}
+                        >
+                          Derive
+                        </Button>
+                        <Button
+                          variant="contained"
+                          size="small"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setDeleteTargetId(cfg.id)
+                          }}
+                          sx={{
+                            backgroundColor: '#fce8e6',
+                            color: '#c5221f',
+                            padding: '6px 12px',
+                            fontSize: '13px',
+                            borderRadius: '4px',
+                            boxShadow: 'none',
+                            textTransform: 'none',
+                            fontWeight: 500,
+                            '&:hover': {
+                              backgroundColor: '#fad2cf',
+                              boxShadow: 'none',
+                            },
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      </Box>
                     </TableCell>
                   </TableRow>
                 ))}

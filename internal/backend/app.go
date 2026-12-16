@@ -183,10 +183,11 @@ func (a *App) setupRouter() *gin.Engine {
 	{
 		factoryConfigs := v1.Group("/factory-configs")
 		{
+			factoryConfigs.POST("", handlers.NewCreateFactoryConfigHandler(factoryConfigRepo, a.l))
 			factoryConfigs.POST("/upload", handlers.NewUploadFactoryConfigHandler(factoryConfigRepo, a.l))
+			factoryConfigs.POST("/validate", handlers.NewValidateFactoryConfigHandler(a.l))
 			factoryConfigs.GET("", handlers.NewListFactoryConfigsHandler(factoryConfigRepo, a.l))
 			factoryConfigs.GET("/:id", handlers.NewGetFactoryConfigHandler(factoryConfigRepo, a.l))
-			factoryConfigs.PUT("/:id", handlers.NewUpdateFactoryConfigHandler(factoryConfigRepo, a.l))
 			factoryConfigs.DELETE("/:id", handlers.NewDeleteFactoryConfigHandler(factoryConfigRepo, a.l))
 		}
 

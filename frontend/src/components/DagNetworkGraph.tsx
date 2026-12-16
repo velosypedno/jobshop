@@ -25,8 +25,6 @@ interface DagNetworkGraphProps {
   machineColorMap: Record<number, string>;
 }
 
-// 1. Створюємо справжній кастомний вузол React Flow.
-// Тепер бібліотека знає його точні розміри (ширина 240px, висота ~110px), і нічого не накладається.
 const MachineNode = memo(({ data }: NodeProps) => {
   const { op, machineColor } = data as { op: Operation; machineColor: string };
 
@@ -43,7 +41,7 @@ const MachineNode = memo(({ data }: NodeProps) => {
         position: 'relative',
       }}
     >
-      {/* Лівий порт (вхід) */}
+      {}
       <Handle
         type="target"
         position={Position.Left}
@@ -58,7 +56,7 @@ const MachineNode = memo(({ data }: NodeProps) => {
           borderRadius: '50%',
         }}
       />
-      {/* Правий порт (вихід) */}
+      {}
       <Handle
         type="source"
         position={Position.Right}
@@ -103,12 +101,10 @@ const MachineNode = memo(({ data }: NodeProps) => {
 
 MachineNode.displayName = 'MachineNode';
 
-// Реєструємо типи вузлів поза компонентом, щоб уникнути зайвих ререндерів
 const nodeTypes = {
   machineNode: MachineNode,
 };
 
-// Авторозміщення через Dagre для горизонтального графа (Left to Right)
 const getLayoutedElements = (nodes: Node[], edges: FlowEdge[]) => {
   const dagreGraph = new dagre.graphlib.Graph();
   dagreGraph.setDefaultEdgeLabel(() => ({}));
@@ -142,29 +138,39 @@ const getLayoutedElements = (nodes: Node[], edges: FlowEdge[]) => {
   return { nodes: layoutedNodes, edges };
 };
 
-// Внутрішній компонент для доступу до хуків React Flow
 function FlowContent({ operations, edges, machineColorMap }: DagNetworkGraphProps) {
   const { nodes, edges: flowEdges } = useMemo(() => {
     const initialNodes: Node[] = [];
     const initialEdges: FlowEdge[] = [];
+    const validNodeIds = new Set<string>();
 
-    operations.forEach((op) => {
+    (operations || []).forEach((op) => {
+      const nodeId = String(op.id);
+      if (validNodeIds.has(nodeId)) return;
+      validNodeIds.add(nodeId);
+
       const machineColor = machineColorMap[op.machine_type] || '#5f6368';
 
       initialNodes.push({
-        id: String(op.id),
-        type: 'machineNode', // Використовуємо наш власний тип кастомного вузла
+        id: nodeId,
+        type: 'machineNode',
         position: { x: 0, y: 0 },
-        data: { op, machineColor }, // Передаємо дані чистим об'єктом
+        data: { op, machineColor },
       });
     });
 
-    edges.forEach((edge, idx) => {
+    (edges || []).forEach((edge, idx) => {
+      const source = String(edge.from_op_id);
+      const target = String(edge.to_op_id);
+      if (!validNodeIds.has(source) || !validNodeIds.has(target)) {
+        return;
+      }
+
       initialEdges.push({
         id: `e-${idx}`,
-        source: String(edge.from_op_id),
-        target: String(edge.to_op_id),
-        type: 'default', // Плавні криві Безьє
+        source,
+        target,
+        type: 'default',
         animated: false,
         style: { stroke: '#1a73e8', strokeWidth: 2.5 },
         markerEnd: {
@@ -179,7 +185,6 @@ function FlowContent({ operations, edges, machineColorMap }: DagNetworkGraphProp
     return getLayoutedElements(initialNodes, initialEdges);
   }, [operations, edges, machineColorMap]);
 
-  // Функція збереження графа у PNG
   const handleDownloadImage = useCallback(() => {
     const viewportElement = document.querySelector('.react-flow__viewport') as HTMLElement;
     if (!viewportElement) return;
@@ -231,7 +236,7 @@ function FlowContent({ operations, edges, machineColorMap }: DagNetworkGraphProp
       <ReactFlow
         nodes={nodes}
         edges={flowEdges}
-        nodeTypes={nodeTypes} // Передаємо наш реєстр кастомних вузлів
+        nodeTypes={nodeTypes}
         fitView
         attributionPosition="bottom-left"
         minZoom={0.2}

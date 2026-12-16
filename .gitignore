@@ -6,3 +6,4 @@ default/
 default-dag
 .env
 .env.local
+manual-test-dag/
