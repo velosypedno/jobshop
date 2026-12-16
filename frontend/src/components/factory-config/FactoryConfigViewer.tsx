@@ -29,6 +29,16 @@ export function FactoryConfigViewer({ configData, validationError }: FactoryConf
     return buildMachineColorMap(configData?.machines || [])
   }, [configData?.machines])
 
+  const machineNameMap = useMemo(() => {
+    const map: Record<number, string> = {}
+    for (const m of configData?.machines || []) {
+      if (m.type_name && !map[m.type_id]) {
+        map[m.type_id] = m.type_name
+      }
+    }
+    return map
+  }, [configData?.machines])
+
   const templateErrorsByIndex = useMemo(() => {
     const map = new Map<number, JobTemplateError>()
     for (const jtErr of validationError?.job_template_errors ?? []) {
@@ -109,6 +119,7 @@ export function FactoryConfigViewer({ configData, validationError }: FactoryConf
                   key={`${template.id}-${idx}`}
                   template={template}
                   machineColorMap={machineColorMap}
+                  machineNameMap={machineNameMap}
                   templateError={templateErrorsByIndex.get(idx) ?? null}
                 />
               ))}

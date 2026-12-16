@@ -1,12 +1,21 @@
 import { useState } from 'react'
-import { Box, Typography, Paper, Chip, Button, Collapse, ToggleButton, ToggleButtonGroup } from '@mui/material'
+import {
+  Box,
+  Typography,
+  Paper,
+  Chip,
+  Button,
+  Collapse,
+  ToggleButton,
+  ToggleButtonGroup,
+} from '@mui/material'
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
 import ViewStreamIcon from '@mui/icons-material/ViewStream'
 import GrainIcon from '@mui/icons-material/Grain'
-import TimerIcon from '@mui/icons-material/Timer'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { DagNetworkGraph } from '../graph/DagNetworkGraph'
+import { OperationsListView } from './OperationsListView'
 import type { JobTemplateError } from '../../api/errors'
 
 interface Operation {
@@ -31,10 +40,12 @@ interface JobTemplate {
 export function JobTemplateCard({
   template,
   machineColorMap,
+  machineNameMap = {},
   templateError,
 }: {
   template: JobTemplate
   machineColorMap: Record<number, string>
+  machineNameMap?: Record<number, string>
   templateError?: JobTemplateError | null
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -52,7 +63,7 @@ export function JobTemplateCard({
         transition: 'all 0.2s',
       }}
     >
-      {/* Header Картки Темплейту */}
+      {/* Header */}
       <Box
         sx={{
           p: '20px',
@@ -69,8 +80,8 @@ export function JobTemplateCard({
               width: 36,
               height: 36,
               borderRadius: '8px',
-              backgroundColor: '#e8f0fe',
-              color: '#1a73e8',
+              backgroundColor: hasErrors ? '#fce8e6' : '#e8f0fe',
+              color: hasErrors ? '#c5221f' : '#1a73e8',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -99,7 +110,8 @@ export function JobTemplateCard({
               )}
             </Box>
             <Typography sx={{ fontSize: '12px', color: '#5f6368' }}>
-              ID: {template.id} • {template.operations.length} operations • {template.edges.length} dependencies
+              ID: {template.id} • {template.operations.length} operations • {template.edges.length}{' '}
+              dependencies
             </Typography>
           </Box>
         </Box>
@@ -114,13 +126,27 @@ export function JobTemplateCard({
         </Button>
       </Box>
 
-      {/* Список операцій та зв'язків (Розгортається) */}
+      {/* Expandable Body */}
       <Collapse in={expanded} timeout="auto" unmountOnExit>
         <Box sx={{ p: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
-          {/* Панель перемикання режимів (Graph Flow / List View) */}
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-            <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#5f6368', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 2,
+            }}
+          >
+            <Typography
+              sx={{
+                fontSize: '12px',
+                fontWeight: 600,
+                color: '#5f6368',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+              }}
+            >
               Operations Pipeline Topology
             </Typography>
 
@@ -131,7 +157,12 @@ export function JobTemplateCard({
               size="small"
               sx={{
                 backgroundColor: '#f1f3f4',
-                '& .MuiToggleButton-root': { textTransform: 'none', fontSize: '12px', px: '12px', py: '4px' }
+                '& .MuiToggleButton-root': {
+                  textTransform: 'none',
+                  fontSize: '12px',
+                  px: '12px',
+                  py: '4px',
+                },
               }}
             >
               <ToggleButton value="graph">
@@ -143,7 +174,6 @@ export function JobTemplateCard({
             </ToggleButtonGroup>
           </Box>
 
-          {/* Відображення: або інтерактивний граф React Flow, або класичний список */}
           {viewMode === 'graph' ? (
             <DagNetworkGraph
               operations={template.operations}
@@ -152,74 +182,14 @@ export function JobTemplateCard({
               templateError={templateError}
             />
           ) : (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {template.operations.map((op) => {
-                const machineColor = machineColorMap[op.machine_type] || '#5f6368'
-
-                return (
-                  <Box
-                    key={op.id}
-                    sx={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      p: '10px 14px',
-                      borderRadius: '6px',
-                      backgroundColor: '#fff',
-                      border: '1px solid #e0e0e0',
-                      borderLeft: `4px solid ${machineColor}`,
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <Chip label={`#${op.id}`} size="small" sx={{ height: '22px', fontSize: '11px', fontWeight: 600 }} />
-                      <Typography sx={{ fontSize: '14px', fontWeight: 500, color: '#202124' }}>
-                        {op.name}
-                      </Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <Chip
-                        label={`Machine Type: ${op.machine_type}`}
-                        size="small"
-                        sx={{
-                          fontSize: '11px',
-                          backgroundColor: `${machineColor}15`,
-                          color: machineColor,
-                          fontWeight: 600,
-                          border: `1px solid ${machineColor}40`
-                        }}
-                      />
-                      <Chip
-                        icon={<TimerIcon style={{ fontSize: '14px' }} />}
-                        label={op.processing_time}
-                        size="small"
-                        sx={{ backgroundColor: '#e8f5e9', color: '#2e7d32', fontWeight: 500, fontSize: '12px' }}
-                      />
-                    </Box>
-                  </Box>
-                )
-              })}
-            </Box>
+            <OperationsListView
+              operations={template.operations}
+              edges={template.edges}
+              machineColorMap={machineColorMap}
+              machineNameMap={machineNameMap}
+              templateError={templateError}
+            />
           )}
-
-          {/* Ребра / Залежності у вигляді плашок (якщо потрібні длявідладки) */}
-          {template.edges.length > 0 && viewMode === 'list' && (
-            <Box>
-              <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#5f6368', textTransform: 'uppercase', mb: '6px', letterSpacing: '0.5px' }}>
-                DAG Dependencies (Edges)
-              </Typography>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {template.edges.map((edge, idx) => (
-                  <Chip
-                    key={idx}
-                    label={`Op #${edge.from_op_id} → Op #${edge.to_op_id}`}
-                    size="small"
-                    sx={{ backgroundColor: '#f1f3f4', color: '#3c4043', fontSize: '11px', fontFamily: 'monospace' }}
-                  />
-                ))}
-              </Box>
-            </Box>
-          )}
-
         </Box>
       </Collapse>
     </Paper>
