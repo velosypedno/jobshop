@@ -190,6 +190,7 @@ func (a *App) setupRouter() *gin.Engine {
 			factoryConfigs.POST("/validate", factoryconfig.NewValidateHandler(a.l))
 			factoryConfigs.GET("", factoryconfig.NewListHandler(factoryConfigRepo, a.l))
 			factoryConfigs.GET("/:id", factoryconfig.NewGetHandler(factoryConfigRepo, a.l))
+			factoryConfigs.PATCH("/:id", factoryconfig.NewUpdateNameHandler(factoryConfigRepo, a.l))
 			factoryConfigs.GET("/:id/problems", problemhandlers.NewListByFactoryConfigHandler(problemRepo, a.l))
 			factoryConfigs.DELETE("/:id", factoryconfig.NewDeleteHandler(factoryConfigRepo, a.l))
 		}

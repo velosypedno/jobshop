@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Box, Typography, Button, CircularProgress, Chip, Collapse, Divider, Tooltip } from '@mui/material'
+import { Box, Typography, Button, CircularProgress, Chip, Collapse, Divider, TextField, Tooltip } from '@mui/material'
 import type { FactoryConfigItem, ProblemItem } from '../../types'
 import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
 import { ProblemsTable } from '../../components/problem/ProblemsTable'
 import { CreateProblemForm } from '../../components/problem/CreateProblemForm'
-import { fetchFactoryConfigById, deleteFactoryConfig } from '../../api/factoryConfigs'
+import { fetchFactoryConfigById, deleteFactoryConfig, updateFactoryConfigName } from '../../api/factoryConfigs'
 import { deleteProblem, fetchProblemsByFactoryConfig } from '../../api/problems'
 import { ApiError, toApiError } from '../../api/errors'
 import { FactoryConfigViewer } from '../../components/factory-config/FactoryConfigViewer'
@@ -18,6 +18,8 @@ export function DetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [config, setConfig] = useState<FactoryConfigItem | null>(null)
+  const [nameInput, setNameInput] = useState('')
+  const [savingName, setSavingName] = useState(false)
   const [problems, setProblems] = useState<ProblemItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
@@ -35,6 +37,7 @@ export function DetailPage() {
       .then(([data, problemItems]) => {
         setLoadError(null)
         setConfig(data)
+        setNameInput(data.name || '')
         setProblems(problemItems)
       })
       .catch((err) => setLoadError(toApiError(err, 'Failed to fetch config details')))
@@ -51,6 +54,22 @@ export function DetailPage() {
   }, [config])
 
   useBreadcrumbs(breadcrumbs)
+
+  const handleSaveName = async () => {
+    if (!id || !config) return
+    setSavingName(true)
+    setActionError(null)
+    const nextName = nameInput.trim() || null
+    try {
+      await updateFactoryConfigName(id, nextName)
+      setConfig({ ...config, name: nextName })
+      setNameInput(nextName || '')
+    } catch (err) {
+      setActionError(toApiError(err, 'Failed to update configuration name'))
+    } finally {
+      setSavingName(false)
+    }
+  }
 
   const handleDelete = async () => {
     if (!id) return
@@ -171,10 +190,53 @@ export function DetailPage() {
         }
       />
 
-      {/* Action Error Alert (Delete) */}
+      {/* Action Error Alert (Rename / Delete) */}
       {actionError && (
         <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />
       )}
+
+      {/* Editable Configuration Name (only mutable field) */}
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, maxWidth: '420px' }}>
+          <Typography component="label" sx={{ fontSize: '13px', fontWeight: 500, color: '#5f6368' }}>
+            Configuration Name:
+          </Typography>
+          <TextField
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            placeholder="Enter configuration name..."
+            size="small"
+            variant="outlined"
+            sx={{
+              backgroundColor: '#fff',
+              '& .MuiOutlinedInput-root': {
+                borderRadius: '6px',
+                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+              },
+            }}
+          />
+        </Box>
+        {nameInput.trim() !== (config.name || '') && (
+          <Button
+            variant="contained"
+            onClick={handleSaveName}
+            disabled={savingName}
+            sx={{
+              backgroundColor: '#2e7d32',
+              '&:hover': { backgroundColor: '#1b5e20' },
+              textTransform: 'none',
+              borderRadius: '6px',
+              padding: '8px 18px',
+              fontSize: '14px',
+              fontWeight: 500,
+              boxShadow: 'none',
+              height: '40px',
+            }}
+          >
+            {savingName ? 'Saving...' : 'Save Name'}
+          </Button>
+        )}
+      </Box>
 
       {/* Status + Parent Lineage Badges */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>

@@ -71,6 +71,17 @@ export async function validateFactoryConfig(
   return await res.json()
 }
 
+export async function updateFactoryConfigName(id: string, name: string | null): Promise<void> {
+  const res = await fetch(`${apiBaseUrl}/api/v1/factory-configs/${id}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ name }),
+  })
+  if (!res.ok) throw await parseApiError(res)
+}
+
 export async function deleteFactoryConfig(id: string): Promise<void> {
   const res = await fetch(`${apiBaseUrl}/api/v1/factory-configs/${id}`, {
     method: 'DELETE',
