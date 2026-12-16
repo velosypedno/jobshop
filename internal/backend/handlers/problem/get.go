@@ -1,0 +1,82 @@
+package problem
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"go.uber.org/zap"
+)
+
+type problemGetter interface {
+	GetByID(ctx context.Context, id uuid.UUID) (repos.ProblemRecord, error)
+}
+
+type problemResponse struct {
+	ID              uuid.UUID       `json:"id"`
+	FactoryConfigID uuid.UUID       `json:"factory_config_id"`
+	CreatedAt       string          `json:"created_at"`
+	Order           json.RawMessage `json:"order"`
+	Problem         json.RawMessage `json:"problem"`
+}
+
+func toProblemResponse(record repos.ProblemRecord) (problemResponse, error) {
+	orderJSON, err := record.Order.ToJSON()
+	if err != nil {
+		return problemResponse{}, fmt.Errorf("failed to marshal order: %w", err)
+	}
+	problemJSON, err := record.Problem.ToJSON()
+	if err != nil {
+		return problemResponse{}, fmt.Errorf("failed to marshal problem: %w", err)
+	}
+	return problemResponse{
+		ID:              record.ID,
+		FactoryConfigID: record.FactoryConfigID,
+		CreatedAt:       record.CreatedAt.Format(time.RFC3339),
+		Order:           orderJSON,
+		Problem:         problemJSON,
+	}, nil
+}
+
+func NewGetHandler(repo problemGetter, logger *zap.Logger) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		idParam := c.Param("id")
+		id, err := uuid.Parse(idParam)
+		if err != nil {
+			err = fmt.Errorf("get problem handler: invalid uuid format: %w", err)
+			logger.Warn("invalid uuid format", zap.Error(err))
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidUUID, "invalid uuid format", nil)
+			return
+		}
+
+		record, err := repo.GetByID(c.Request.Context(), id)
+		if errors.Is(err, sql.ErrNoRows) {
+			logger.Warn("problem not found", zap.String("id", idParam))
+			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "problem not found", nil)
+			return
+		}
+		if err != nil {
+			err = fmt.Errorf("get problem handler: failed to get by id: %w", err)
+			logger.Error("failed to get problem", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to get problem", nil)
+			return
+		}
+
+		resp, err := toProblemResponse(record)
+		if err != nil {
+			logger.Error("failed to marshal problem response", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to marshal problem", nil)
+			return
+		}
+
+		c.JSON(http.StatusOK, resp)
+	}
+}

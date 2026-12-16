@@ -1,0 +1,339 @@
+package problem
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
+	"go.uber.org/zap"
+)
+
+type mockFactoryConfigRepo struct {
+	record repos.FactoryConfigRecord
+	err    error
+}
+
+func (m *mockFactoryConfigRepo) GetByID(_ context.Context, _ uuid.UUID) (repos.FactoryConfigRecord, error) {
+	if m.err != nil {
+		return repos.FactoryConfigRecord{}, m.err
+	}
+	return m.record, nil
+}
+
+type mockProblemRepo struct {
+	createCalled bool
+	createID     uuid.UUID
+	createErr    error
+	record       repos.ProblemRecord
+	getErr       error
+	listRecords  []repos.ProblemRecord
+	listErr      error
+	deletedID    uuid.UUID
+	deleteErr    error
+}
+
+func (m *mockProblemRepo) Create(_ context.Context, _ uuid.UUID, _ core.Order, _ core.Problem) (uuid.UUID, error) {
+	m.createCalled = true
+	if m.createErr != nil {
+		return uuid.Nil, m.createErr
+	}
+	return m.createID, nil
+}
+
+func (m *mockProblemRepo) GetByID(_ context.Context, _ uuid.UUID) (repos.ProblemRecord, error) {
+	if m.getErr != nil {
+		return repos.ProblemRecord{}, m.getErr
+	}
+	return m.record, nil
+}
+
+func (m *mockProblemRepo) List(_ context.Context) ([]repos.ProblemRecord, error) {
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	return m.listRecords, nil
+}
+
+func (m *mockProblemRepo) ListByFactoryConfigID(_ context.Context, _ uuid.UUID) ([]repos.ProblemRecord, error) {
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	return m.listRecords, nil
+}
+
+func (m *mockProblemRepo) Delete(_ context.Context, id uuid.UUID) error {
+	m.deletedID = id
+	return m.deleteErr
+}
+
+func validFactoryConfigRecord(id uuid.UUID) repos.FactoryConfigRecord {
+	return repos.FactoryConfigRecord{
+		ID:        id,
+		CreatedAt: time.Now(),
+		Version:   "dag-v1",
+		IsValid:   true,
+		Config: core.FactoryConfig{
+			MachineConfigs: []core.MachineConfigEntry{
+				{Type: 1, Name: "CNC", Count: 2},
+			},
+			JobTemplates: []core.JobGraphTemplate{
+				{
+					ID:   101,
+					Name: "Bracket",
+					Ops: map[core.OpTemplateID]core.OpTemplate{
+						1: {ID: 1, Name: "Cut", MachineType: 1, ProcessingTime: 5 * time.Minute},
+					},
+				},
+			},
+		},
+	}
+}
+
+func TestCreateProblemHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := zap.NewNop()
+
+	t.Run("ValidOrderReturns201", func(t *testing.T) {
+		cfgID := uuid.New()
+		probID := uuid.New()
+		cfgRepo := &mockFactoryConfigRepo{record: validFactoryConfigRecord(cfgID)}
+		probRepo := &mockProblemRepo{createID: probID}
+
+		router := gin.New()
+		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+
+		body := `{"factory_config_id":"` + cfgID.String() + `","order":[{"job_template_id":101,"amount":2}]}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusCreated, rec.Code)
+		assert.True(t, probRepo.createCalled)
+		var resp map[string]string
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, probID.String(), resp["id"])
+	})
+
+	t.Run("FactoryConfigNotFoundReturns404", func(t *testing.T) {
+		cfgRepo := &mockFactoryConfigRepo{err: sql.ErrNoRows}
+		probRepo := &mockProblemRepo{}
+
+		router := gin.New()
+		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+
+		body := `{"factory_config_id":"` + uuid.New().String() + `","order":[{"job_template_id":101,"amount":1}]}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.False(t, probRepo.createCalled)
+		var resp handlers.ErrorResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, handlers.ErrCodeNotFound, resp.Error)
+	})
+
+	t.Run("InvalidFactoryConfigReturns422", func(t *testing.T) {
+		cfgID := uuid.New()
+		cfgErr := &core.FactoryConfigError{EmptyMachineConfigs: true}
+		cfgRepo := &mockFactoryConfigRepo{
+			record: repos.FactoryConfigRecord{
+				ID:              cfgID,
+				IsValid:         false,
+				ValidationError: cfgErr,
+			},
+		}
+		probRepo := &mockProblemRepo{}
+
+		router := gin.New()
+		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+
+		body := `{"factory_config_id":"` + cfgID.String() + `","order":[{"job_template_id":101,"amount":1}]}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+		assert.False(t, probRepo.createCalled)
+		var resp struct {
+			Error   handlers.ErrorCode      `json:"error"`
+			Details core.FactoryConfigError `json:"details"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, handlers.ErrCodeInvalidFactoryConfig, resp.Error)
+		assert.True(t, resp.Details.EmptyMachineConfigs)
+	})
+
+	t.Run("InvalidOrderReturns422WithFullOrderError", func(t *testing.T) {
+		cfgID := uuid.New()
+		cfgRepo := &mockFactoryConfigRepo{record: validFactoryConfigRecord(cfgID)}
+		probRepo := &mockProblemRepo{}
+
+		router := gin.New()
+		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+
+		body := `{
+			"factory_config_id":"` + cfgID.String() + `",
+			"order":[
+				{"job_template_id":101,"amount":0},
+				{"job_template_id":999,"amount":-1},
+				{"job_template_id":101,"amount":2}
+			]
+		}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+		assert.False(t, probRepo.createCalled)
+
+		var resp struct {
+			Error   handlers.ErrorCode `json:"error"`
+			Message string             `json:"message"`
+			Details core.OrderError    `json:"details"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, handlers.ErrCodeInvalidOrder, resp.Error)
+		assert.Equal(t, []core.DuplicateOrderJobTemplateError{
+			{JobTemplateID: 101, Indices: []int{0, 2}},
+		}, resp.Details.DuplicateJobTemplateIDs)
+		assert.Equal(t, []core.OrderEntryError{
+			{Index: 0, JobTemplateID: 101, Amount: 0, InvalidAmount: true},
+			{Index: 1, JobTemplateID: 999, Amount: -1, UnknownJobTemplate: true, InvalidAmount: true},
+		}, resp.Details.EntryErrors)
+	})
+}
+
+func TestUploadProblemHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := zap.NewNop()
+
+	t.Run("ValidOrderFileReturns201", func(t *testing.T) {
+		cfgID := uuid.New()
+		probID := uuid.New()
+		cfgRepo := &mockFactoryConfigRepo{record: validFactoryConfigRecord(cfgID)}
+		probRepo := &mockProblemRepo{createID: probID}
+
+		router := gin.New()
+		router.POST("/api/v1/problems/upload", NewUploadHandler(cfgRepo, probRepo, logger))
+
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		require.NoError(t, writer.WriteField("factory_config_id", cfgID.String()))
+		part, err := writer.CreateFormFile("file", "order.json")
+		require.NoError(t, err)
+		_, err = part.Write([]byte(`{"orders":[{"job_template_id":101,"amount":3}]}`))
+		require.NoError(t, err)
+		require.NoError(t, writer.Close())
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems/upload", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusCreated, rec.Code)
+		assert.True(t, probRepo.createCalled)
+	})
+
+	t.Run("InvalidOrderFileReturns422", func(t *testing.T) {
+		cfgID := uuid.New()
+		cfgRepo := &mockFactoryConfigRepo{record: validFactoryConfigRecord(cfgID)}
+		probRepo := &mockProblemRepo{}
+
+		router := gin.New()
+		router.POST("/api/v1/problems/upload", NewUploadHandler(cfgRepo, probRepo, logger))
+
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		require.NoError(t, writer.WriteField("factory_config_id", cfgID.String()))
+		part, err := writer.CreateFormFile("file", "order.json")
+		require.NoError(t, err)
+		_, err = part.Write([]byte(`{"orders":[{"job_template_id":9999,"amount":1}]}`))
+		require.NoError(t, err)
+		require.NoError(t, writer.Close())
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems/upload", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+		assert.False(t, probRepo.createCalled)
+	})
+}
+
+func TestGetListDeleteProblemHandlers(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := zap.NewNop()
+
+	cfgID := uuid.New()
+	probID := uuid.New()
+	sampleRec := repos.ProblemRecord{
+		ID:              probID,
+		FactoryConfigID: cfgID,
+		CreatedAt:       time.Now(),
+		Order:           core.Order{{JobTemplateID: 101, Amount: 1}},
+		Problem:         core.Problem{},
+	}
+
+	t.Run("GetByIDReturns200", func(t *testing.T) {
+		repo := &mockProblemRepo{record: sampleRec}
+		router := gin.New()
+		router.GET("/api/v1/problems/:id", NewGetHandler(repo, logger))
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/problems/"+probID.String(), nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		var resp problemResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, probID, resp.ID)
+		assert.Equal(t, cfgID, resp.FactoryConfigID)
+	})
+
+	t.Run("ListByFactoryConfigReturns200", func(t *testing.T) {
+		repo := &mockProblemRepo{listRecords: []repos.ProblemRecord{sampleRec}}
+		router := gin.New()
+		router.GET("/api/v1/factory-configs/:id/problems", NewListByFactoryConfigHandler(repo, logger))
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/factory-configs/"+cfgID.String()+"/problems", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		var resp listProblemsResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Len(t, resp.Items, 1)
+	})
+
+	t.Run("DeleteReturns204", func(t *testing.T) {
+		repo := &mockProblemRepo{}
+		router := gin.New()
+		router.DELETE("/api/v1/problems/:id", NewDeleteHandler(repo, logger))
+
+		req := httptest.NewRequest(http.MethodDelete, "/api/v1/problems/"+probID.String(), nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, probID, repo.deletedID)
+	})
+}

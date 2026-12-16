@@ -161,10 +161,56 @@ type DuplicateEdgeError struct {
 	EdgeIndices []int        `json:"edge_indices"`
 }
 
-type ErrUnknownJobTemplateDetail struct {
-	ID JobTemplateID
+// OrderError aggregates every structural and referential error discovered
+// while parsing an Order in Manufactory.NewProblem.
+type OrderError struct {
+	EmptyOrder              bool                             `json:"empty_order,omitempty"`
+	DuplicateJobTemplateIDs []DuplicateOrderJobTemplateError `json:"duplicate_job_template_ids,omitempty"`
+	EntryErrors             []OrderEntryError                `json:"entry_errors,omitempty"`
 }
 
-func (e *ErrUnknownJobTemplateDetail) Error() string {
-	return fmt.Sprintf("job template with id %v not found", e.ID)
+func (e *OrderError) HasErrors() bool {
+	return e.EmptyOrder ||
+		len(e.DuplicateJobTemplateIDs) > 0 ||
+		len(e.EntryErrors) > 0
+}
+
+func (e *OrderError) Error() string {
+	var parts []string
+
+	if e.EmptyOrder {
+		parts = append(parts, "order is empty")
+	}
+	for _, dup := range e.DuplicateJobTemplateIDs {
+		parts = append(parts, fmt.Sprintf("duplicate job template id %d at indices %v", dup.JobTemplateID, dup.Indices))
+	}
+	for _, entry := range e.EntryErrors {
+		var reasons []string
+		if entry.UnknownJobTemplate {
+			reasons = append(reasons, fmt.Sprintf("unknown job template id %d", entry.JobTemplateID))
+		}
+		if entry.InvalidAmount {
+			reasons = append(reasons, fmt.Sprintf("invalid amount %d", entry.Amount))
+		}
+		parts = append(parts, fmt.Sprintf("order[%d] (job_template_id=%d): %s", entry.Index, entry.JobTemplateID, strings.Join(reasons, ", ")))
+	}
+
+	return fmt.Sprintf("order errors: %s", strings.Join(parts, "; "))
+}
+
+type DuplicateOrderJobTemplateError struct {
+	JobTemplateID JobTemplateID `json:"job_template_id"`
+	Indices       []int         `json:"indices"`
+}
+
+type OrderEntryError struct {
+	Index              int           `json:"index"`
+	JobTemplateID      JobTemplateID `json:"job_template_id"`
+	Amount             int           `json:"amount"`
+	UnknownJobTemplate bool          `json:"unknown_job_template,omitempty"`
+	InvalidAmount      bool          `json:"invalid_amount,omitempty"`
+}
+
+func (e OrderEntryError) HasErrors() bool {
+	return e.UnknownJobTemplate || e.InvalidAmount
 }

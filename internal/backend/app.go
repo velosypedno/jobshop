@@ -13,6 +13,7 @@ import (
 	"github.com/kelseyhightower/envconfig"
 	_ "github.com/lib/pq"
 	factoryconfig "github.com/velosypedno/jobshop/internal/backend/handlers/factory_config"
+	problemhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/problem"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -180,6 +181,7 @@ func (a *App) setupRouter() *gin.Engine {
 	v1 := api.Group("/v1")
 
 	factoryConfigRepo := repos.NewFactoryConfigRepo(a.DB)
+	problemRepo := repos.NewProblemRepo(a.DB)
 	{
 		factoryConfigs := v1.Group("/factory-configs")
 		{
@@ -188,9 +190,18 @@ func (a *App) setupRouter() *gin.Engine {
 			factoryConfigs.POST("/validate", factoryconfig.NewValidateHandler(a.l))
 			factoryConfigs.GET("", factoryconfig.NewListHandler(factoryConfigRepo, a.l))
 			factoryConfigs.GET("/:id", factoryconfig.NewGetHandler(factoryConfigRepo, a.l))
+			factoryConfigs.GET("/:id/problems", problemhandlers.NewListByFactoryConfigHandler(problemRepo, a.l))
 			factoryConfigs.DELETE("/:id", factoryconfig.NewDeleteHandler(factoryConfigRepo, a.l))
 		}
 
+		problems := v1.Group("/problems")
+		{
+			problems.POST("", problemhandlers.NewCreateHandler(factoryConfigRepo, problemRepo, a.l))
+			problems.POST("/upload", problemhandlers.NewUploadHandler(factoryConfigRepo, problemRepo, a.l))
+			problems.GET("", problemhandlers.NewListHandler(problemRepo, a.l))
+			problems.GET("/:id", problemhandlers.NewGetHandler(problemRepo, a.l))
+			problems.DELETE("/:id", problemhandlers.NewDeleteHandler(problemRepo, a.l))
+		}
 	}
 	return router
 }

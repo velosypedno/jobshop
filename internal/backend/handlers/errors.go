@@ -8,6 +8,7 @@ const (
 	ErrCodeMissingFile          ErrorCode = "MISSING_FILE"
 	ErrCodeInvalidJSON          ErrorCode = "INVALID_JSON"
 	ErrCodeInvalidFactoryConfig ErrorCode = "INVALID_FACTORY_CONFIG"
+	ErrCodeInvalidOrder         ErrorCode = "INVALID_ORDER"
 	ErrCodeInvalidUUID          ErrorCode = "INVALID_UUID"
 	ErrCodeInvalidRequestBody   ErrorCode = "INVALID_REQUEST_BODY"
 	ErrCodeNotFound             ErrorCode = "NOT_FOUND"

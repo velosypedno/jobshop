@@ -187,11 +187,54 @@ func OrderFromJSON(data []byte) (Order, error) {
 	return order, nil
 }
 
+// NewProblem parses an Order against this Manufactory's templates and
+// materializes an immutable Problem.
+//
+// If any invariant is violated (empty order, unknown job template IDs,
+// non-positive amounts, or duplicate job template IDs), NewProblem collects
+// all errors and returns *OrderError (inspectable via errors.As).
 func (f *Manufactory) NewProblem(orders Order) (*Problem, error) {
-	for _, order := range orders {
-		if _, ok := f.templates[order.JobTemplateID]; !ok {
-			return nil, &ErrUnknownJobTemplateDetail{ID: order.JobTemplateID}
+	var orderErr OrderError
+
+	if len(orders) == 0 {
+		orderErr.EmptyOrder = true
+	}
+
+	templateIndices := make(map[JobTemplateID][]int, len(orders))
+
+	for i, order := range orders {
+		templateIndices[order.JobTemplateID] = append(templateIndices[order.JobTemplateID], i)
+
+		entryErr := OrderEntryError{
+			Index:         i,
+			JobTemplateID: order.JobTemplateID,
+			Amount:        order.Amount,
 		}
+		if _, ok := f.templates[order.JobTemplateID]; !ok {
+			entryErr.UnknownJobTemplate = true
+		}
+		if order.Amount <= 0 {
+			entryErr.InvalidAmount = true
+		}
+		if entryErr.HasErrors() {
+			orderErr.EntryErrors = append(orderErr.EntryErrors, entryErr)
+		}
+	}
+
+	for id, indices := range templateIndices {
+		if len(indices) > 1 {
+			orderErr.DuplicateJobTemplateIDs = append(orderErr.DuplicateJobTemplateIDs, DuplicateOrderJobTemplateError{
+				JobTemplateID: id,
+				Indices:       indices,
+			})
+		}
+	}
+	slices.SortFunc(orderErr.DuplicateJobTemplateIDs, func(a, b DuplicateOrderJobTemplateError) int {
+		return cmp.Compare(a.JobTemplateID, b.JobTemplateID)
+	})
+
+	if orderErr.HasErrors() {
+		return nil, &orderErr
 	}
 
 	jobs := f.createJobsFromOrders(orders)

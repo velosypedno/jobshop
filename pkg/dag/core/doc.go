@@ -52,7 +52,9 @@
 //	OpTemplateError
 //	UnknownEdgeOpError
 //	DuplicateEdgeError
-//	ErrUnknownJobTemplateDetail
+//	OrderError
+//	DuplicateOrderJobTemplateError
+//	OrderEntryError
 //
 // ## Main Functions & Methods
 //

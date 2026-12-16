@@ -243,3 +243,63 @@ func TestNewManufactory(main *testing.T) {
 		assert.Contains(t, string(rawJSON), `"cycles":[[2,3],[4]]`)
 	})
 }
+
+func TestManufactoryNewProblem(main *testing.T) {
+	m, err := NewManufactory(validFactoryConfig())
+	require.NoError(main, err)
+
+	main.Run("ValidOrder", func(t *testing.T) {
+		problem, err := m.NewProblem(Order{
+			{JobTemplateID: 10, Amount: 3},
+		})
+
+		require.NoError(t, err)
+		require.NotNil(t, problem)
+		assert.Len(t, problem.Jobs, 3)
+		assert.Len(t, problem.Machines, 4)
+	})
+
+	main.Run("EmptyOrder", func(t *testing.T) {
+		problem, err := m.NewProblem(Order{})
+
+		assert.Nil(t, problem)
+		var orderErr *OrderError
+		require.ErrorAs(t, err, &orderErr)
+		assert.True(t, orderErr.EmptyOrder)
+		assert.Empty(t, orderErr.EntryErrors)
+		assert.Empty(t, orderErr.DuplicateJobTemplateIDs)
+	})
+
+	main.Run("CollectsAllOrderErrorsInSinglePass", func(t *testing.T) {
+		problem, err := m.NewProblem(Order{
+			{JobTemplateID: 10, Amount: 0},    // 0: invalid amount
+			{JobTemplateID: 999, Amount: -2},  // 1: unknown template + invalid amount
+			{JobTemplateID: 10, Amount: 2},    // 2: duplicate of 0 (valid amount)
+			{JobTemplateID: 999, Amount: 1},   // 3: duplicate of 1 + unknown template
+			{JobTemplateID: 888, Amount: 5},   // 4: unknown template
+		})
+
+		assert.Nil(t, problem)
+		var orderErr *OrderError
+		require.ErrorAs(t, err, &orderErr)
+
+		assert.False(t, orderErr.EmptyOrder)
+		assert.Equal(t, []DuplicateOrderJobTemplateError{
+			{JobTemplateID: 10, Indices: []int{0, 2}},
+			{JobTemplateID: 999, Indices: []int{1, 3}},
+		}, orderErr.DuplicateJobTemplateIDs)
+
+		assert.Equal(t, []OrderEntryError{
+			{Index: 0, JobTemplateID: 10, Amount: 0, InvalidAmount: true},
+			{Index: 1, JobTemplateID: 999, Amount: -2, UnknownJobTemplate: true, InvalidAmount: true},
+			{Index: 3, JobTemplateID: 999, Amount: 1, UnknownJobTemplate: true},
+			{Index: 4, JobTemplateID: 888, Amount: 5, UnknownJobTemplate: true},
+		}, orderErr.EntryErrors)
+
+		assert.NotEmpty(t, orderErr.Error())
+		rawJSON, marshalErr := json.Marshal(orderErr)
+		require.NoError(t, marshalErr)
+		assert.Contains(t, string(rawJSON), `"unknown_job_template":true`)
+		assert.Contains(t, string(rawJSON), `"invalid_amount":true`)
+	})
+}
