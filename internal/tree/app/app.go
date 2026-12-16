@@ -27,7 +27,7 @@ func New(machinesConfig []core.MachineConfigEntry, templates []core.JobTemplate,
 
 func (a *App) Run(startTime time.Time, orders []core.OrderEntry, customName string) error {
 	// Step 1: prepare output directories and paths
-	outputDir := "results"
+	outputDir := "local/results-tree"
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		return fmt.Errorf("creating directory: %v", err)
 	}

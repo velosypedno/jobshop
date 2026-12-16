@@ -14,7 +14,7 @@ RUN apt-get update && \
 
 COPY --from=builder /go/bin/task /usr/local/bin/task
 COPY --from=builder /go/bin/migrate /usr/local/bin/migrate
-COPY taskfile-migrator.yml ./taskfile.yml
+COPY tasks/migrator.yml ./taskfile.yml
 
 RUN useradd -m -u 1000 appuser && \
     chown -R appuser:appuser /app

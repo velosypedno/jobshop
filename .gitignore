@@ -1,9 +1,8 @@
 vendor/
 *.html
-default/
-/scheduler
 *.log
-default-dag
+/scheduler
+/scheduler-dag
+/bin/
 .env
-.env.local
-manual-test-dag/
+local/

@@ -22,11 +22,11 @@ func main() {
 		customName string
 	)
 
-	flag.StringVar(&configPath, "config", "example/config.json", "path to factory configuration file")
-	flag.StringVar(&configPath, "c", "example/config.json", "path to factory configuration file (shorthand)")
+	flag.StringVar(&configPath, "config", "examples/dag/config.json", "path to factory configuration file")
+	flag.StringVar(&configPath, "c", "examples/dag/config.json", "path to factory configuration file (shorthand)")
 
-	flag.StringVar(&ordersPath, "orders", "example/order.json", "path to orders file")
-	flag.StringVar(&ordersPath, "o", "example/order.json", "path to orders file (shorthand)")
+	flag.StringVar(&ordersPath, "orders", "examples/dag/order.json", "path to orders file")
+	flag.StringVar(&ordersPath, "o", "examples/dag/order.json", "path to orders file (shorthand)")
 
 	flag.StringVar(&customName, "name", "", "custom name for the output report")
 	flag.StringVar(&customName, "n", "", "custom name for the output report (shorthand)")
@@ -88,7 +88,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	outputDir := "results-dag"
+	outputDir := "local/results-dag"
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		fmt.Printf("creating directory: %v", err)
 		os.Exit(1)

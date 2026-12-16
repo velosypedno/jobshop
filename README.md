@@ -11,15 +11,14 @@ DAG-based Job Shop Scheduling backend (Go + PostgreSQL) and web UI (React + Vite
 
 ## Environment Setup
 
-Copy the sample environment files and update the values (make sure `DB_PASSWORD` matches in `.env` and `.env.local`):
+Copy the example environment files and update the values (e.g. `DB_PASSWORD`):
 
 ```bash
-task copy:env        # copies .env.sample -> .env (used by Docker Compose, DB_HOST=postgres)
-task copy:env:local  # copies .env.local.sample -> .env.local (used by local backend & migrations, DB_HOST=localhost)
+task copy:env # copies .env.example -> .env
 cp frontend/.env.example frontend/.env
 ```
 
-Review and edit `.env`, `.env.local`, and `frontend/.env` before starting the services.
+`.env` is shared by both local development (`DB_HOST=localhost`) and Docker Compose (`docker-compose.yml` automatically overrides `DB_HOST=postgres` for containers). Review and edit `.env` and `frontend/.env` before starting the services.
 
 ## Task Runner
 
@@ -66,7 +65,7 @@ task db:migrate:down -- 1
 
 ### 3. Run Backend Locally (Outside Docker)
 
-Loads `.env.local` and starts the API server (default `http://localhost:8080`):
+Loads `.env` and starts the API server (default `http://localhost:8080`):
 
 ```bash
 task backend:run
