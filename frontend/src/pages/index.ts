@@ -4,3 +4,8 @@ export {
   DetailPage as FactoryConfigDetailPage,
   CreatePage as FactoryConfigCreatePage,
 } from './factory-config'
+export {
+  ListPage as ProblemListPage,
+  DetailPage as ProblemDetailPage,
+  CreatePage as ProblemCreatePage,
+} from './problem'

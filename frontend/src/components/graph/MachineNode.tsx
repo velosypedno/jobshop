@@ -40,6 +40,7 @@ export const MachineNode = memo(({ data }: NodeProps) => {
           ? '0 4px 12px rgba(217, 48, 37, 0.14)'
           : '0 4px 12px rgba(0, 0, 0, 0.08)',
         width: '240px',
+        boxSizing: 'border-box',
         position: 'relative',
       }}
     >

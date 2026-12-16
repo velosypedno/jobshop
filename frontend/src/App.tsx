@@ -5,6 +5,9 @@ import {
   FactoryConfigListPage,
   FactoryConfigDetailPage,
   FactoryConfigCreatePage,
+  ProblemListPage,
+  ProblemDetailPage,
+  ProblemCreatePage,
 } from './pages'
 
 export default function App() {
@@ -16,6 +19,9 @@ export default function App() {
           <Route path="/configs" element={<FactoryConfigListPage />} />
           <Route path="/configs/new" element={<FactoryConfigCreatePage />} />
           <Route path="/configs/:id" element={<FactoryConfigDetailPage />} />
+          <Route path="/problems" element={<ProblemListPage />} />
+          <Route path="/problems/new" element={<ProblemCreatePage />} />
+          <Route path="/problems/:id" element={<ProblemDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

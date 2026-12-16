@@ -200,6 +200,7 @@ func (a *App) setupRouter() *gin.Engine {
 			problems.POST("/upload", problemhandlers.NewUploadHandler(factoryConfigRepo, problemRepo, a.l))
 			problems.GET("", problemhandlers.NewListHandler(problemRepo, a.l))
 			problems.GET("/:id", problemhandlers.NewGetHandler(problemRepo, a.l))
+			problems.PATCH("/:id", problemhandlers.NewUpdateNameHandler(problemRepo, a.l))
 			problems.DELETE("/:id", problemhandlers.NewDeleteHandler(problemRepo, a.l))
 		}
 	}

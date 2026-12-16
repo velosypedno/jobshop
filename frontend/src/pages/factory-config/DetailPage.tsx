@@ -1,11 +1,14 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Box, Typography, Button, CircularProgress, Chip } from '@mui/material'
-import type { FactoryConfigItem } from '../../types'
+import { Box, Typography, Button, CircularProgress, Chip, Collapse, Divider, Tooltip } from '@mui/material'
+import type { FactoryConfigItem, ProblemItem } from '../../types'
 import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
+import { ProblemsTable } from '../../components/problem/ProblemsTable'
+import { CreateProblemForm } from '../../components/problem/CreateProblemForm'
 import { fetchFactoryConfigById, deleteFactoryConfig } from '../../api/factoryConfigs'
+import { deleteProblem, fetchProblemsByFactoryConfig } from '../../api/problems'
 import { ApiError, toApiError } from '../../api/errors'
 import { FactoryConfigViewer } from '../../components/factory-config/FactoryConfigViewer'
 import type { FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
@@ -15,17 +18,24 @@ export function DetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [config, setConfig] = useState<FactoryConfigItem | null>(null)
+  const [problems, setProblems] = useState<ProblemItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [actionError, setActionError] = useState<ApiError | null>(null)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [showCreateProblem, setShowCreateProblem] = useState(false)
+  const [deleteProblemTargetId, setDeleteProblemTargetId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
-    fetchFactoryConfigById(id)
-      .then((data) => {
+    Promise.all([
+      fetchFactoryConfigById(id),
+      fetchProblemsByFactoryConfig(id).catch(() => [] as ProblemItem[]),
+    ])
+      .then(([data, problemItems]) => {
         setLoadError(null)
         setConfig(data)
+        setProblems(problemItems)
       })
       .catch((err) => setLoadError(toApiError(err, 'Failed to fetch config details')))
       .finally(() => setLoading(false))
@@ -51,6 +61,39 @@ export function DetailPage() {
     } catch (err) {
       setActionError(toApiError(err, 'Delete failed'))
       setShowDeleteModal(false)
+    }
+  }
+
+  const templateNameById = useMemo(() => {
+    const map: Record<number, string> = {}
+    const data = config?.config as FactoryConfigData | undefined
+    for (const t of data?.job_templates ?? []) {
+      if (t.name) map[t.id] = t.name
+    }
+    return map
+  }, [config])
+
+  const handleProblemCreated = async () => {
+    setShowCreateProblem(false)
+    if (!id) return
+    try {
+      const updated = await fetchProblemsByFactoryConfig(id)
+      setProblems(updated)
+    } catch (err) {
+      setActionError(toApiError(err, 'Failed to refresh problems list'))
+    }
+  }
+
+  const handleDeleteProblem = async () => {
+    if (!deleteProblemTargetId) return
+    setActionError(null)
+    try {
+      await deleteProblem(deleteProblemTargetId)
+      setProblems((prev) => prev.filter((p) => p.id !== deleteProblemTargetId))
+    } catch (err) {
+      setActionError(toApiError(err, 'Failed to delete problem'))
+    } finally {
+      setDeleteProblemTargetId(null)
     }
   }
 
@@ -184,6 +227,98 @@ export function DetailPage() {
         configData={config.config as FactoryConfigData}
         validationError={config.validation_error}
       />
+
+      <Divider sx={{ borderColor: '#e0e0e0' }} />
+
+      {/* Problems for this Factory Configuration */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <Typography variant="h6" sx={{ fontSize: '18px', color: '#202124', fontWeight: 600 }}>
+            Problems ({problems.length})
+          </Typography>
+          <Tooltip
+            title={
+              config.is_valid
+                ? 'Create a new scheduling problem from this configuration'
+                : 'Cannot create a problem from an invalid configuration'
+            }
+          >
+            <span>
+              <Button
+                variant="contained"
+                size="small"
+                disabled={!config.is_valid}
+                onClick={() => setShowCreateProblem((prev) => !prev)}
+                sx={{
+                  backgroundColor: showCreateProblem ? '#5f6368' : '#2e7d32',
+                  '&:hover': { backgroundColor: showCreateProblem ? '#3c4043' : '#1b5e20' },
+                  textTransform: 'none',
+                  borderRadius: '6px',
+                  padding: '8px 16px',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  boxShadow: 'none',
+                }}
+              >
+                {showCreateProblem ? 'Close Form' : '+ Create Problem'}
+              </Button>
+            </span>
+          </Tooltip>
+        </Box>
+
+        <Collapse in={showCreateProblem && config.is_valid} timeout="auto" unmountOnExit>
+          <Box
+            sx={{
+              p: '20px',
+              borderRadius: '8px',
+              border: '1px solid #dadce0',
+              backgroundColor: '#fafafa',
+            }}
+          >
+            <CreateProblemForm
+              fixedConfig={config}
+              onCreated={handleProblemCreated}
+              onCancel={() => setShowCreateProblem(false)}
+            />
+          </Box>
+        </Collapse>
+
+        {problems.length === 0 ? (
+          <Box
+            sx={{
+              p: '24px',
+              borderRadius: '8px',
+              border: '1px dashed #dadce0',
+              backgroundColor: '#f8f9fa',
+              color: '#5f6368',
+              fontSize: '13px',
+              textAlign: 'center',
+            }}
+          >
+            {config.is_valid
+              ? 'No problems created for this configuration yet.'
+              : 'Fix validation errors in a derived configuration before creating problems.'}
+          </Box>
+        ) : (
+          <ProblemsTable
+            problems={problems}
+            showFactoryConfigColumn={false}
+            templateNameById={templateNameById}
+            onSelect={(problemId) => navigate(`/problems/${problemId}`)}
+            onDelete={(problemId) => setDeleteProblemTargetId(problemId)}
+          />
+        )}
+      </Box>
+
+      {/* Delete Problem Confirmation Modal */}
+      {deleteProblemTargetId && (
+        <ConfirmModal
+          title="Delete Problem"
+          message="Are you sure you want to delete this problem?"
+          onConfirm={handleDeleteProblem}
+          onCancel={() => setDeleteProblemTargetId(null)}
+        />
+      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (

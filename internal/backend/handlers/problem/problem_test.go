@@ -35,22 +35,31 @@ func (m *mockFactoryConfigRepo) GetByID(_ context.Context, _ uuid.UUID) (repos.F
 
 type mockProblemRepo struct {
 	createCalled bool
+	createdName  *string
 	createID     uuid.UUID
 	createErr    error
 	record       repos.ProblemRecord
 	getErr       error
 	listRecords  []repos.ProblemRecord
 	listErr      error
+	updatedName  *string
+	updateErr    error
 	deletedID    uuid.UUID
 	deleteErr    error
 }
 
-func (m *mockProblemRepo) Create(_ context.Context, _ uuid.UUID, _ core.Order, _ core.Problem) (uuid.UUID, error) {
+func (m *mockProblemRepo) Create(_ context.Context, _ uuid.UUID, name *string, _ core.Order, _ core.Problem) (uuid.UUID, error) {
 	m.createCalled = true
+	m.createdName = name
 	if m.createErr != nil {
 		return uuid.Nil, m.createErr
 	}
 	return m.createID, nil
+}
+
+func (m *mockProblemRepo) UpdateName(_ context.Context, _ uuid.UUID, name *string) error {
+	m.updatedName = name
+	return m.updateErr
 }
 
 func (m *mockProblemRepo) GetByID(_ context.Context, _ uuid.UUID) (repos.ProblemRecord, error) {
@@ -115,7 +124,7 @@ func TestCreateProblemHandler(t *testing.T) {
 		router := gin.New()
 		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
 
-		body := `{"factory_config_id":"` + cfgID.String() + `","order":[{"job_template_id":101,"amount":2}]}`
+		body := `{"factory_config_id":"` + cfgID.String() + `","name":"Morning Shift","order":[{"job_template_id":101,"amount":2}]}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
@@ -123,6 +132,8 @@ func TestCreateProblemHandler(t *testing.T) {
 
 		assert.Equal(t, http.StatusCreated, rec.Code)
 		assert.True(t, probRepo.createCalled)
+		require.NotNil(t, probRepo.createdName)
+		assert.Equal(t, "Morning Shift", *probRepo.createdName)
 		var resp map[string]string
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		assert.Equal(t, probID.String(), resp["id"])
@@ -335,5 +346,33 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 		assert.Equal(t, http.StatusNoContent, rec.Code)
 		assert.Equal(t, probID, repo.deletedID)
+	})
+
+	t.Run("PatchNameReturns204", func(t *testing.T) {
+		repo := &mockProblemRepo{}
+		router := gin.New()
+		router.PATCH("/api/v1/problems/:id", NewUpdateNameHandler(repo, logger))
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/problems/"+probID.String(), bytes.NewBufferString(`{"name":"Renamed"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusNoContent, rec.Code)
+		require.NotNil(t, repo.updatedName)
+		assert.Equal(t, "Renamed", *repo.updatedName)
+	})
+
+	t.Run("PatchNameNotFoundReturns404", func(t *testing.T) {
+		repo := &mockProblemRepo{updateErr: sql.ErrNoRows}
+		router := gin.New()
+		router.PATCH("/api/v1/problems/:id", NewUpdateNameHandler(repo, logger))
+
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/problems/"+probID.String(), bytes.NewBufferString(`{"name":"Renamed"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 }

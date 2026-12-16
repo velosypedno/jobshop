@@ -24,6 +24,7 @@ type problemResponse struct {
 	ID              uuid.UUID       `json:"id"`
 	FactoryConfigID uuid.UUID       `json:"factory_config_id"`
 	CreatedAt       string          `json:"created_at"`
+	Name            *string         `json:"name"`
 	Order           json.RawMessage `json:"order"`
 	Problem         json.RawMessage `json:"problem"`
 }
@@ -41,6 +42,7 @@ func toProblemResponse(record repos.ProblemRecord) (problemResponse, error) {
 		ID:              record.ID,
 		FactoryConfigID: record.FactoryConfigID,
 		CreatedAt:       record.CreatedAt.Format(time.RFC3339),
+		Name:            record.Name,
 		Order:           orderJSON,
 		Problem:         problemJSON,
 	}, nil

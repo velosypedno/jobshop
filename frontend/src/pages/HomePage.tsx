@@ -18,8 +18,8 @@ interface PipelineStep {
 
 const PIPELINE_STEPS: PipelineStep[] = [
   { title: 'Configurations', subtitle: 'DAG & Machines', status: 'active', to: '/configs' },
+  { title: 'Problems', subtitle: 'Orders & Constraints', status: 'active', to: '/problems' },
   { title: 'Strategies', subtitle: 'Metaheuristics', status: 'soon' },
-  { title: 'Problems', subtitle: 'Orders & Constraints', status: 'soon' },
   { title: 'Solutions', subtitle: 'Schedules & Flows', status: 'soon' },
   { title: 'Dashboards', subtitle: 'KPIs & Analytics', status: 'soon' },
 ]

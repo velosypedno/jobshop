@@ -22,17 +22,19 @@ type factoryConfigReader interface {
 }
 
 type problemCreator interface {
-	Create(ctx context.Context, factoryConfigID uuid.UUID, order core.Order, problem core.Problem) (uuid.UUID, error)
+	Create(ctx context.Context, factoryConfigID uuid.UUID, name *string, order core.Order, problem core.Problem) (uuid.UUID, error)
 }
 
 type createProblemRequestBody struct {
 	FactoryConfigID string          `json:"factory_config_id"`
+	Name            *string         `json:"name"`
 	Order           json.RawMessage `json:"order"`
 }
 
 func createAndPersistProblem(
 	c *gin.Context,
 	factoryConfigID uuid.UUID,
+	name *string,
 	order core.Order,
 	factoryConfigRepo factoryConfigReader,
 	problemRepo problemCreator,
@@ -86,7 +88,7 @@ func createAndPersistProblem(
 		return
 	}
 
-	id, err := problemRepo.Create(c.Request.Context(), factoryConfigID, order, *prob)
+	id, err := problemRepo.Create(c.Request.Context(), factoryConfigID, name, order, *prob)
 	if err != nil {
 		logger.Error("failed to save problem", zap.Error(err))
 		handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to save problem", nil)
@@ -131,6 +133,11 @@ func NewCreateHandler(
 			return
 		}
 
-		createAndPersistProblem(c, factoryConfigID, order, factoryConfigRepo, problemRepo, logger)
+		var name *string
+		if req.Name != nil && *req.Name != "" {
+			name = req.Name
+		}
+
+		createAndPersistProblem(c, factoryConfigID, name, order, factoryConfigRepo, problemRepo, logger)
 	}
 }

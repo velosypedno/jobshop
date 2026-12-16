@@ -42,6 +42,11 @@ func NewUploadHandler(
 			return
 		}
 
-		createAndPersistProblem(c, factoryConfigID, order, factoryConfigRepo, problemRepo, logger)
+		var name *string
+		if nameParam := c.PostForm("name"); nameParam != "" {
+			name = &nameParam
+		}
+
+		createAndPersistProblem(c, factoryConfigID, name, order, factoryConfigRepo, problemRepo, logger)
 	}
 }

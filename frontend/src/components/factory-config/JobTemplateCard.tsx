@@ -180,6 +180,7 @@ export function JobTemplateCard({
               edges={template.edges}
               machineColorMap={machineColorMap}
               templateError={templateError}
+              exportFileName={template.name || `template-${template.id}`}
             />
           ) : (
             <OperationsListView

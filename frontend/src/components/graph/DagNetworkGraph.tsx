@@ -1,9 +1,9 @@
-import { useMemo, useCallback, useRef } from 'react'
-import { ReactFlow, Background, Controls, ReactFlowProvider } from '@xyflow/react'
+import { useMemo, useCallback, useRef, useState } from 'react'
+import { ReactFlow, Background, Controls, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Alert, Box, Button, Chip, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, ListItemText, Menu, MenuItem, Typography } from '@mui/material'
 import DownloadIcon from '@mui/icons-material/Download'
-import { toPng } from 'html-to-image'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import type { JobTemplateError } from '../../api/errors'
 import {
   buildGraphValidationIndex,
@@ -15,12 +15,14 @@ import {
 import { buildLayoutedGraph } from './dagLayout'
 import { customNodeTypes } from './MachineNode'
 import { customEdgeTypes } from './CustomEdges'
+import { exportGraphImage, type GraphExportFormat } from './graphExport'
 
 export interface DagNetworkGraphProps {
   operations: GraphOperation[]
   edges: GraphEdge[]
   machineColorMap: Record<number, string>
   templateError?: JobTemplateError | null
+  exportFileName?: string
 }
 
 function GraphWarningsBanner({ index }: { index: GraphValidationIndex }) {
@@ -100,8 +102,12 @@ function FlowContent({
   edges,
   machineColorMap,
   templateError,
+  exportFileName,
 }: DagNetworkGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const { getNodes, getNodesBounds } = useReactFlow()
+  const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   const validationIndex = useMemo(
     () => buildGraphValidationIndex(templateError),
@@ -120,26 +126,33 @@ function FlowContent({
     return buildLayoutedGraph(operations, edges, machineColorMap, validationIndex)
   }, [renderability.canRender, operations, edges, machineColorMap, validationIndex])
 
-  const handleDownloadImage = useCallback(() => {
-    const viewportElement = containerRef.current?.querySelector(
-      '.react-flow__viewport',
-    ) as HTMLElement | null
-    if (!viewportElement) return
+  const handleExport = useCallback(
+    async (format: GraphExportFormat) => {
+      setExportMenuAnchor(null)
+      const viewportElement = containerRef.current?.querySelector(
+        '.react-flow__viewport',
+      ) as HTMLElement | null
+      if (!viewportElement) return
 
-    toPng(viewportElement, {
-      cacheBust: true,
-      backgroundColor: '#f8f9fa',
-    })
-      .then((dataUrl) => {
-        const link = document.createElement('a')
-        link.download = 'dag-topology-graph.png'
-        link.href = dataUrl
-        link.click()
-      })
-      .catch((err) => {
-        console.error('Failed to generate image', err)
-      })
-  }, [])
+      setExporting(true)
+      try {
+        const currentNodes = getNodes()
+        await exportGraphImage({
+          viewportElement,
+          nodes: currentNodes,
+          rfBounds: getNodesBounds(currentNodes),
+          format,
+          fileNameBase: exportFileName || 'dag-topology-graph',
+          hasCycles: validationIndex.cycles.length > 0,
+        })
+      } catch (err) {
+        console.error(`Failed to export graph as ${format}`, err)
+      } finally {
+        setExporting(false)
+      }
+    },
+    [getNodes, getNodesBounds, exportFileName, validationIndex.cycles.length],
+  )
 
   if (!renderability.canRender) {
     return (
@@ -181,8 +194,10 @@ function FlowContent({
           <Button
             variant="outlined"
             size="small"
-            onClick={handleDownloadImage}
+            disabled={exporting}
+            onClick={(e) => setExportMenuAnchor(e.currentTarget)}
             startIcon={<DownloadIcon />}
+            endIcon={<ExpandMoreIcon />}
             sx={{
               backgroundColor: '#fff',
               borderColor: '#dadce0',
@@ -198,8 +213,36 @@ function FlowContent({
               },
             }}
           >
-            Export as PNG
+            {exporting ? 'Exporting…' : 'Export'}
           </Button>
+          <Menu
+            anchorEl={exportMenuAnchor}
+            open={Boolean(exportMenuAnchor)}
+            onClose={() => setExportMenuAnchor(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          >
+            <MenuItem onClick={() => handleExport('png')}>
+              <ListItemText
+                primary="PNG (High-Res 3×)"
+                secondary="Full graph, retina quality"
+                slotProps={{
+                  primary: { sx: { fontSize: '13px', fontWeight: 500 } },
+                  secondary: { sx: { fontSize: '11px' } },
+                }}
+              />
+            </MenuItem>
+            <MenuItem onClick={() => handleExport('svg')}>
+              <ListItemText
+                primary="SVG (Vector)"
+                secondary="Infinite resolution, scalable"
+                slotProps={{
+                  primary: { sx: { fontSize: '13px', fontWeight: 500 } },
+                  secondary: { sx: { fontSize: '11px' } },
+                }}
+              />
+            </MenuItem>
+          </Menu>
         </Box>
 
         <ReactFlow

@@ -2,6 +2,7 @@ export const ApiErrorCode = {
   MISSING_FILE: 'MISSING_FILE',
   INVALID_JSON: 'INVALID_JSON',
   INVALID_FACTORY_CONFIG: 'INVALID_FACTORY_CONFIG',
+  INVALID_ORDER: 'INVALID_ORDER',
   INVALID_UUID: 'INVALID_UUID',
   INVALID_REQUEST_BODY: 'INVALID_REQUEST_BODY',
   NOT_FOUND: 'NOT_FOUND',
@@ -69,6 +70,25 @@ export interface FactoryConfigErrorDetails {
   job_template_errors?: JobTemplateError[]
 }
 
+export interface DuplicateOrderJobTemplateError {
+  job_template_id: number
+  indices: number[]
+}
+
+export interface OrderEntryError {
+  index: number
+  job_template_id: number
+  amount: number
+  unknown_job_template?: boolean
+  invalid_amount?: boolean
+}
+
+export interface OrderErrorDetails {
+  empty_order?: boolean
+  duplicate_job_template_ids?: DuplicateOrderJobTemplateError[]
+  entry_errors?: OrderEntryError[]
+}
+
 export interface ApiErrorResponse<TDetails = unknown> {
   error: ApiErrorCode
   message?: string
@@ -79,6 +99,7 @@ const ERROR_CODE_TITLES: Record<ApiErrorCode, string> = {
   [ApiErrorCode.MISSING_FILE]: 'Missing Configuration File',
   [ApiErrorCode.INVALID_JSON]: 'Invalid JSON Format',
   [ApiErrorCode.INVALID_FACTORY_CONFIG]: 'Invalid Factory Configuration',
+  [ApiErrorCode.INVALID_ORDER]: 'Invalid Order',
   [ApiErrorCode.INVALID_UUID]: 'Invalid Identifier',
   [ApiErrorCode.INVALID_REQUEST_BODY]: 'Invalid Request Body',
   [ApiErrorCode.NOT_FOUND]: 'Configuration Not Found',
@@ -124,6 +145,17 @@ export function isFactoryConfigError(
   return (
     err instanceof ApiError &&
     err.code === ApiErrorCode.INVALID_FACTORY_CONFIG &&
+    typeof err.details === 'object' &&
+    err.details !== null
+  )
+}
+
+export function isOrderError(
+  err: unknown,
+): err is ApiError & { details: OrderErrorDetails } {
+  return (
+    err instanceof ApiError &&
+    err.code === ApiErrorCode.INVALID_ORDER &&
     typeof err.details === 'object' &&
     err.details !== null
   )

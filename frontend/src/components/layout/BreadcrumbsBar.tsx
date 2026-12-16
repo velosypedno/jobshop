@@ -32,6 +32,30 @@ function resolveDefaultBreadcrumbs(pathname: string): BreadcrumbItem[] {
     ]
   }
 
+  if (pathname === '/problems') {
+    return [
+      { label: 'Home', to: '/' },
+      { label: 'Problems' },
+    ]
+  }
+
+  if (pathname === '/problems/new') {
+    return [
+      { label: 'Home', to: '/' },
+      { label: 'Problems', to: '/problems' },
+      { label: 'New Problem' },
+    ]
+  }
+
+  if (pathname.startsWith('/problems/')) {
+    const id = pathname.slice('/problems/'.length)
+    return [
+      { label: 'Home', to: '/' },
+      { label: 'Problems', to: '/problems' },
+      { label: id.length > 12 ? `${id.slice(0, 8)}…` : id },
+    ]
+  }
+
   return [{ label: 'Home', to: '/' }]
 }
 

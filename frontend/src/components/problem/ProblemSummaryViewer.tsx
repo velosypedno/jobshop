@@ -1,0 +1,361 @@
+import { useState, useMemo } from 'react'
+import {
+  Box,
+  Button,
+  Chip,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material'
+import CodeIcon from '@mui/icons-material/Code'
+import VisibilityIcon from '@mui/icons-material/Visibility'
+import AccountTreeIcon from '@mui/icons-material/AccountTree'
+import type { OrderEntry, ProblemData } from '../../types'
+import type { FactoryConfigData } from '../factory-config/FactoryConfigViewer'
+import { buildMachineColorMap } from '../../utils/colorUtils'
+import { TemplateGraphModal } from './TemplateGraphModal'
+
+interface ProblemSummaryViewerProps {
+  order: OrderEntry[]
+  problem: ProblemData
+  factoryConfigData?: FactoryConfigData | null
+}
+
+const HEADER_CELL_SX = {
+  color: '#5f6368',
+  fontWeight: 600,
+  fontSize: '12px',
+  backgroundColor: '#f8f9fa',
+  borderBottom: '1px solid #e0e0e0',
+  py: '10px',
+  px: '14px',
+  whiteSpace: 'nowrap',
+}
+
+function StatBox({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <Box
+      sx={{
+        padding: '14px 18px',
+        borderRadius: '8px',
+        border: `1px solid ${color}30`,
+        backgroundColor: `${color}08`,
+      }}
+    >
+      <Typography
+        sx={{
+          fontSize: '11px',
+          fontWeight: 600,
+          color: '#5f6368',
+          textTransform: 'uppercase',
+          letterSpacing: '0.6px',
+        }}
+      >
+        {label}
+      </Typography>
+      <Typography sx={{ fontSize: '24px', fontWeight: 700, color, mt: '2px' }}>
+        {value}
+      </Typography>
+    </Box>
+  )
+}
+
+export function ProblemSummaryViewer({
+  order,
+  problem,
+  factoryConfigData,
+}: ProblemSummaryViewerProps) {
+  const [showRawJson, setShowRawJson] = useState(false)
+  const [selectedModalEntry, setSelectedModalEntry] = useState<{
+    template: FactoryConfigData['job_templates'][number]
+    amount: number
+  } | null>(null)
+
+  const jobs = useMemo(() => problem?.jobs ?? [], [problem])
+  const machines = useMemo(() => problem?.machines ?? [], [problem])
+
+  const machineColorMap = useMemo(
+    () => buildMachineColorMap(machines.map((m) => ({ type_id: m.type }))),
+    [machines],
+  )
+
+  const machineNameMap = useMemo(() => {
+    const map: Record<number, string> = {}
+    for (const m of factoryConfigData?.machines ?? []) {
+      if (m.type_name && !map[m.type_id]) map[m.type_id] = m.type_name
+    }
+    for (const m of machines) {
+      if (m.name && !map[m.type]) map[m.type] = m.name
+    }
+    return map
+  }, [factoryConfigData, machines])
+
+  const templateById = useMemo(() => {
+    const map = new Map<number, FactoryConfigData['job_templates'][number]>()
+    for (const t of factoryConfigData?.job_templates ?? []) {
+      map.set(t.id, t)
+    }
+    return map
+  }, [factoryConfigData])
+
+  const totalOperations = useMemo(
+    () => jobs.reduce((sum, job) => sum + Object.keys(job.ops || {}).length, 0),
+    [jobs],
+  )
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Typography variant="h6" sx={{ fontSize: '18px', color: '#202124', fontWeight: 600 }}>
+          Problem Breakdown
+        </Typography>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() => setShowRawJson(!showRawJson)}
+          startIcon={showRawJson ? <VisibilityIcon /> : <CodeIcon />}
+          sx={{
+            borderColor: '#dadce0',
+            color: '#3c4043',
+            textTransform: 'none',
+            '&:hover': { borderColor: '#2e7d32', backgroundColor: '#f8f9fa' },
+          }}
+        >
+          {showRawJson ? 'Show Tabular View' : 'Show Raw JSON'}
+        </Button>
+      </Box>
+
+      {showRawJson ? (
+        <Box
+          component="pre"
+          sx={{
+            background: '#1e1e1e',
+            color: '#d4d4d4',
+            border: '1px solid #333',
+            padding: '20px',
+            borderRadius: '8px',
+            fontSize: '13px',
+            fontFamily: 'monospace',
+            maxHeight: '70vh',
+            overflow: 'auto',
+            margin: 0,
+          }}
+        >
+          {JSON.stringify({ order, problem }, null, 2)}
+        </Box>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          {/* Summary Stats */}
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              gap: '16px',
+            }}
+          >
+            <StatBox label="Total Jobs" value={jobs.length} color="#1a73e8" />
+            <StatBox label="Total Operations" value={totalOperations} color="#2e7d32" />
+            <StatBox label="Available Machines" value={machines.length} color="#8e24aa" />
+          </Box>
+
+          {/* Unified Order & Jobs Breakdown */}
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <Typography
+              sx={{
+                fontSize: '12px',
+                fontWeight: 600,
+                color: '#5f6368',
+                textTransform: 'uppercase',
+                letterSpacing: '0.7px',
+              }}
+            >
+              1. Order &amp; Jobs Breakdown ({order.length} templates · {jobs.length} total jobs)
+            </Typography>
+            <TableContainer sx={{ border: '1px solid #e0e0e0', borderRadius: '8px' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={HEADER_CELL_SX}>Job Template</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>Amount</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>Ops / Job</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>Total Ops</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>Topology</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {order.map((entry, idx) => {
+                    const tmpl = templateById.get(entry.job_template_id)
+                    const opsPerJob = tmpl?.operations?.length ?? 0
+                    const totalEntryOps = opsPerJob * entry.amount
+
+                    return (
+                      <TableRow
+                        key={`${idx}-${entry.job_template_id}`}
+                        sx={{ '&:last-child td': { borderBottom: 'none' } }}
+                      >
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px' }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <Typography sx={{ fontSize: '14px', fontWeight: 600, color: '#202124' }}>
+                              {tmpl?.name || `Template #${entry.job_template_id}`}
+                            </Typography>
+                            <Chip
+                              label={`#${entry.job_template_id}`}
+                              size="small"
+                              sx={{
+                                height: '20px',
+                                fontFamily: 'monospace',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                backgroundColor: '#f1f3f4',
+                                color: '#5f6368',
+                                borderRadius: '4px',
+                              }}
+                            />
+                          </Box>
+                        </TableCell>
+
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px' }}>
+                          <Chip
+                            label={`× ${entry.amount}`}
+                            size="small"
+                            sx={{
+                              height: '22px',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              backgroundColor: '#e8f5e9',
+                              color: '#2e7d32',
+                              borderRadius: '4px',
+                            }}
+                          />
+                        </TableCell>
+
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px', color: '#5f6368' }}>
+                          {tmpl ? opsPerJob : '—'}
+                        </TableCell>
+
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px', fontWeight: 600 }}>
+                          {tmpl ? totalEntryOps : '—'}
+                        </TableCell>
+
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '8px', px: '14px' }}>
+                          {tmpl ? (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              startIcon={<AccountTreeIcon sx={{ fontSize: '15px' }} />}
+                              onClick={() =>
+                                setSelectedModalEntry({ template: tmpl, amount: entry.amount })
+                              }
+                              sx={{
+                                borderColor: '#dadce0',
+                                color: '#1a73e8',
+                                textTransform: 'none',
+                                fontSize: '12px',
+                                fontWeight: 500,
+                                borderRadius: '6px',
+                                py: '3px',
+                                px: '10px',
+                                '&:hover': {
+                                  borderColor: '#1a73e8',
+                                  backgroundColor: '#e8f0fe',
+                                },
+                              }}
+                            >
+                              View Graph
+                            </Button>
+                          ) : (
+                            <Typography sx={{ fontSize: '12px', color: '#80868b', fontStyle: 'italic' }}>
+                              Unavailable
+                            </Typography>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Box>
+
+          {/* Machines Pool */}
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <Typography
+              sx={{
+                fontSize: '12px',
+                fontWeight: 600,
+                color: '#5f6368',
+                textTransform: 'uppercase',
+                letterSpacing: '0.7px',
+              }}
+            >
+              2. Machines Pool ({machines.length})
+            </Typography>
+            <TableContainer sx={{ border: '1px solid #e0e0e0', borderRadius: '8px' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={HEADER_CELL_SX}>Machine ID</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>Type</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>Name</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {machines.map((m) => {
+                    const machineColor = machineColorMap[m.type] || '#5f6368'
+                    return (
+                      <TableRow key={m.id} sx={{ '&:last-child td': { borderBottom: 'none' } }}>
+                        <TableCell
+                          sx={{
+                            borderBottom: '1px solid #f1f3f4',
+                            borderLeft: `4px solid ${machineColor}`,
+                            py: '10px',
+                            px: '14px',
+                            fontFamily: 'monospace',
+                          }}
+                        >
+                          #{m.id}
+                        </TableCell>
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px' }}>
+                          <Chip
+                            label={`Type ${m.type}`}
+                            size="small"
+                            sx={{
+                              height: '22px',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              backgroundColor: `${machineColor}15`,
+                              color: machineColor,
+                              border: `1px solid ${machineColor}40`,
+                              borderRadius: '4px',
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px', fontWeight: 500 }}>
+                          {m.name}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Box>
+        </Box>
+      )}
+
+      {/* Template Graph Modal */}
+      <TemplateGraphModal
+        open={Boolean(selectedModalEntry)}
+        template={selectedModalEntry?.template ?? null}
+        amount={selectedModalEntry?.amount ?? 0}
+        machineColorMap={machineColorMap}
+        machineNameMap={machineNameMap}
+        onClose={() => setSelectedModalEntry(null)}
+      />
+    </Box>
+  )
+}

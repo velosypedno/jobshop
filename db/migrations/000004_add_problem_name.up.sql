@@ -1,0 +1,2 @@
+ALTER TABLE problems
+    ADD COLUMN name VARCHAR(255);
