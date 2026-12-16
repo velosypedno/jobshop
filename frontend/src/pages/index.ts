@@ -1,4 +1,6 @@
 export { HomePage } from './HomePage'
-export { ListPage } from './ListPage'
-export { DetailPage } from './DetailPage'
-export { CreateConfigPage } from './CreateConfigPage'
+export {
+  ListPage as FactoryConfigListPage,
+  DetailPage as FactoryConfigDetailPage,
+  CreatePage as FactoryConfigCreatePage,
+} from './factory-config'

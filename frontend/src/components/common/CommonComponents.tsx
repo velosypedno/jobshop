@@ -107,7 +107,7 @@ export function PageCard({ children, borderColor = '#2e7d32' }: PageCardProps) {
 
 interface PageHeaderProps {
   title: string
-  onBack: () => void
+  onBack?: () => void
   backLabel?: string
   action?: React.ReactNode
 }
@@ -119,42 +119,46 @@ export function PageHeader({ title, onBack, backLabel = '← Back', action }: Pa
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '12px',
         marginBottom: '4px',
         borderBottom: '1px solid #e0e0e0',
         paddingBottom: '16px',
       }}
     >
-      <Button
-        onClick={onBack}
-        sx={{
-          background: 'transparent',
-          color: '#2e7d32',
-          padding: 0,
-          fontSize: '15px',
-          fontWeight: 500,
-          textTransform: 'none',
-          '&:hover': {
+      {onBack && (
+        <Button
+          onClick={onBack}
+          sx={{
             background: 'transparent',
-            textDecoration: 'underline',
-          },
-        }}
-      >
-        {backLabel}
-      </Button>
+            color: '#2e7d32',
+            padding: 0,
+            fontSize: '15px',
+            fontWeight: 500,
+            textTransform: 'none',
+            '&:hover': {
+              background: 'transparent',
+              textDecoration: 'underline',
+            },
+          }}
+        >
+          {backLabel}
+        </Button>
+      )}
 
       <Typography
         variant="h4"
         sx={{
           margin: 0,
           fontSize: '28px',
-          fontWeight: 400,
+          fontWeight: 500,
           color: '#202124',
         }}
       >
         {title}
       </Typography>
 
-      {action || <Box />}
+      {action ?? (onBack ? <Box /> : null)}
     </Box>
   )
 }

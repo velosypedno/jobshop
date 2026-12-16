@@ -9,7 +9,7 @@ import {
   TableHead,
   TableRow,
 } from '@mui/material'
-import type { FactoryConfigItem } from '../types'
+import type { FactoryConfigItem } from '../../types'
 
 interface FactoryConfigTableProps {
   configs: FactoryConfigItem[]

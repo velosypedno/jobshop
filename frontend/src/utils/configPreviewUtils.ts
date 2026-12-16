@@ -1,4 +1,4 @@
-import type { FactoryConfigData } from '../components/FactoryConfigViewer'
+import type { FactoryConfigData } from '../components/factory-config/FactoryConfigViewer'
 
 export const STARTER_CONFIG_JSON = JSON.stringify(
   {

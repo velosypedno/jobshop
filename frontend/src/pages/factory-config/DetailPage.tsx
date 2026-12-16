@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { Box, Typography, Button, CircularProgress, Chip } from '@mui/material'
-import type { FactoryConfigItem } from '../types'
-import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../components/CommonComponents'
-import { ApiErrorAlert } from '../components/ApiErrorAlert'
-import { FactoryConfigErrorPanel } from '../components/FactoryConfigErrorPanel'
-import { fetchFactoryConfigById, deleteFactoryConfig } from '../api/factoryConfigs'
-import { ApiError, toApiError } from '../api/errors'
-import { FactoryConfigViewer } from '../components/FactoryConfigViewer'
-import type { FactoryConfigData } from '../components/FactoryConfigViewer'
+import type { FactoryConfigItem } from '../../types'
+import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../../components/common/CommonComponents'
+import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
+import { fetchFactoryConfigById, deleteFactoryConfig } from '../../api/factoryConfigs'
+import { ApiError, toApiError } from '../../api/errors'
+import { FactoryConfigViewer } from '../../components/factory-config/FactoryConfigViewer'
+import type { FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
+import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
 
 export function DetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -29,6 +30,17 @@ export function DetailPage() {
       .catch((err) => setLoadError(toApiError(err, 'Failed to fetch config details')))
       .finally(() => setLoading(false))
   }, [id])
+
+  const breadcrumbs = useMemo(() => {
+    if (!config) return null
+    return [
+      { label: 'Home', to: '/' },
+      { label: 'Configurations', to: '/configs' },
+      { label: config.name || 'Unnamed Configuration' },
+    ]
+  }, [config])
+
+  useBreadcrumbs(breadcrumbs)
 
   const handleDelete = async () => {
     if (!id) return
@@ -55,11 +67,7 @@ export function DetailPage() {
   if (loadError || !config) {
     return (
       <PageCard borderColor="#d93025">
-        <PageHeader
-          title=""
-          onBack={() => navigate('/configs')}
-          backLabel="← Back to List"
-        />
+        <PageHeader title="Factory Configuration" />
         {loadError ? (
           <ApiErrorAlert error={loadError} />
         ) : (
@@ -76,8 +84,6 @@ export function DetailPage() {
       {/* Header Actions */}
       <PageHeader
         title={config.name || 'Unnamed Configuration'}
-        onBack={() => navigate('/configs')}
-        backLabel="← Back to List"
         action={
           <Box sx={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <Button

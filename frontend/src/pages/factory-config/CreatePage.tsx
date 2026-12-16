@@ -1,26 +1,27 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Box, Chip, CircularProgress, Divider, Typography } from '@mui/material'
-import { PageCard, PageHeader } from '../components/CommonComponents'
-import { ApiErrorAlert } from '../components/ApiErrorAlert'
-import { FactoryConfigViewer, type FactoryConfigData } from '../components/FactoryConfigViewer'
-import { JsonConfigEditor } from '../components/config-editor/JsonConfigEditor'
-import { ValidationResultPanel } from '../components/config-editor/ValidationResultPanel'
+import { PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { FactoryConfigViewer, type FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
+import { JsonConfigEditor } from '../../components/factory-config/JsonConfigEditor'
+import { ValidationResultPanel } from '../../components/factory-config/ValidationResultPanel'
+import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
 import {
   createFactoryConfig,
   fetchFactoryConfigById,
   validateFactoryConfig,
-} from '../api/factoryConfigs'
-import { ApiError, ApiErrorCode, toApiError } from '../api/errors'
-import type { FactoryConfigItem, ValidateFactoryConfigResponse } from '../types'
-import { parseConfigForViewer, STARTER_CONFIG_JSON } from '../utils/configPreviewUtils'
+} from '../../api/factoryConfigs'
+import { ApiError, ApiErrorCode, toApiError } from '../../api/errors'
+import type { FactoryConfigItem, ValidateFactoryConfigResponse } from '../../types'
+import { parseConfigForViewer, STARTER_CONFIG_JSON } from '../../utils/configPreviewUtils'
 
 interface ValidatedSnapshot {
   configData: FactoryConfigData
   result: ValidateFactoryConfigResponse
 }
 
-export function CreateConfigPage() {
+export function CreatePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const parentId = searchParams.get('parent')
@@ -68,6 +69,21 @@ export function CreateConfigPage() {
       })
       .finally(() => setLoadingParent(false))
   }, [parentId])
+
+  const breadcrumbs = useMemo(() => {
+    if (!parentConfig) return null
+    return [
+      { label: 'Home', to: '/' },
+      { label: 'Configurations', to: '/configs' },
+      {
+        label: parentConfig.name || `${parentConfig.id.slice(0, 8)}…`,
+        to: `/configs/${parentConfig.id}`,
+      },
+      { label: 'Derive' },
+    ]
+  }, [parentConfig])
+
+  useBreadcrumbs(breadcrumbs)
 
   const handleJsonChange = (value: string) => {
     setJsonText(value)
@@ -157,11 +173,7 @@ export function CreateConfigPage() {
   if (parentLoadError) {
     return (
       <PageCard borderColor="#d93025">
-        <PageHeader
-          title="Create Factory Configuration"
-          onBack={() => navigate('/configs')}
-          backLabel="← Back to List"
-        />
+        <PageHeader title="Create Factory Configuration" />
         <ApiErrorAlert error={parentLoadError} />
       </PageCard>
     )
@@ -171,8 +183,6 @@ export function CreateConfigPage() {
     <PageCard>
       <PageHeader
         title={parentId ? 'Create Derived Configuration' : 'Create Factory Configuration'}
-        onBack={() => navigate(parentId ? `/configs/${parentId}` : '/configs')}
-        backLabel={parentId ? '← Back to Parent' : '← Back to List'}
       />
 
       {parentConfig && (

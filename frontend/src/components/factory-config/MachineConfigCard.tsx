@@ -1,6 +1,6 @@
 import { Box, Typography, Paper, Chip } from '@mui/material'
 import PrecisionManufacturingIcon from '@mui/icons-material/PrecisionManufacturing'
-import { getMachineBackgroundColor } from '../utils/colorUtils'
+import { getMachineBackgroundColor } from '../../utils/colorUtils'
 
 interface MachineItem {
   type_id: number

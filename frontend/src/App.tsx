@@ -1,6 +1,11 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
-import { HomePage, ListPage, DetailPage, CreateConfigPage } from './pages'
+import {
+  HomePage,
+  FactoryConfigListPage,
+  FactoryConfigDetailPage,
+  FactoryConfigCreatePage,
+} from './pages'
 
 export default function App() {
   return (
@@ -8,9 +13,9 @@ export default function App() {
       <AppLayout>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/configs" element={<ListPage />} />
-          <Route path="/configs/new" element={<CreateConfigPage />} />
-          <Route path="/configs/:id" element={<DetailPage />} />
+          <Route path="/configs" element={<FactoryConfigListPage />} />
+          <Route path="/configs/new" element={<FactoryConfigCreatePage />} />
+          <Route path="/configs/:id" element={<FactoryConfigDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

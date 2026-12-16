@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material'
-import type { CreateFactoryConfigResponse, FactoryConfigItem } from '../types'
-import { ConfirmModal, PageCard, PageHeader } from '../components/CommonComponents'
-import { ApiErrorAlert } from '../components/ApiErrorAlert'
-import { FactoryConfigErrorPanel } from '../components/FactoryConfigErrorPanel'
-import { UploadConfigForm } from '../components/UploadConfigForm'
-import { FactoryConfigTable } from '../components/FactoryConfigTable'
-import { fetchFactoryConfigs, uploadFactoryConfig, deleteFactoryConfig } from '../api/factoryConfigs'
-import { ApiError, isFactoryConfigError, toApiError } from '../api/errors'
+import type { CreateFactoryConfigResponse, FactoryConfigItem } from '../../types'
+import { ConfirmModal, PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
+import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
+import { UploadConfigForm } from '../../components/factory-config/UploadConfigForm'
+import { FactoryConfigTable } from '../../components/factory-config/FactoryConfigTable'
+import { fetchFactoryConfigs, uploadFactoryConfig, deleteFactoryConfig } from '../../api/factoryConfigs'
+import { ApiError, isFactoryConfigError, toApiError } from '../../api/errors'
 
 export function ListPage() {
   const navigate = useNavigate()
@@ -86,8 +86,6 @@ export function ListPage() {
     <PageCard>
       <PageHeader
         title="Factory Configurations"
-        onBack={() => navigate('/')}
-        backLabel="← Back to Home"
         action={
           <Button
             variant="contained"

@@ -9,8 +9,8 @@ import {
   type JobTemplateError,
   type MachineConfigError,
   type OpTemplateError,
-} from '../api/errors'
-import { formatDurationNs } from '../utils/durationUtils'
+} from '../../api/errors'
+import { formatDurationNs } from '../../utils/durationUtils'
 
 interface FactoryConfigErrorPanelProps {
   details: FactoryConfigErrorDetails

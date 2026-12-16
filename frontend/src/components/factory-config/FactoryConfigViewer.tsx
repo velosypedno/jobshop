@@ -4,8 +4,8 @@ import CodeIcon from '@mui/icons-material/Code'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import { MachineConfigCard } from './MachineConfigCard'
 import { JobTemplateCard } from './JobTemplateCard'
-import { buildMachineColorMap } from '../utils/colorUtils'
-import type { FactoryConfigErrorDetails, JobTemplateError } from '../api/errors'
+import { buildMachineColorMap } from '../../utils/colorUtils'
+import type { FactoryConfigErrorDetails, JobTemplateError } from '../../api/errors'
 
 export interface FactoryConfigData {
   machines: Array<{ type_id: number; type_name: string; count: number }>

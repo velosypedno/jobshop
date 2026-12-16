@@ -2,8 +2,8 @@ import { Alert, AlertTitle, Box, Chip, CircularProgress, Typography } from '@mui
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined'
 import { ApiError } from '../../api/errors'
 import type { ValidateFactoryConfigResponse } from '../../types'
-import { ApiErrorAlert } from '../ApiErrorAlert'
-import { FactoryConfigErrorPanel } from '../FactoryConfigErrorPanel'
+import { ApiErrorAlert } from '../common/ApiErrorAlert'
+import { FactoryConfigErrorPanel } from './FactoryConfigErrorPanel'
 
 interface ValidationResultPanelProps {
   validating: boolean

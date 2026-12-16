@@ -6,8 +6,8 @@ import GrainIcon from '@mui/icons-material/Grain'
 import TimerIcon from '@mui/icons-material/Timer'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
-import { DagNetworkGraph } from './graph/DagNetworkGraph'
-import type { JobTemplateError } from '../api/errors'
+import { DagNetworkGraph } from '../graph/DagNetworkGraph'
+import type { JobTemplateError } from '../../api/errors'
 
 interface Operation {
   id: number

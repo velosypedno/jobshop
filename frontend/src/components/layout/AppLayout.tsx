@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Box } from '@mui/material'
 import { Sidebar } from './Sidebar'
+import { BreadcrumbProvider } from './BreadcrumbContext'
+import { BreadcrumbsBar } from './BreadcrumbsBar'
 
 const SIDEBAR_STORAGE_KEY = 'jobshop_sidebar_open'
 
@@ -30,30 +32,33 @@ export function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        width: '100%',
-        minHeight: '100vh',
-        backgroundColor: '#f8f9fa',
-      }}
-    >
-      <Sidebar open={sidebarOpen} onToggle={handleToggle} />
-
+    <BreadcrumbProvider>
       <Box
-        component="main"
         sx={{
-          flex: 1,
-          minWidth: 0,
           display: 'flex',
-          flexDirection: 'column',
-          padding: { xs: '16px', md: '28px 40px' },
-          boxSizing: 'border-box',
-          transition: 'padding 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+          width: '100%',
+          minHeight: '100vh',
+          backgroundColor: '#f8f9fa',
         }}
       >
-        {children}
+        <Sidebar open={sidebarOpen} onToggle={handleToggle} />
+
+        <Box
+          component="main"
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            padding: { xs: '16px', md: '24px 40px 32px' },
+            boxSizing: 'border-box',
+            transition: 'padding 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+          }}
+        >
+          <BreadcrumbsBar />
+          {children}
+        </Box>
       </Box>
-    </Box>
+    </BreadcrumbProvider>
   )
 }

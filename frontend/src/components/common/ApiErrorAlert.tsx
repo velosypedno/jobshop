@@ -1,5 +1,5 @@
 import { Alert, AlertTitle, Box, Chip, Typography } from '@mui/material'
-import { ApiError, getErrorTitle } from '../api/errors'
+import { ApiError, getErrorTitle } from '../../api/errors'
 
 interface ApiErrorAlertProps {
   error: ApiError
