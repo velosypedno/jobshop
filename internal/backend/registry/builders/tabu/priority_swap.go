@@ -1,59 +1,60 @@
-package registry
+package tabu
 
 import (
 	"encoding/json"
 
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/solver"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/tabu"
 )
 
-type tabuPrioritySwapParams struct {
+func All() []builders.Builder {
+	return []builders.Builder{
+		prioritySwapBuilder{},
+	}
+}
+
+type prioritySwapParams struct {
 	TabuSize       int
 	MaxIterations  int
 	NeighborsCount int
 }
 
-type tabuPrioritySwapBuilder struct{}
-
-func newTabuPrioritySwapBuilder() Builder {
-	return tabuPrioritySwapBuilder{}
-}
+type prioritySwapBuilder struct{}
 
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version of a published builder.
-func (tabuPrioritySwapBuilder) Info() BuilderInfo {
-	return BuilderInfo{
-		Family:      FamilyTabuSearch,
-		Subtype:     "priority_swap",
-		Version:     "2026.12.17.1",
+func (prioritySwapBuilder) Info() builders.BuilderInfo {
+	return builders.BuilderInfo{
+		SolverMeta:  tabu.PrioritySwapMeta,
 		DisplayName: "Tabu Search (Priority Swap)",
 		Description: "Explores operation priority weight permutations using short-term tabu memory over pairwise swaps with aspiration criteria.",
 		Deprecated:  false,
-		ParamSchema: JSONSchema{
-			Schema:      JSONSchemaDraft202012,
+		ParamSchema: builders.JSONSchema{
+			Schema:      builders.JSONSchemaDraft202012,
 			Type:        "object",
 			Title:       "Tabu Search Parameters",
 			Description: "Controls tabu tenure, iteration budget, and neighborhood sample size per step.",
-			Properties: map[string]PropertySchema{
+			Properties: map[string]builders.PropertySchema{
 				"tabu_size": {
 					Type:        "integer",
 					Title:       "Tabu List Size (Tenure)",
 					Description: "Number of iterations a swap move remains forbidden in the tabu list.",
 					Default:     15,
-					Minimum:     floatPtr(1),
+					Minimum:     builders.FloatPtr(1),
 				},
 				"max_iterations": {
 					Type:        "integer",
 					Title:       "Max Iterations",
 					Description: "Total number of search steps to execute.",
 					Default:     500,
-					Minimum:     floatPtr(1),
+					Minimum:     builders.FloatPtr(1),
 				},
 				"neighbors_count": {
 					Type:        "integer",
 					Title:       "Neighbors per Step",
 					Description: "Number of candidate swap neighbors evaluated on each iteration.",
 					Default:     20,
-					Minimum:     floatPtr(1),
+					Minimum:     builders.FloatPtr(1),
 				},
 			},
 			Required: []string{
@@ -61,71 +62,71 @@ func (tabuPrioritySwapBuilder) Info() BuilderInfo {
 				"max_iterations",
 				"neighbors_count",
 			},
-			AdditionalProperties: boolPtr(false),
+			AdditionalProperties: builders.BoolPtr(false),
 		},
 	}
 }
 
-func (tabuPrioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (tabuPrioritySwapParams, error) {
-	obj, parseErr := parseParamObject(rawParams)
+func (prioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (prioritySwapParams, error) {
+	obj, parseErr := builders.ParseParamObject(rawParams)
 	if parseErr != nil {
-		return tabuPrioritySwapParams{}, parseErr
+		return prioritySwapParams{}, parseErr
 	}
 
-	var errs []ParamValidationError
+	var errs []builders.ParamValidationError
 	allowed := map[string]struct{}{
 		"tabu_size":       {},
 		"max_iterations":  {},
 		"neighbors_count": {},
 	}
-	checkUnknownFields(obj, allowed, &errs)
+	builders.CheckUnknownFields(obj, allowed, &errs)
 
-	tabuSize, okTabu := decodeRequiredInt(obj, "tabu_size", &errs)
-	maxIter, okIter := decodeRequiredInt(obj, "max_iterations", &errs)
-	neighbors, okNeighbors := decodeRequiredInt(obj, "neighbors_count", &errs)
+	tabuSize, okTabu := builders.DecodeRequiredInt(obj, "tabu_size", &errs)
+	maxIter, okIter := builders.DecodeRequiredInt(obj, "max_iterations", &errs)
+	neighbors, okNeighbors := builders.DecodeRequiredInt(obj, "neighbors_count", &errs)
 
 	if okTabu && tabuSize < 1 {
-		errs = append(errs, ParamValidationError{
+		errs = append(errs, builders.ParamValidationError{
 			Field:   "tabu_size",
-			Code:    ParamErrOutOfRange,
+			Code:    builders.ParamErrOutOfRange,
 			Message: "tabu_size must be at least 1",
 		})
 	}
 	if okIter && maxIter < 1 {
-		errs = append(errs, ParamValidationError{
+		errs = append(errs, builders.ParamValidationError{
 			Field:   "max_iterations",
-			Code:    ParamErrOutOfRange,
+			Code:    builders.ParamErrOutOfRange,
 			Message: "max_iterations must be at least 1",
 		})
 	}
 	if okNeighbors && neighbors < 1 {
-		errs = append(errs, ParamValidationError{
+		errs = append(errs, builders.ParamValidationError{
 			Field:   "neighbors_count",
-			Code:    ParamErrOutOfRange,
+			Code:    builders.ParamErrOutOfRange,
 			Message: "neighbors_count must be at least 1",
 		})
 	}
 
 	if len(errs) > 0 {
-		return tabuPrioritySwapParams{}, &SolverParamsError{Errors: errs}
+		return prioritySwapParams{}, &builders.SolverParamsError{Errors: errs}
 	}
 
-	return tabuPrioritySwapParams{
+	return prioritySwapParams{
 		TabuSize:       tabuSize,
 		MaxIterations:  maxIter,
 		NeighborsCount: neighbors,
 	}, nil
 }
 
-func (b tabuPrioritySwapBuilder) Validate(rawParams json.RawMessage) error {
+func (b prioritySwapBuilder) Validate(rawParams json.RawMessage) error {
 	_, err := b.parseAndValidate(rawParams)
 	return err
 }
 
-func (b tabuPrioritySwapBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
+func (b prioritySwapBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
 	p, err := b.parseAndValidate(rawParams)
 	if err != nil {
 		return nil, err
 	}
-	return solver.NewTabu(p.TabuSize, p.MaxIterations, p.NeighborsCount, name), nil
+	return tabu.NewPrioritySwap(p.TabuSize, p.MaxIterations, p.NeighborsCount, name), nil
 }

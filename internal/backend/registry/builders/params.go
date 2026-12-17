@@ -1,4 +1,4 @@
-package registry
+package builders
 
 import (
 	"bytes"
@@ -8,9 +8,8 @@ import (
 	"sort"
 )
 
-// parseParamObject decodes rawParams into a map of field names to raw JSON values.
-// Empty input or JSON null is treated as an empty object `{}`.
-func parseParamObject(rawParams json.RawMessage) (map[string]json.RawMessage, *SolverParamsError) {
+// empty input or JSON null is treated as an empty object `{}`.
+func ParseParamObject(rawParams json.RawMessage) (map[string]json.RawMessage, *SolverParamsError) {
 	trimmed := bytes.TrimSpace(rawParams)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return map[string]json.RawMessage{}, nil
@@ -33,7 +32,7 @@ func parseParamObject(rawParams json.RawMessage) (map[string]json.RawMessage, *S
 	return obj, nil
 }
 
-func checkUnknownFields(obj map[string]json.RawMessage, allowed map[string]struct{}, errs *[]ParamValidationError) {
+func CheckUnknownFields(obj map[string]json.RawMessage, allowed map[string]struct{}, errs *[]ParamValidationError) {
 	unknown := make([]string, 0)
 	for k := range obj {
 		if _, ok := allowed[k]; !ok {
@@ -50,7 +49,7 @@ func checkUnknownFields(obj map[string]json.RawMessage, allowed map[string]struc
 	}
 }
 
-func decodeRequiredFloat(obj map[string]json.RawMessage, field string, errs *[]ParamValidationError) (float64, bool) {
+func DecodeRequiredFloat(obj map[string]json.RawMessage, field string, errs *[]ParamValidationError) (float64, bool) {
 	raw, exists := obj[field]
 	if !exists || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		*errs = append(*errs, ParamValidationError{
@@ -73,7 +72,7 @@ func decodeRequiredFloat(obj map[string]json.RawMessage, field string, errs *[]P
 	return val, true
 }
 
-func decodeRequiredInt(obj map[string]json.RawMessage, field string, errs *[]ParamValidationError) (int, bool) {
+func DecodeRequiredInt(obj map[string]json.RawMessage, field string, errs *[]ParamValidationError) (int, bool) {
 	raw, exists := obj[field]
 	if !exists || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		*errs = append(*errs, ParamValidationError{

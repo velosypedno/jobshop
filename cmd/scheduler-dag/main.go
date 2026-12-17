@@ -11,7 +11,7 @@ import (
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/internal/dag/report"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/solver"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/random"
 )
 
 func main() {
@@ -73,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	randomSolver := solver.NewRandom()
+	randomSolver := random.NewPriorityBased()
 	e := engine.New(randomSolver)
 
 	r, err := e.Solve(problem)

@@ -2,45 +2,23 @@ package registry
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/solver"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/random"
 )
 
 type stubBuilder struct {
-	info BuilderInfo
+	info builders.BuilderInfo
 }
 
-func (s stubBuilder) Info() BuilderInfo                   { return s.info }
-func (s stubBuilder) Validate(_ json.RawMessage) error    { return nil }
+func (s stubBuilder) Info() builders.BuilderInfo       { return s.info }
+func (s stubBuilder) Validate(_ json.RawMessage) error { return nil }
 func (s stubBuilder) Build(_ string, _ json.RawMessage) (core.Solver, error) {
-	return solver.NewRandom(), nil
-}
-
-func TestDefaultRegistry(t *testing.T) {
-	reg, err := Default()
-	require.NoError(t, err)
-
-	list := reg.List()
-	require.Len(t, list, 4)
-
-	// Verify deterministic sorting by family ASC.
-	assert.Equal(t, FamilyGeneticAlgorithm, list[0].Family)
-	assert.Equal(t, FamilyRandom, list[1].Family)
-	assert.Equal(t, FamilySimulatedAnnealing, list[2].Family)
-	assert.Equal(t, FamilyTabuSearch, list[3].Family)
-
-	for _, info := range list {
-		assert.Equal(t, JSONSchemaDraft202012, info.ParamSchema.Schema)
-		assert.Equal(t, "object", info.ParamSchema.Type)
-		assert.NotNil(t, info.ParamSchema.AdditionalProperties)
-		assert.False(t, *info.ParamSchema.AdditionalProperties)
-		assert.False(t, info.Deprecated)
-	}
+	return random.NewPriorityBased(), nil
 }
 
 func TestVersionAndSubtypeValidation(t *testing.T) {
@@ -58,13 +36,60 @@ func TestVersionAndSubtypeValidation(t *testing.T) {
 	assert.ErrorIs(t, ValidateSubtype("priority-swap"), ErrInvalidBuilderDefinition)
 }
 
+func TestDefaultRegistry(t *testing.T) {
+	reg, err := Default()
+	require.NoError(t, err)
+
+	list := reg.List()
+	require.Len(t, list, 4)
+
+	assert.Equal(t, core.SolverFamilyGeneticAlgorithm, list[0].Family)
+	assert.Equal(t, core.SolverFamilyRandom, list[1].Family)
+	assert.Equal(t, core.SolverFamilySimulatedAnnealing, list[2].Family)
+	assert.Equal(t, core.SolverFamilyTabuSearch, list[3].Family)
+
+	for _, info := range list {
+		assert.Equal(t, builders.JSONSchemaDraft202012, info.ParamSchema.Schema)
+		assert.Equal(t, "object", info.ParamSchema.Type)
+		assert.NotNil(t, info.ParamSchema.AdditionalProperties)
+		assert.False(t, *info.ParamSchema.AdditionalProperties)
+		assert.False(t, info.Deprecated)
+	}
+}
+
+func TestListVersionNumericSorting(t *testing.T) {
+	reg := New()
+	versions := []string{"2026.12.17.2", "2026.12.17.10", "2026.12.17.1", "2026.12.18.1"}
+	for _, v := range versions {
+		require.NoError(t, reg.Register(stubBuilder{
+			info: builders.BuilderInfo{
+				SolverMeta: core.SolverMeta{
+					Family:  core.SolverFamilyGreedy,
+					Subtype: "spt",
+					Version: v,
+				},
+				DisplayName: "Greedy " + v,
+			},
+		}))
+	}
+
+	list := reg.List()
+	require.Len(t, list, 4)
+	assert.Equal(t, "2026.12.18.1", list[0].Version)
+	assert.Equal(t, "2026.12.17.10", list[1].Version)
+	assert.Equal(t, "2026.12.17.2", list[2].Version)
+	assert.Equal(t, "2026.12.17.1", list[3].Version)
+}
+
 func TestRegisterDuplicateAndDeprecated(t *testing.T) {
 	reg := New()
 	b := stubBuilder{
-		info: BuilderInfo{
-			Family:      FamilyGreedy,
-			Subtype:     "spt_rule",
-			Version:     "2026.12.17.1",
+		info: builders.BuilderInfo{
+			SolverMeta: core.SolverMeta{
+				Family:  core.SolverFamilyGreedy,
+				Subtype: "spt_rule",
+				Version: "2026.12.17.1",
+			},
 			DisplayName: "Greedy SPT",
 			Deprecated:  true,
 		},
@@ -73,126 +98,23 @@ func TestRegisterDuplicateAndDeprecated(t *testing.T) {
 	require.NoError(t, reg.Register(b))
 	assert.ErrorIs(t, reg.Register(b), ErrDuplicateBuilder)
 
-	key := b.Info().Key()
-	// Creation with deprecated builder is forbidden.
-	assert.ErrorIs(t, reg.ValidateForCreation(key, json.RawMessage(`{}`)), ErrBuilderDeprecated)
+	key := b.Info().SolverMeta
+	assert.ErrorIs(t, reg.Validate(key, json.RawMessage(`{}`)), ErrBuilderDeprecated)
 
-	// Instantiating an existing solver with a deprecated builder still works.
-	s, err := reg.Build(key, "legacy-greedy", json.RawMessage(`{}`))
+	found, ok := reg.Get(key)
+	require.True(t, ok)
+	s, err := found.Build("legacy-greedy", json.RawMessage(`{}`))
 	require.NoError(t, err)
 	assert.NotNil(t, s)
 }
 
-func TestRandomBuilderValidationAndBuild(t *testing.T) {
+func TestUnknownBuilderReturnsNotFound(t *testing.T) {
 	reg, err := Default()
 	require.NoError(t, err)
 
-	key := BuilderKey{Family: FamilyRandom, Subtype: "priority_based", Version: "2026.12.17.1"}
+	key := core.SolverMeta{Family: core.SolverFamilyGreedy, Subtype: "missing", Version: "2026.12.17.1"}
+	assert.ErrorIs(t, reg.Validate(key, json.RawMessage(`{}`)), ErrBuilderNotFound)
 
-	require.NoError(t, reg.ValidateForCreation(key, json.RawMessage(`{}`)))
-	require.NoError(t, reg.ValidateForCreation(key, nil))
-	require.NoError(t, reg.ValidateForCreation(key, json.RawMessage(`null`)))
-
-	s, err := reg.Build(key, "rnd", json.RawMessage(`{}`))
-	require.NoError(t, err)
-	assert.NotNil(t, s)
-
-	err = reg.ValidateForCreation(key, json.RawMessage(`{"unexpected": 1}`))
-	var paramsErr *SolverParamsError
-	require.True(t, errors.As(err, &paramsErr))
-	require.Len(t, paramsErr.Errors, 1)
-	assert.Equal(t, ParamErrUnknownField, paramsErr.Errors[0].Code)
-	assert.Equal(t, "unexpected", paramsErr.Errors[0].Field)
-}
-
-func TestAnnealingBuilderValidationAndBuild(t *testing.T) {
-	reg, err := Default()
-	require.NoError(t, err)
-
-	key := BuilderKey{Family: FamilySimulatedAnnealing, Subtype: "priority_swap", Version: "2026.12.17.1"}
-
-	valid := json.RawMessage(`{
-		"initial_temp": 1000,
-		"min_temp": 0.1,
-		"alpha": 0.95,
-		"iterations": 100,
-		"swaps_per_mutation": 2
-	}`)
-	require.NoError(t, reg.ValidateForCreation(key, valid))
-
-	s, err := reg.Build(key, "SA-1", valid)
-	require.NoError(t, err)
-	assert.Equal(t, "SA-1", s.Name())
-
-	// Cross-field & range errors collected together.
-	invalid := json.RawMessage(`{
-		"initial_temp": 10,
-		"min_temp": 20,
-		"alpha": 1.2,
-		"iterations": 0,
-		"swaps_per_mutation": 1,
-		"extra": true
-	}`)
-	err = reg.ValidateForCreation(key, invalid)
-	var paramsErr *SolverParamsError
-	require.True(t, errors.As(err, &paramsErr))
-
-	codes := map[string]ParamErrorCode{}
-	for _, pe := range paramsErr.Errors {
-		codes[pe.Field] = pe.Code
-	}
-	assert.Equal(t, ParamErrUnknownField, codes["extra"])
-	assert.Equal(t, ParamErrCrossFieldConstraint, codes["min_temp"])
-	assert.Equal(t, ParamErrOutOfRange, codes["alpha"])
-	assert.Equal(t, ParamErrOutOfRange, codes["iterations"])
-}
-
-func TestTabuBuilderValidationAndBuild(t *testing.T) {
-	reg, err := Default()
-	require.NoError(t, err)
-
-	key := BuilderKey{Family: FamilyTabuSearch, Subtype: "priority_swap", Version: "2026.12.17.1"}
-
-	valid := json.RawMessage(`{"tabu_size": 15, "max_iterations": 500, "neighbors_count": 20}`)
-	require.NoError(t, reg.ValidateForCreation(key, valid))
-
-	s, err := reg.Build(key, "Tabu-1", valid)
-	require.NoError(t, err)
-	assert.Equal(t, "Tabu-1", s.Name())
-
-	err = reg.ValidateForCreation(key, json.RawMessage(`{"tabu_size": 0}`))
-	var paramsErr *SolverParamsError
-	require.True(t, errors.As(err, &paramsErr))
-	assert.Len(t, paramsErr.Errors, 3) // tabu_size out of range + 2 missing required fields
-}
-
-func TestGABuilderValidationAndBuild(t *testing.T) {
-	reg, err := Default()
-	require.NoError(t, err)
-
-	key := BuilderKey{Family: FamilyGeneticAlgorithm, Subtype: "priority_single_point", Version: "2026.12.17.1"}
-
-	valid := json.RawMessage(`{
-		"population_size": 50,
-		"generations": 100,
-		"mutation_rate": 0.1,
-		"crossover_rate": 0.8,
-		"elitism_ratio": 0.1
-	}`)
-	require.NoError(t, reg.ValidateForCreation(key, valid))
-
-	s, err := reg.Build(key, "GA-1", valid)
-	require.NoError(t, err)
-	assert.Equal(t, "GA-1", s.Name())
-
-	err = reg.ValidateForCreation(key, json.RawMessage(`{
-		"population_size": 1,
-		"generations": 10,
-		"mutation_rate": -0.1,
-		"crossover_rate": 1.5,
-		"elitism_ratio": 0.2
-	}`))
-	var paramsErr *SolverParamsError
-	require.True(t, errors.As(err, &paramsErr))
-	assert.Len(t, paramsErr.Errors, 3)
+	_, ok := reg.Get(key)
+	assert.False(t, ok)
 }

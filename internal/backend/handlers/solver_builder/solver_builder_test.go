@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 func TestListAndGetHandlers(t *testing.T) {
@@ -42,9 +44,9 @@ func TestListAndGetHandlers(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, w.Code)
 
-		var info registry.BuilderInfo
+		var info builders.BuilderInfo
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
-		assert.Equal(t, registry.FamilySimulatedAnnealing, info.Family)
+		assert.Equal(t, core.SolverFamilySimulatedAnnealing, info.Family)
 		assert.Equal(t, "priority_swap", info.Subtype)
 		assert.Equal(t, "2026.12.17.1", info.Version)
 		assert.Contains(t, info.ParamSchema.Properties, "initial_temp")

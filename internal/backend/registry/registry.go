@@ -5,41 +5,43 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders/annealing"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders/ga"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders/random"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders/tabu"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-// IMMUTABILITY RULE:
-// Never mutate the Family, Subtype, or Version of an already-published builder,
-// and never remove a builder that may be referenced by existing solvers in the database.
-// Mark obsolete builders as Deprecated: true instead so old solvers remain runnable
-// while preventing new solvers from being created with them.
 type Registry struct {
-	builders map[BuilderKey]Builder
+	builders map[core.SolverMeta]builders.Builder
 }
 
 func New() *Registry {
 	return &Registry{
-		builders: make(map[BuilderKey]Builder),
+		builders: make(map[core.SolverMeta]builders.Builder),
 	}
 }
 
 func Default() (*Registry, error) {
 	r := New()
-	builtins := []Builder{
-		newRandomPriorityBuilder(),
-		newAnnealingPrioritySwapBuilder(),
-		newTabuPrioritySwapBuilder(),
-		newGAPrioritySinglePointBuilder(),
+	groups := [][]builders.Builder{
+		random.All(),
+		annealing.All(),
+		tabu.All(),
+		ga.All(),
 	}
-	for _, b := range builtins {
-		if err := r.Register(b); err != nil {
-			return nil, err
+	for _, group := range groups {
+		for _, b := range group {
+			if err := r.Register(b); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return r, nil
 }
 
-func (r *Registry) Register(b Builder) error {
+func (r *Registry) Register(b builders.Builder) error {
 	if b == nil {
 		return fmt.Errorf("%w: builder is nil", ErrInvalidBuilderDefinition)
 	}
@@ -54,19 +56,18 @@ func (r *Registry) Register(b Builder) error {
 		return err
 	}
 	if info.DisplayName == "" {
-		return fmt.Errorf("%w: display_name is required for %s", ErrInvalidBuilderDefinition, info.Key())
+		return fmt.Errorf("%w: display_name is required for %s", ErrInvalidBuilderDefinition, info.SolverMeta)
 	}
 
-	key := info.Key()
-	if _, exists := r.builders[key]; exists {
-		return fmt.Errorf("%w: %s", ErrDuplicateBuilder, key)
+	if _, exists := r.builders[info.SolverMeta]; exists {
+		return fmt.Errorf("%w: %s", ErrDuplicateBuilder, info.SolverMeta)
 	}
-	r.builders[key] = b
+	r.builders[info.SolverMeta] = b
 	return nil
 }
 
-func (r *Registry) List() []BuilderInfo {
-	out := make([]BuilderInfo, 0, len(r.builders))
+func (r *Registry) List() []builders.BuilderInfo {
+	out := make([]builders.BuilderInfo, 0, len(r.builders))
 	for _, b := range r.builders {
 		out = append(out, b.Info())
 	}
@@ -77,17 +78,17 @@ func (r *Registry) List() []BuilderInfo {
 		if out[i].Subtype != out[j].Subtype {
 			return out[i].Subtype < out[j].Subtype
 		}
-		return out[i].Version > out[j].Version
+		return versionNewerThan(out[i].Version, out[j].Version)
 	})
 	return out
 }
 
-func (r *Registry) Get(key BuilderKey) (Builder, bool) {
+func (r *Registry) Get(key core.SolverMeta) (builders.Builder, bool) {
 	b, ok := r.builders[key]
 	return b, ok
 }
 
-func (r *Registry) ValidateForCreation(key BuilderKey, rawParams json.RawMessage) error {
+func (r *Registry) Validate(key core.SolverMeta, rawParams json.RawMessage) error {
 	b, ok := r.builders[key]
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrBuilderNotFound, key)
@@ -96,12 +97,4 @@ func (r *Registry) ValidateForCreation(key BuilderKey, rawParams json.RawMessage
 		return fmt.Errorf("%w: %s", ErrBuilderDeprecated, key)
 	}
 	return b.Validate(rawParams)
-}
-
-func (r *Registry) Build(key BuilderKey, name string, rawParams json.RawMessage) (core.Solver, error) {
-	b, ok := r.builders[key]
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrBuilderNotFound, key)
-	}
-	return b.Build(name, rawParams)
 }

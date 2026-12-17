@@ -1,4 +1,4 @@
-package solver
+package annealing
 
 import (
 	"fmt"
@@ -6,9 +6,18 @@ import (
 	"math/rand/v2"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
-type AnnealingSolver struct {
+// PrioritySwapMeta is the immutable identity of PrioritySwapSolver.
+// IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
+var PrioritySwapMeta = core.SolverMeta{
+	Family:  core.SolverFamilySimulatedAnnealing,
+	Subtype: "priority_swap",
+	Version: "2026.12.17.1",
+}
+
+type PrioritySwapSolver struct {
 	InitialTemp      float64
 	MinTemp          float64
 	Alpha            float64
@@ -17,8 +26,8 @@ type AnnealingSolver struct {
 	name             string
 }
 
-func NewAnnealing(initialTemp, minTemp, alpha float64, iterations, swaps int, name string) *AnnealingSolver {
-	return &AnnealingSolver{
+func NewPrioritySwap(initialTemp, minTemp, alpha float64, iterations, swaps int, name string) *PrioritySwapSolver {
+	return &PrioritySwapSolver{
 		InitialTemp:      initialTemp,
 		MinTemp:          minTemp,
 		Alpha:            alpha,
@@ -28,15 +37,19 @@ func NewAnnealing(initialTemp, minTemp, alpha float64, iterations, swaps int, na
 	}
 }
 
-func (s *AnnealingSolver) Type() string {
+func (s *PrioritySwapSolver) Meta() core.SolverMeta {
+	return PrioritySwapMeta
+}
+
+func (s *PrioritySwapSolver) Type() string {
 	return "Simulated Annealing (Priority-Based)"
 }
 
-func (s *AnnealingSolver) Name() string {
+func (s *PrioritySwapSolver) Name() string {
 	return s.name
 }
 
-func (s *AnnealingSolver) Description() string {
+func (s *PrioritySwapSolver) Description() string {
 	return fmt.Sprintf(
 		"Optimization using thermodynamic annealing with Priority Weighting.\n"+
 			"It evolves a vector of weights for each operation. The simulator picks the\n"+
@@ -57,14 +70,14 @@ func (s *AnnealingSolver) Description() string {
 	)
 }
 
-func (s *AnnealingSolver) Solve(problem *core.Problem) core.Solution {
-	sim := newFactorySimulator(problem)
-	n := sim.totalOperations()
+func (s *PrioritySwapSolver) Solve(problem *core.Problem) core.Solution {
+	simulator := sim.NewFactorySimulator(problem)
+	n := simulator.TotalOperations()
 	if n == 0 {
 		return core.NewSolution()
 	}
 	if n == 1 {
-		return sim.simulate([]float64{0}).solution
+		return simulator.Simulate([]float64{0}).Solution
 	}
 
 	currentWeights := make([]float64, n)
@@ -72,23 +85,23 @@ func (s *AnnealingSolver) Solve(problem *core.Problem) core.Solution {
 		currentWeights[i] = rand.Float64()
 	}
 
-	currentRes := sim.simulate(currentWeights)
+	currentRes := simulator.Simulate(currentWeights)
 	bestRes := currentRes
 
 	if s.Alpha <= 0 || s.Alpha >= 1 || s.MinTemp <= 0 || s.InitialTemp <= s.MinTemp || s.Iterations <= 0 {
-		return bestRes.solution
+		return bestRes.Solution
 	}
 
 	temp := s.InitialTemp
 	for temp > s.MinTemp {
 		for i := 0; i < s.Iterations; i++ {
 			nextWeights := s.mutate(currentWeights)
-			nextRes := sim.simulate(nextWeights)
+			nextRes := simulator.Simulate(nextWeights)
 
-			if s.shouldAccept(currentRes.cost, nextRes.cost, temp) {
+			if s.shouldAccept(currentRes.Cost, nextRes.Cost, temp) {
 				currentWeights = nextWeights
 				currentRes = nextRes
-				if currentRes.cost < bestRes.cost {
+				if currentRes.Cost < bestRes.Cost {
 					bestRes = currentRes
 				}
 			}
@@ -96,10 +109,10 @@ func (s *AnnealingSolver) Solve(problem *core.Problem) core.Solution {
 		temp *= s.Alpha
 	}
 
-	return bestRes.solution
+	return bestRes.Solution
 }
 
-func (s *AnnealingSolver) mutate(weights []float64) []float64 {
+func (s *PrioritySwapSolver) mutate(weights []float64) []float64 {
 	next := make([]float64, len(weights))
 	copy(next, weights)
 
@@ -118,7 +131,7 @@ func (s *AnnealingSolver) mutate(weights []float64) []float64 {
 	return next
 }
 
-func (s *AnnealingSolver) shouldAccept(current, next, temp float64) bool {
+func (s *PrioritySwapSolver) shouldAccept(current, next, temp float64) bool {
 	if next < current {
 		return true
 	}

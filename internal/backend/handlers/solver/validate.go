@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/registry"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
@@ -27,13 +27,13 @@ func NewValidateHandler(reg builderValidator, logger *zap.Logger) gin.HandlerFun
 			return
 		}
 
-		key := registry.BuilderKey{
-			Family:  registry.Family(strings.TrimSpace(req.Family)),
+		key := core.SolverMeta{
+			Family:  core.SolverFamily(strings.TrimSpace(req.Family)),
 			Subtype: strings.TrimSpace(req.Subtype),
 			Version: strings.TrimSpace(req.Version),
 		}
 
-		if err := reg.ValidateForCreation(key, req.Params); err != nil {
+		if err := reg.Validate(key, req.Params); err != nil {
 			respondRegistryValidationError(c, err, logger)
 			return
 		}

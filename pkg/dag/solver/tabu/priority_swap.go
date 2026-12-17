@@ -1,21 +1,30 @@
-package solver
+package tabu
 
 import (
 	"fmt"
 	"math/rand/v2"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
-type TabuSolver struct {
+// PrioritySwapMeta is the immutable identity of PrioritySwapSolver.
+// IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
+var PrioritySwapMeta = core.SolverMeta{
+	Family:  core.SolverFamilyTabuSearch,
+	Subtype: "priority_swap",
+	Version: "2026.12.17.1",
+}
+
+type PrioritySwapSolver struct {
 	TabuSize       int
 	MaxIterations  int
 	NeighborsCount int
 	name           string
 }
 
-func NewTabu(tabuSize, maxIter, neighbors int, name string) *TabuSolver {
-	return &TabuSolver{
+func NewPrioritySwap(tabuSize, maxIter, neighbors int, name string) *PrioritySwapSolver {
+	return &PrioritySwapSolver{
 		TabuSize:       tabuSize,
 		MaxIterations:  maxIter,
 		NeighborsCount: neighbors,
@@ -23,15 +32,19 @@ func NewTabu(tabuSize, maxIter, neighbors int, name string) *TabuSolver {
 	}
 }
 
-func (s *TabuSolver) Type() string {
+func (s *PrioritySwapSolver) Meta() core.SolverMeta {
+	return PrioritySwapMeta
+}
+
+func (s *PrioritySwapSolver) Type() string {
 	return "Tabu Search (Priority-Based)"
 }
 
-func (s *TabuSolver) Name() string {
+func (s *PrioritySwapSolver) Name() string {
 	return s.name
 }
 
-func (s *TabuSolver) Description() string {
+func (s *PrioritySwapSolver) Description() string {
 	return fmt.Sprintf(
 		"Optimization using Tabu Search with short-term memory.\n"+
 			"It prevents the algorithm from returning to recently visited states.\n\n"+
@@ -58,14 +71,14 @@ func normalizeTabuMove(i, j int) tabuMove {
 	return tabuMove{i: i, j: j}
 }
 
-func (s *TabuSolver) Solve(problem *core.Problem) core.Solution {
-	sim := newFactorySimulator(problem)
-	n := sim.totalOperations()
+func (s *PrioritySwapSolver) Solve(problem *core.Problem) core.Solution {
+	simulator := sim.NewFactorySimulator(problem)
+	n := simulator.TotalOperations()
 	if n == 0 {
 		return core.NewSolution()
 	}
 	if n == 1 {
-		return sim.simulate([]float64{0}).solution
+		return simulator.Simulate([]float64{0}).Solution
 	}
 
 	currentWeights := make([]float64, n)
@@ -73,13 +86,13 @@ func (s *TabuSolver) Solve(problem *core.Problem) core.Solution {
 		currentWeights[i] = rand.Float64()
 	}
 
-	currentRes := sim.simulate(currentWeights)
+	currentRes := simulator.Simulate(currentWeights)
 	bestRes := currentRes
 
 	tabuList := make(map[tabuMove]int)
 
 	for iter := 0; iter < s.MaxIterations; iter++ {
-		var bestNeighborRes *simulationResult
+		var bestNeighborRes *sim.SimulationResult
 		var bestNeighborWeights []float64
 		var chosenMove tabuMove
 
@@ -95,11 +108,11 @@ func (s *TabuSolver) Solve(problem *core.Problem) core.Solution {
 			copy(candidateWeights, currentWeights)
 			candidateWeights[i], candidateWeights[j] = candidateWeights[j], candidateWeights[i]
 
-			res := sim.simulate(candidateWeights)
+			res := simulator.Simulate(candidateWeights)
 
 			isTabu := tabuList[m] > iter
-			if !isTabu || res.cost < bestRes.cost {
-				if bestNeighborRes == nil || res.cost < bestNeighborRes.cost {
+			if !isTabu || res.Cost < bestRes.Cost {
+				if bestNeighborRes == nil || res.Cost < bestNeighborRes.Cost {
 					bestNeighborRes = res
 					bestNeighborWeights = candidateWeights
 					chosenMove = m
@@ -112,11 +125,11 @@ func (s *TabuSolver) Solve(problem *core.Problem) core.Solution {
 			currentRes = bestNeighborRes
 			tabuList[chosenMove] = iter + s.TabuSize
 
-			if currentRes.cost < bestRes.cost {
+			if currentRes.Cost < bestRes.Cost {
 				bestRes = currentRes
 			}
 		}
 	}
 
-	return bestRes.solution
+	return bestRes.Solution
 }

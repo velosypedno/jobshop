@@ -1,4 +1,4 @@
-package solver
+package sim
 
 import (
 	"time"
@@ -6,17 +6,17 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-type simulationResult struct {
-	cost     float64
-	solution core.Solution
+type SimulationResult struct {
+	Cost     float64
+	Solution core.Solution
 }
 
-type factorySimulator struct {
+type FactorySimulator struct {
 	ops     []*core.Operation
 	problem *core.Problem
 }
 
-func newFactorySimulator(problem *core.Problem) *factorySimulator {
+func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 	opsAmount := 0
 	for _, job := range problem.Jobs {
 		opsAmount += len(job.Ops)
@@ -29,23 +29,23 @@ func newFactorySimulator(problem *core.Problem) *factorySimulator {
 		}
 	}
 
-	return &factorySimulator{
+	return &FactorySimulator{
 		ops:     ops,
 		problem: problem,
 	}
 }
 
-func (s *factorySimulator) totalOperations() int {
+func (s *FactorySimulator) TotalOperations() int {
 	return len(s.ops)
 }
 
-// simulate constructs a schedule using the provided priority weights for each operation.
+// Simulate constructs a schedule using the provided priority weights for each operation.
 // Lower weight values represent higher priority.
-// Expects len(weights) == totalOperations().
-func (s *factorySimulator) simulate(weights []float64) *simulationResult {
+// Expects len(weights) == TotalOperations().
+func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 	total := len(s.ops)
 	if total == 0 {
-		return &simulationResult{solution: core.NewSolution()}
+		return &SimulationResult{Solution: core.NewSolution()}
 	}
 
 	currentInDegrees := make([]int, total)
@@ -90,8 +90,8 @@ func (s *factorySimulator) simulate(weights []float64) *simulationResult {
 		}
 	}
 
-	return &simulationResult{
-		cost:     finishOffset.Seconds(),
-		solution: sess.solution,
+	return &SimulationResult{
+		Cost:     finishOffset.Seconds(),
+		Solution: sess.solution,
 	}
 }

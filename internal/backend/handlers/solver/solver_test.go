@@ -16,9 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	dagsolver "github.com/velosypedno/jobshop/pkg/dag/solver"
+	dagrandom "github.com/velosypedno/jobshop/pkg/dag/solver/random"
 	"go.uber.org/zap"
 )
 
@@ -82,23 +83,25 @@ func (m *mockSolverRepo) Delete(_ context.Context, id uuid.UUID) error {
 
 type deprecatedStubBuilder struct{}
 
-func (deprecatedStubBuilder) Info() registry.BuilderInfo {
-	return registry.BuilderInfo{
-		Family:      registry.FamilyGreedy,
-		Subtype:     "legacy_spt",
-		Version:     "2026.01.01.1",
+func (deprecatedStubBuilder) Info() builders.BuilderInfo {
+	return builders.BuilderInfo{
+		SolverMeta: core.SolverMeta{
+			Family:  core.SolverFamilyGreedy,
+			Subtype: "legacy_spt",
+			Version: "2026.01.01.1",
+		},
 		DisplayName: "Legacy Greedy SPT",
 		Deprecated:  true,
-		ParamSchema: registry.JSONSchema{
-			Schema:     registry.JSONSchemaDraft202012,
+		ParamSchema: builders.JSONSchema{
+			Schema:     builders.JSONSchemaDraft202012,
 			Type:       "object",
-			Properties: map[string]registry.PropertySchema{},
+			Properties: map[string]builders.PropertySchema{},
 		},
 	}
 }
 func (deprecatedStubBuilder) Validate(_ json.RawMessage) error { return nil }
 func (deprecatedStubBuilder) Build(_ string, _ json.RawMessage) (core.Solver, error) {
-	return dagsolver.NewRandom(), nil
+	return dagrandom.NewPriorityBased(), nil
 }
 
 func setupSolverTestRouter(t *testing.T) (*gin.Engine, *registry.Registry, *mockSolverRepo) {

@@ -4,25 +4,25 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/velosypedno/jobshop/internal/backend/registry"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 )
 
 type builderLister interface {
-	List() []registry.BuilderInfo
+	List() []builders.BuilderInfo
 }
 
 type listBuildersResponse struct {
-	Builders []registry.BuilderInfo `json:"builders"`
+	Builders []builders.BuilderInfo `json:"builders"`
 }
 
 func NewListHandler(reg builderLister) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		builders := reg.List()
-		if builders == nil {
-			builders = []registry.BuilderInfo{}
+		items := reg.List()
+		if items == nil {
+			items = []builders.BuilderInfo{}
 		}
 		c.JSON(http.StatusOK, listBuildersResponse{
-			Builders: builders,
+			Builders: items,
 		})
 	}
 }

@@ -12,16 +12,18 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type builderLookup interface {
-	Get(key registry.BuilderKey) (registry.Builder, bool)
+	Get(key core.SolverMeta) (builders.Builder, bool)
 }
 
 type builderValidator interface {
-	ValidateForCreation(key registry.BuilderKey, rawParams json.RawMessage) error
+	Validate(key core.SolverMeta, rawParams json.RawMessage) error
 }
 
 type solverResponse struct {
@@ -45,8 +47,8 @@ func toSolverResponse(rec repos.SolverRecord, reg builderLookup) solverResponse 
 
 	var isAvailable, isDeprecated bool
 	if reg != nil {
-		if b, ok := reg.Get(registry.BuilderKey{
-			Family:  registry.Family(rec.Family),
+		if b, ok := reg.Get(core.SolverMeta{
+			Family:  core.SolverFamily(rec.Family),
 			Subtype: rec.Subtype,
 			Version: rec.Version,
 		}); ok {
@@ -91,7 +93,7 @@ func respondRegistryValidationError(c *gin.Context, err error, logger *zap.Logge
 		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeBuilderDeprecated, err.Error(), nil)
 		return
 	}
-	var paramsErr *registry.SolverParamsError
+	var paramsErr *builders.SolverParamsError
 	if errors.As(err, &paramsErr) {
 		logger.Warn("invalid solver parameters", zap.Error(paramsErr))
 		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidSolverParams, paramsErr.Error(), paramsErr)
