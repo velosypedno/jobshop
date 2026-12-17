@@ -63,4 +63,59 @@ export interface ProblemItem {
   problem: ProblemData
 }
 
+export const SolverFamily = {
+  RANDOM: 'random',
+  SIMULATED_ANNEALING: 'simulated_annealing',
+  TABU_SEARCH: 'tabu_search',
+  GENETIC_ALGORITHM: 'genetic_algorithm',
+  GREEDY: 'greedy',
+} as const
+
+export type SolverFamily = (typeof SolverFamily)[keyof typeof SolverFamily]
+
+export interface PropertySchema {
+  type: 'number' | 'integer' | 'boolean' | 'string' | string
+  title?: string
+  description?: string
+  default?: unknown
+  minimum?: number
+  maximum?: number
+  exclusiveMinimum?: number
+  exclusiveMaximum?: number
+  enum?: unknown[]
+}
+
+export interface JSONSchema {
+  $schema: string
+  type: string
+  title?: string
+  description?: string
+  properties: Record<string, PropertySchema>
+  required?: string[]
+  additionalProperties?: boolean
+}
+
+export interface SolverBuilderInfo {
+  family: SolverFamily | string
+  subtype: string
+  version: string
+  display_name: string
+  description: string
+  deprecated: boolean
+  param_schema: JSONSchema
+}
+
+export interface SolverItem {
+  id: string
+  created_at: string
+  name: string
+  description?: string | null
+  family: SolverFamily | string
+  subtype: string
+  version: string
+  params: Record<string, unknown>
+  is_available: boolean
+  is_deprecated: boolean
+}
+
 export type Page = 'home' | 'list' | 'detail' | 'create'

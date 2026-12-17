@@ -9,3 +9,8 @@ export {
   DetailPage as ProblemDetailPage,
   CreatePage as ProblemCreatePage,
 } from './problem'
+export {
+  ListPage as SolverListPage,
+  DetailPage as SolverDetailPage,
+  CreatePage as SolverCreatePage,
+} from './solver'

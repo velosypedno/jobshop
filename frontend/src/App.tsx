@@ -8,6 +8,9 @@ import {
   ProblemListPage,
   ProblemDetailPage,
   ProblemCreatePage,
+  SolverListPage,
+  SolverDetailPage,
+  SolverCreatePage,
 } from './pages'
 
 export default function App() {
@@ -22,6 +25,9 @@ export default function App() {
           <Route path="/problems" element={<ProblemListPage />} />
           <Route path="/problems/new" element={<ProblemCreatePage />} />
           <Route path="/problems/:id" element={<ProblemDetailPage />} />
+          <Route path="/solvers" element={<SolverListPage />} />
+          <Route path="/solvers/new" element={<SolverCreatePage />} />
+          <Route path="/solvers/:id" element={<SolverDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

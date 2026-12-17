@@ -7,6 +7,9 @@ export const ApiErrorCode = {
   INVALID_REQUEST_BODY: 'INVALID_REQUEST_BODY',
   NOT_FOUND: 'NOT_FOUND',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+  BUILDER_NOT_FOUND: 'BUILDER_NOT_FOUND',
+  BUILDER_DEPRECATED: 'BUILDER_DEPRECATED',
+  INVALID_SOLVER_PARAMS: 'INVALID_SOLVER_PARAMS',
 } as const
 
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode]
@@ -89,6 +92,16 @@ export interface OrderErrorDetails {
   entry_errors?: OrderEntryError[]
 }
 
+export interface ParamValidationError {
+  field?: string
+  code: string
+  message: string
+}
+
+export interface SolverParamsErrorDetails {
+  errors: ParamValidationError[]
+}
+
 export interface ApiErrorResponse<TDetails = unknown> {
   error: ApiErrorCode
   message?: string
@@ -102,8 +115,11 @@ const ERROR_CODE_TITLES: Record<ApiErrorCode, string> = {
   [ApiErrorCode.INVALID_ORDER]: 'Invalid Order',
   [ApiErrorCode.INVALID_UUID]: 'Invalid Identifier',
   [ApiErrorCode.INVALID_REQUEST_BODY]: 'Invalid Request Body',
-  [ApiErrorCode.NOT_FOUND]: 'Configuration Not Found',
+  [ApiErrorCode.NOT_FOUND]: 'Resource Not Found',
   [ApiErrorCode.INTERNAL_ERROR]: 'Internal Server Error',
+  [ApiErrorCode.BUILDER_NOT_FOUND]: 'Solver Builder Not Found',
+  [ApiErrorCode.BUILDER_DEPRECATED]: 'Solver Builder Deprecated',
+  [ApiErrorCode.INVALID_SOLVER_PARAMS]: 'Invalid Solver Parameters',
 }
 
 export function getErrorTitle(code: ApiErrorCode | null): string {
@@ -158,6 +174,18 @@ export function isOrderError(
     err.code === ApiErrorCode.INVALID_ORDER &&
     typeof err.details === 'object' &&
     err.details !== null
+  )
+}
+
+export function isSolverParamsError(
+  err: unknown,
+): err is ApiError & { details: SolverParamsErrorDetails } {
+  return (
+    err instanceof ApiError &&
+    err.code === ApiErrorCode.INVALID_SOLVER_PARAMS &&
+    typeof err.details === 'object' &&
+    err.details !== null &&
+    Array.isArray((err.details as SolverParamsErrorDetails).errors)
   )
 }
 

@@ -55,7 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Pipeline',
     items: [
       { label: 'Problems', to: '/problems', icon: <AssignmentIcon fontSize="small" /> },
-      { label: 'Strategies', icon: <TuneIcon fontSize="small" />, badge: 'Soon' },
+      { label: 'Solvers', to: '/solvers', icon: <TuneIcon fontSize="small" /> },
       { label: 'Solutions', icon: <AccountTreeIcon fontSize="small" />, badge: 'Soon' },
     ],
   },
