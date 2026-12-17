@@ -14,6 +14,9 @@ import (
 	_ "github.com/lib/pq"
 	factoryconfig "github.com/velosypedno/jobshop/internal/backend/handlers/factory_config"
 	problemhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/problem"
+	solverhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver"
+	solverbuilderhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver_builder"
+	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -105,8 +108,14 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	a.l.Info("DB connected")
 
+	// registry
+	solverRegistry, err := registry.Default()
+	if err != nil {
+		return fmt.Errorf("init solver registry: %w", err)
+	}
+
 	// api
-	router := a.setupRouter()
+	router := a.setupRouter(solverRegistry)
 	a.API = &http.Server{
 		Addr:        ":" + a.cfg.Srv.Port,
 		Handler:     router,
@@ -163,7 +172,7 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 	return shutdownErr
 }
 
-func (a *App) setupRouter() *gin.Engine {
+func (a *App) setupRouter(solverRegistry *registry.Registry) *gin.Engine {
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     a.cfg.CORS.AllowOrigins,
@@ -182,6 +191,7 @@ func (a *App) setupRouter() *gin.Engine {
 
 	factoryConfigRepo := repos.NewFactoryConfigRepo(a.DB)
 	problemRepo := repos.NewProblemRepo(a.DB)
+	solverRepo := repos.NewSolverRepo(a.DB)
 	{
 		factoryConfigs := v1.Group("/factory-configs")
 		{
@@ -203,6 +213,22 @@ func (a *App) setupRouter() *gin.Engine {
 			problems.GET("/:id", problemhandlers.NewGetHandler(problemRepo, a.l))
 			problems.PATCH("/:id", problemhandlers.NewUpdateNameHandler(problemRepo, a.l))
 			problems.DELETE("/:id", problemhandlers.NewDeleteHandler(problemRepo, a.l))
+		}
+
+		solverBuilders := v1.Group("/solver-builders")
+		{
+			solverBuilders.GET("", solverbuilderhandlers.NewListHandler(solverRegistry))
+			solverBuilders.GET("/:family/:subtype/:version", solverbuilderhandlers.NewGetHandler(solverRegistry))
+		}
+
+		solvers := v1.Group("/solvers")
+		{
+			solvers.POST("", solverhandlers.NewCreateHandler(solverRegistry, solverRepo, a.l))
+			solvers.POST("/validate", solverhandlers.NewValidateHandler(solverRegistry, a.l))
+			solvers.GET("", solverhandlers.NewListHandler(solverRegistry, solverRepo, a.l))
+			solvers.GET("/:id", solverhandlers.NewGetHandler(solverRegistry, solverRepo, a.l))
+			solvers.PATCH("/:id", solverhandlers.NewUpdateMetadataHandler(solverRegistry, solverRepo, a.l))
+			solvers.DELETE("/:id", solverhandlers.NewDeleteHandler(solverRepo, a.l))
 		}
 	}
 	return router

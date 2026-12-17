@@ -13,6 +13,9 @@ const (
 	ErrCodeInvalidRequestBody   ErrorCode = "INVALID_REQUEST_BODY"
 	ErrCodeNotFound             ErrorCode = "NOT_FOUND"
 	ErrCodeInternalError        ErrorCode = "INTERNAL_ERROR"
+	ErrCodeBuilderNotFound      ErrorCode = "BUILDER_NOT_FOUND"
+	ErrCodeBuilderDeprecated    ErrorCode = "BUILDER_DEPRECATED"
+	ErrCodeInvalidSolverParams  ErrorCode = "INVALID_SOLVER_PARAMS"
 )
 
 type ErrorResponse struct {
