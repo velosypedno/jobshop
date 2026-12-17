@@ -1,4 +1,4 @@
-import type { SolverBuilderInfo, SolverItem } from '../types'
+import type { PaginatedResponse, SolverBuilderInfo, SolverItem } from '../types'
 import { parseApiError } from './errors'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -22,11 +22,38 @@ export async function fetchSolverBuilder(
   return await res.json()
 }
 
-export async function fetchSolvers(): Promise<SolverItem[]> {
-  const res = await fetch(`${apiBaseUrl}/api/v1/solvers`)
+export interface ListSolversParams {
+  q?: string
+  family?: string
+  limit?: number
+  offset?: number
+}
+
+export async function fetchSolversPage(
+  params: ListSolversParams = {},
+): Promise<PaginatedResponse<SolverItem>> {
+  const qs = new URLSearchParams()
+  if (params.q && params.q.trim()) qs.set('q', params.q.trim())
+  if (params.family && params.family !== 'all') qs.set('family', params.family)
+  if (params.limit !== undefined) qs.set('limit', String(params.limit))
+  if (params.offset !== undefined) qs.set('offset', String(params.offset))
+
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  const res = await fetch(`${apiBaseUrl}/api/v1/solvers${suffix}`)
   if (!res.ok) throw await parseApiError(res)
   const data = await res.json()
-  return Array.isArray(data) ? data : []
+  const items = Array.isArray(data) ? data : (data.items || [])
+  return {
+    items,
+    total: Array.isArray(data) ? data.length : (data.total ?? items.length),
+    limit: Array.isArray(data) ? items.length : (data.limit ?? params.limit ?? 50),
+    offset: Array.isArray(data) ? 0 : (data.offset ?? params.offset ?? 0),
+  }
+}
+
+export async function fetchSolvers(): Promise<SolverItem[]> {
+  const page = await fetchSolversPage({ limit: 200, offset: 0 })
+  return page.items
 }
 
 export async function fetchSolverById(id: string): Promise<SolverItem> {

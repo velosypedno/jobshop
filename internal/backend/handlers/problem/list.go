@@ -13,7 +13,7 @@ import (
 )
 
 type problemLister interface {
-	List(ctx context.Context) ([]repos.ProblemRecord, error)
+	List(ctx context.Context, filter repos.ProblemFilter) ([]repos.ProblemRecord, int, error)
 }
 
 type problemByFactoryConfigLister interface {
@@ -21,7 +21,10 @@ type problemByFactoryConfigLister interface {
 }
 
 type listProblemsResponse struct {
-	Items []problemResponse `json:"items"`
+	Items  []problemResponse `json:"items"`
+	Total  int               `json:"total"`
+	Limit  int               `json:"limit"`
+	Offset int               `json:"offset"`
 }
 
 func marshalProblemList(records []repos.ProblemRecord) ([]problemResponse, error) {
@@ -38,7 +41,14 @@ func marshalProblemList(records []repos.ProblemRecord) ([]problemResponse, error
 
 func NewListHandler(repo problemLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		records, err := repo.List(c.Request.Context())
+		limit, offset := handlers.ParsePagination(c)
+		filter := repos.ProblemFilter{
+			Query:  c.Query("q"),
+			Limit:  limit,
+			Offset: offset,
+		}
+
+		records, total, err := repo.List(c.Request.Context(), filter)
 		if err != nil {
 			err = fmt.Errorf("list problems handler: failed to list: %w", err)
 			logger.Error("failed to list problems", zap.Error(err))
@@ -53,7 +63,12 @@ func NewListHandler(repo problemLister, logger *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusOK, listProblemsResponse{Items: items})
+		c.JSON(http.StatusOK, listProblemsResponse{
+			Items:  items,
+			Total:  total,
+			Limit:  limit,
+			Offset: offset,
+		})
 	}
 }
 
@@ -83,6 +98,11 @@ func NewListByFactoryConfigHandler(repo problemByFactoryConfigLister, logger *za
 			return
 		}
 
-		c.JSON(http.StatusOK, listProblemsResponse{Items: items})
+		c.JSON(http.StatusOK, listProblemsResponse{
+			Items:  items,
+			Total:  len(items),
+			Limit:  len(items),
+			Offset: 0,
+		})
 	}
 }

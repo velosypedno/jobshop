@@ -57,12 +57,15 @@ func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (repos.SolverR
 	return rec, nil
 }
 
-func (m *mockSolverRepo) List(_ context.Context) ([]repos.SolverRecord, error) {
+func (m *mockSolverRepo) List(_ context.Context, filter repos.SolverFilter) ([]repos.SolverRecord, int, error) {
 	out := make([]repos.SolverRecord, 0, len(m.records))
 	for _, rec := range m.records {
+		if filter.Family != "" && rec.Family != filter.Family {
+			continue
+		}
 		out = append(out, rec)
 	}
-	return out, nil
+	return out, len(out), nil
 }
 
 func (m *mockSolverRepo) UpdateMetadata(_ context.Context, id uuid.UUID, name string, description *string) error {

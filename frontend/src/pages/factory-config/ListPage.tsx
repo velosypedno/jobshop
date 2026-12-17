@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
   Alert,
@@ -6,6 +6,7 @@ import {
   Button,
   CircularProgress,
   InputAdornment,
+  TablePagination,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -19,7 +20,7 @@ import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
 import { UploadConfigForm } from '../../components/factory-config/UploadConfigForm'
 import { FactoryConfigTable } from '../../components/factory-config/FactoryConfigTable'
-import { fetchFactoryConfigs, uploadFactoryConfig, deleteFactoryConfig } from '../../api/factoryConfigs'
+import { fetchFactoryConfigsPage, uploadFactoryConfig, deleteFactoryConfig } from '../../api/factoryConfigs'
 import { ApiError, isFactoryConfigError, toApiError } from '../../api/errors'
 
 type StatusFilter = 'all' | 'valid' | 'invalid'
@@ -29,6 +30,9 @@ export function ListPage() {
   const { showToast } = useToast()
 
   const [configs, setConfigs] = useState<FactoryConfigItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(20)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [uploadError, setUploadError] = useState<ApiError | null>(null)
@@ -38,39 +42,39 @@ export function ListPage() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
 
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
-  const loadConfigs = async () => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery)
+      setPage(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
+
+  const loadConfigs = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const items = await fetchFactoryConfigs()
-      setConfigs(items)
+      const res = await fetchFactoryConfigsPage({
+        q: debouncedQuery,
+        is_valid: statusFilter === 'all' ? undefined : statusFilter === 'valid',
+        limit: rowsPerPage,
+        offset: page * rowsPerPage,
+      })
+      setConfigs(res.items)
+      setTotal(res.total)
     } catch (err) {
       setLoadError(toApiError(err, 'Failed to load configs'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [debouncedQuery, statusFilter, rowsPerPage, page])
 
   useEffect(() => {
     loadConfigs()
-  }, [])
-
-  const validCount = useMemo(() => configs.filter((c) => c.is_valid).length, [configs])
-  const invalidCount = configs.length - validCount
-
-  const filteredConfigs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    return configs.filter((cfg) => {
-      if (statusFilter === 'valid' && !cfg.is_valid) return false
-      if (statusFilter === 'invalid' && cfg.is_valid) return false
-      if (!q) return true
-      const nameMatch = (cfg.name || '').toLowerCase().includes(q)
-      const idMatch = cfg.id.toLowerCase().includes(q)
-      return nameMatch || idMatch
-    })
-  }, [configs, searchQuery, statusFilter])
+  }, [loadConfigs])
 
   const deleteTarget = useMemo(
     () => configs.find((c) => c.id === deleteTargetId) ?? null,
@@ -110,7 +114,7 @@ export function ListPage() {
     setActionError(null)
     try {
       await deleteFactoryConfig(deleteTargetId)
-      setConfigs((prev) => prev.filter((c) => c.id !== deleteTargetId))
+      await loadConfigs()
       showToast('Configuration deleted', 'success')
     } catch (err) {
       setActionError(toApiError(err, 'Delete failed'))
@@ -195,64 +199,67 @@ export function ListPage() {
 
       <SectionCard>
         {/* Search & Status Filter Toolbar */}
-        {!loading && configs.length > 0 && (
-          <Box
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <TextField
+            size="small"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by name or ID…"
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
             sx={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
+              minWidth: '260px',
+              flex: '1 1 260px',
+              maxWidth: '380px',
+              backgroundColor: '#fff',
+              '& .MuiOutlinedInput-root': {
+                borderRadius: '6px',
+                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+              },
+            }}
+          />
+
+          <ToggleButtonGroup
+            value={statusFilter}
+            exclusive
+            onChange={(_, next: StatusFilter | null) => {
+              if (next) {
+                setStatusFilter(next)
+                setPage(0)
+              }
+            }}
+            size="small"
+            sx={{
+              backgroundColor: '#f8f9fa',
+              '& .MuiToggleButton-root': {
+                textTransform: 'none',
+                fontSize: '12px',
+                fontWeight: 500,
+                px: '12px',
+                py: '6px',
+              },
             }}
           >
-            <TextField
-              size="small"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name or ID…"
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-              sx={{
-                minWidth: '260px',
-                flex: '1 1 260px',
-                maxWidth: '380px',
-                backgroundColor: '#fff',
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: '6px',
-                  '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-                },
-              }}
-            />
-
-            <ToggleButtonGroup
-              value={statusFilter}
-              exclusive
-              onChange={(_, next: StatusFilter | null) => next && setStatusFilter(next)}
-              size="small"
-              sx={{
-                backgroundColor: '#f8f9fa',
-                '& .MuiToggleButton-root': {
-                  textTransform: 'none',
-                  fontSize: '12px',
-                  fontWeight: 500,
-                  px: '12px',
-                  py: '6px',
-                },
-              }}
-            >
-              <ToggleButton value="all">All ({configs.length})</ToggleButton>
-              <ToggleButton value="valid">Valid ({validCount})</ToggleButton>
-              <ToggleButton value="invalid">Invalid ({invalidCount})</ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
-        )}
+            <ToggleButton value="all">All</ToggleButton>
+            <ToggleButton value="valid">Valid</ToggleButton>
+            <ToggleButton value="invalid">Invalid</ToggleButton>
+          </ToggleButtonGroup>
+        </Box>
 
         <Box sx={{ overflowX: 'auto' }}>
           {loading && (
@@ -267,25 +274,36 @@ export function ListPage() {
 
           {!loading && !loadError && configs.length === 0 && (
             <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
-              No configurations found.
+              {debouncedQuery || statusFilter !== 'all'
+                ? 'No configurations match your current search or filter.'
+                : 'No configurations found.'}
             </Typography>
           )}
 
-          {!loading && configs.length > 0 && filteredConfigs.length === 0 && (
-            <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
-              No configurations match your current search or filter.
-            </Typography>
-          )}
-
-          {!loading && filteredConfigs.length > 0 && (
+          {!loading && configs.length > 0 && (
             <FactoryConfigTable
-              configs={filteredConfigs}
+              configs={configs}
               onSelect={(id) => navigate(`/configs/${id}`)}
               onDerive={(id) => navigate(`/configs/new?parent=${id}`)}
               onDelete={(id) => setDeleteTargetId(id)}
             />
           )}
         </Box>
+
+        {total > 0 && (
+          <TablePagination
+            component="div"
+            count={total}
+            page={page}
+            onPageChange={(_, nextPage) => setPage(nextPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(e) => {
+              setRowsPerPage(parseInt(e.target.value, 10))
+              setPage(0)
+            }}
+            rowsPerPageOptions={[10, 20, 50]}
+          />
+        )}
       </SectionCard>
 
       {deleteTarget && (

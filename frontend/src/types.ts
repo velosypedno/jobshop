@@ -18,9 +18,17 @@ export interface CreateFactoryConfigResponse {
   validation_error: FactoryConfigErrorDetails | null
 }
 
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  limit: number
+  offset: number
+}
+
 export interface ValidateFactoryConfigResponse {
   is_valid: boolean
   validation_error?: FactoryConfigErrorDetails
+  parsed_config?: unknown
 }
 
 export interface OrderEntry {
@@ -54,6 +62,35 @@ export interface ProblemData {
   machines: ProblemMachineData[]
 }
 
+export interface MachineTypeSummaryItem {
+  machine_type: number
+  machine_name: string
+  machines_count: number
+  operations_count: number
+  total_processing_time_seconds: number
+  total_processing_time_display: string
+}
+
+export interface JobNameSummaryItem {
+  name: string
+  jobs_count: number
+  operations_per_job: number
+  total_operations: number
+  total_processing_time_seconds: number
+  total_processing_time_display: string
+}
+
+export interface ProblemSummary {
+  jobs_count: number
+  operations_count: number
+  machines_count: number
+  machine_types_count: number
+  total_processing_time_seconds: number
+  total_processing_time_display: string
+  by_machine_type: MachineTypeSummaryItem[]
+  by_job_name: JobNameSummaryItem[]
+}
+
 export interface ProblemItem {
   id: string
   factory_config_id: string
@@ -61,6 +98,19 @@ export interface ProblemItem {
   name: string | null
   order: OrderEntry[]
   problem: ProblemData
+  summary?: ProblemSummary
+}
+
+export interface SearchResultItem {
+  kind: 'config' | 'problem' | 'solver' | 'builder'
+  id: string
+  title: string
+  subtitle: string
+  is_valid?: boolean
+  family?: string
+  subtype?: string
+  version?: string
+  deprecated?: boolean
 }
 
 export const SolverFamily = {

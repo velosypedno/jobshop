@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Box,
   Chip,
+  CircularProgress,
   ClickAwayListener,
   InputAdornment,
   Paper,
@@ -14,131 +15,68 @@ import PrecisionManufacturingIcon from '@mui/icons-material/PrecisionManufacturi
 import AssignmentIcon from '@mui/icons-material/Assignment'
 import TuneIcon from '@mui/icons-material/Tune'
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
-import type {
-  FactoryConfigItem,
-  ProblemItem,
-  SolverBuilderInfo,
-  SolverItem,
-} from '../../types'
+import { searchWorkspace } from '../../api/search'
+import type { SearchResultItem } from '../../types'
 import { getFamilyStyle } from '../solver/familyMeta'
 
-interface SearchHit {
-  id: string
-  kind: 'config' | 'problem' | 'solver' | 'builder'
-  title: string
-  subtitle: string
-  to: string
-  badgeLabel?: string
-  badgeBg?: string
-  badgeColor?: string
+function resolveTargetRoute(hit: SearchResultItem): string {
+  switch (hit.kind) {
+    case 'config':
+      return `/configs/${hit.id}`
+    case 'problem':
+      return `/problems/${hit.id}`
+    case 'solver':
+      return `/solvers/${hit.id}`
+    case 'builder': {
+      if (hit.deprecated || !hit.family || !hit.subtype || !hit.version) {
+        return '/solvers?tab=registry'
+      }
+      const params = new URLSearchParams({
+        family: hit.family,
+        subtype: hit.subtype,
+        version: hit.version,
+      })
+      return `/solvers/new?${params.toString()}`
+    }
+  }
 }
 
-interface WorkspaceSearchBarProps {
-  configs: FactoryConfigItem[]
-  problems: ProblemItem[]
-  solvers: SolverItem[]
-  builders: SolverBuilderInfo[]
-}
-
-export function WorkspaceSearchBar({
-  configs,
-  problems,
-  solvers,
-  builders,
-}: WorkspaceSearchBarProps) {
+export function WorkspaceSearchBar() {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [hits, setHits] = useState<SearchResultItem[]>([])
+  const [searching, setSearching] = useState(false)
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const hits = useMemo<SearchHit[]>(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return []
-
-    const results: SearchHit[] = []
-
-    for (const c of configs) {
-      const name = c.name || 'Unnamed Configuration'
-      if (name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) {
-        results.push({
-          id: `cfg-${c.id}`,
-          kind: 'config',
-          title: name,
-          subtitle: `Factory Config · ${c.id.slice(0, 8)}…`,
-          to: `/configs/${c.id}`,
-          badgeLabel: c.is_valid ? 'Valid' : 'Invalid',
-          badgeBg: c.is_valid ? '#e8f5e9' : '#fce8e6',
-          badgeColor: c.is_valid ? '#2e7d32' : '#c5221f',
-        })
-      }
+  useEffect(() => {
+    const trimmed = query.trim()
+    if (!trimmed) {
+      setHits([])
+      setSearching(false)
+      return
     }
 
-    for (const p of problems) {
-      const name = p.name || `Problem ${p.id.slice(0, 8)}…`
-      if (name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q)) {
-        results.push({
-          id: `prob-${p.id}`,
-          kind: 'problem',
-          title: name,
-          subtitle: `Problem · ${p.problem?.jobs?.length ?? 0} jobs`,
-          to: `/problems/${p.id}`,
-          badgeLabel: 'Problem',
-          badgeBg: '#e8f0fe',
-          badgeColor: '#1967d2',
+    const controller = new AbortController()
+    setSearching(true)
+    const timer = window.setTimeout(() => {
+      searchWorkspace(trimmed, 8, controller.signal)
+        .then((items) => setHits(items))
+        .catch((err) => {
+          if (err?.name !== 'AbortError') {
+            setHits([])
+          }
         })
-      }
+        .finally(() => setSearching(false))
+    }, 250)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
     }
+  }, [query])
 
-    for (const s of solvers) {
-      if (
-        s.name.toLowerCase().includes(q) ||
-        s.family.toLowerCase().includes(q) ||
-        s.subtype.toLowerCase().includes(q) ||
-        (s.description || '').toLowerCase().includes(q)
-      ) {
-        const fam = getFamilyStyle(s.family)
-        results.push({
-          id: `sol-${s.id}`,
-          kind: 'solver',
-          title: s.name,
-          subtitle: `${s.family} / ${s.subtype} · v${s.version}`,
-          to: `/solvers/${s.id}`,
-          badgeLabel: fam.label,
-          badgeBg: fam.bg,
-          badgeColor: fam.color,
-        })
-      }
-    }
-
-    for (const b of builders) {
-      if (
-        b.display_name.toLowerCase().includes(q) ||
-        b.family.toLowerCase().includes(q) ||
-        b.subtype.toLowerCase().includes(q)
-      ) {
-        const fam = getFamilyStyle(b.family)
-        const params = new URLSearchParams({
-          family: b.family,
-          subtype: b.subtype,
-          version: b.version,
-        })
-        results.push({
-          id: `bld-${b.family}-${b.subtype}-${b.version}`,
-          kind: 'builder',
-          title: b.display_name,
-          subtitle: `Registry Builder · ${b.subtype} · v${b.version}`,
-          to: b.deprecated ? '/solvers?tab=registry' : `/solvers/new?${params.toString()}`,
-          badgeLabel: b.deprecated ? 'Deprecated' : fam.label,
-          badgeBg: b.deprecated ? '#fce8e6' : fam.bg,
-          badgeColor: b.deprecated ? '#c5221f' : fam.color,
-        })
-      }
-    }
-
-    return results.slice(0, 8)
-  }, [query, configs, problems, solvers, builders])
-
-  const renderIcon = (kind: SearchHit['kind']) => {
+  const renderIcon = (kind: SearchResultItem['kind']) => {
     switch (kind) {
       case 'config':
         return <PrecisionManufacturingIcon sx={{ fontSize: '16px', color: '#2e7d32' }} />
@@ -151,10 +89,83 @@ export function WorkspaceSearchBar({
     }
   }
 
-  const handleSelect = (hit: SearchHit) => {
+  const renderBadge = (hit: SearchResultItem) => {
+    if (hit.kind === 'config') {
+      return (
+        <Chip
+          label={hit.is_valid ? 'Valid' : 'Invalid'}
+          size="small"
+          sx={{
+            height: '20px',
+            fontSize: '10px',
+            fontWeight: 600,
+            backgroundColor: hit.is_valid ? '#e8f5e9' : '#fce8e6',
+            color: hit.is_valid ? '#2e7d32' : '#c5221f',
+            borderRadius: '4px',
+            flexShrink: 0,
+          }}
+        />
+      )
+    }
+    if (hit.kind === 'problem') {
+      return (
+        <Chip
+          label="Problem"
+          size="small"
+          sx={{
+            height: '20px',
+            fontSize: '10px',
+            fontWeight: 600,
+            backgroundColor: '#e8f0fe',
+            color: '#1967d2',
+            borderRadius: '4px',
+            flexShrink: 0,
+          }}
+        />
+      )
+    }
+    if (hit.kind === 'builder' && hit.deprecated) {
+      return (
+        <Chip
+          label="Deprecated"
+          size="small"
+          sx={{
+            height: '20px',
+            fontSize: '10px',
+            fontWeight: 600,
+            backgroundColor: '#fce8e6',
+            color: '#c5221f',
+            borderRadius: '4px',
+            flexShrink: 0,
+          }}
+        />
+      )
+    }
+    if (hit.family) {
+      const fam = getFamilyStyle(hit.family)
+      return (
+        <Chip
+          label={fam.label}
+          size="small"
+          sx={{
+            height: '20px',
+            fontSize: '10px',
+            fontWeight: 600,
+            backgroundColor: fam.bg,
+            color: fam.color,
+            borderRadius: '4px',
+            flexShrink: 0,
+          }}
+        />
+      )
+    }
+    return null
+  }
+
+  const handleSelect = (hit: SearchResultItem) => {
     setOpen(false)
     setQuery('')
-    navigate(hit.to)
+    navigate(resolveTargetRoute(hit))
   }
 
   return (
@@ -196,6 +207,11 @@ export function WorkspaceSearchBar({
                   <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
                 </InputAdornment>
               ),
+              endAdornment: searching ? (
+                <InputAdornment position="end">
+                  <CircularProgress size={14} sx={{ color: '#2e7d32' }} />
+                </InputAdornment>
+              ) : null,
             },
           }}
         />
@@ -216,14 +232,18 @@ export function WorkspaceSearchBar({
               overflowY: 'auto',
             }}
           >
-            {hits.length === 0 ? (
+            {searching && hits.length === 0 ? (
+              <Box sx={{ p: '16px', textAlign: 'center', fontSize: '13px', color: '#5f6368' }}>
+                Searching…
+              </Box>
+            ) : hits.length === 0 ? (
               <Box sx={{ p: '16px', textAlign: 'center', fontSize: '13px', color: '#5f6368' }}>
                 No matching items found for “{query.trim()}”.
               </Box>
             ) : (
               hits.map((hit, idx) => (
                 <Box
-                  key={hit.id}
+                  key={`${hit.kind}-${hit.id}`}
                   onClick={() => handleSelect(hit)}
                   sx={{
                     display: 'flex',
@@ -266,21 +286,7 @@ export function WorkspaceSearchBar({
                     </Box>
                   </Box>
 
-                  {hit.badgeLabel && (
-                    <Chip
-                      label={hit.badgeLabel}
-                      size="small"
-                      sx={{
-                        height: '20px',
-                        fontSize: '10px',
-                        fontWeight: 600,
-                        backgroundColor: hit.badgeBg,
-                        color: hit.badgeColor,
-                        borderRadius: '4px',
-                        flexShrink: 0,
-                      }}
-                    />
-                  )}
+                  {renderBadge(hit)}
                 </Box>
               ))
             )}

@@ -1,7 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Box, Button, CircularProgress, Tab, Tabs } from '@mui/material'
+import {
+  Box,
+  Button,
+  CircularProgress,
+  InputAdornment,
+  MenuItem,
+  Select,
+  Tab,
+  TablePagination,
+  Tabs,
+  TextField,
+} from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
+import SearchIcon from '@mui/icons-material/Search'
 import TuneIcon from '@mui/icons-material/Tune'
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
 import { ConfirmModal, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
@@ -9,7 +21,8 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { SolversTable } from '../../components/solver/SolversTable'
 import { BuilderRegistryCatalog } from '../../components/solver/BuilderRegistryCatalog'
-import { deleteSolver, fetchSolverBuilders, fetchSolvers } from '../../api/solvers'
+import { getFamilyStyle } from '../../components/solver/familyMeta'
+import { deleteSolver, fetchSolverBuilders, fetchSolversPage } from '../../api/solvers'
 import { ApiError, toApiError } from '../../api/errors'
 import type { SolverBuilderInfo, SolverItem } from '../../types'
 
@@ -21,26 +34,63 @@ export function ListPage() {
   const activeTab = searchParams.get('tab') === 'registry' ? 'registry' : 'solvers'
 
   const [solvers, setSolvers] = useState<SolverItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(20)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [familyFilter, setFamilyFilter] = useState<string>('all')
+
   const [builders, setBuilders] = useState<SolverBuilderInfo[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadingSolvers, setLoadingSolvers] = useState(true)
+  const [loadingBuilders, setLoadingBuilders] = useState(true)
   const [error, setError] = useState<ApiError | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SolverItem | null>(null)
 
-  const loadData = useCallback(() => {
-    setLoading(true)
-    Promise.all([fetchSolvers(), fetchSolverBuilders()])
-      .then(([solverList, builderList]) => {
-        setError(null)
-        setSolvers(solverList)
-        setBuilders(builderList)
-      })
-      .catch((err) => setError(toApiError(err, 'Failed to load solvers and registry')))
-      .finally(() => setLoading(false))
-  }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery)
+      setPage(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
 
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    setLoadingBuilders(true)
+    fetchSolverBuilders()
+      .then((builderList) => setBuilders(builderList))
+      .catch((err) => setError(toApiError(err, 'Failed to load builder registry')))
+      .finally(() => setLoadingBuilders(false))
+  }, [])
+
+  const loadSolvers = useCallback(async () => {
+    setLoadingSolvers(true)
+    try {
+      const res = await fetchSolversPage({
+        q: debouncedQuery,
+        family: familyFilter,
+        limit: rowsPerPage,
+        offset: page * rowsPerPage,
+      })
+      setError(null)
+      setSolvers(res.items)
+      setTotal(res.total)
+    } catch (err) {
+      setError(toApiError(err, 'Failed to load solvers'))
+    } finally {
+      setLoadingSolvers(false)
+    }
+  }, [debouncedQuery, familyFilter, rowsPerPage, page])
+
+  useEffect(() => {
+    loadSolvers()
+  }, [loadSolvers])
+
+  const familyOptions = useMemo(() => {
+    const set = new Set<string>(builders.map((b) => b.family))
+    for (const s of solvers) set.add(s.family)
+    return Array.from(set).sort()
+  }, [builders, solvers])
 
   const handleTabChange = (_: React.SyntheticEvent, next: 'solvers' | 'registry') => {
     if (next === 'registry') {
@@ -69,7 +119,7 @@ export function ListPage() {
     setDeleteTarget(null)
     try {
       await deleteSolver(target.id)
-      setSolvers((prev) => prev.filter((s) => s.id !== target.id))
+      await loadSolvers()
       showToast(`Solver "${target.name}" deleted`, 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete solver'))
@@ -126,7 +176,7 @@ export function ListPage() {
               value="solvers"
               icon={<TuneIcon sx={{ fontSize: '18px' }} />}
               iconPosition="start"
-              label={`Saved Solvers (${solvers.length})`}
+              label={`Saved Solvers (${total})`}
             />
             <Tab
               value="registry"
@@ -137,16 +187,79 @@ export function ListPage() {
           </Tabs>
         </Box>
 
-        {loading ? (
+        {activeTab === 'solvers' ? (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Box sx={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <TextField
+                size="small"
+                placeholder="Search solvers by name, description, family, subtype..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                sx={{ flex: 1, minWidth: '240px', backgroundColor: '#ffffff' }}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+              <Select
+                size="small"
+                value={familyFilter}
+                onChange={(e) => {
+                  setFamilyFilter(e.target.value)
+                  setPage(0)
+                }}
+                sx={{ minWidth: '190px', backgroundColor: '#ffffff', fontSize: '14px' }}
+              >
+                <MenuItem value="all">All Families</MenuItem>
+                {familyOptions.map((fam) => (
+                  <MenuItem key={fam} value={fam}>
+                    {getFamilyStyle(fam).label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </Box>
+
+            {loadingSolvers ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
+                <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
+              </Box>
+            ) : (
+              <SolversTable
+                solvers={solvers}
+                emptyMessage={
+                  debouncedQuery || familyFilter !== 'all'
+                    ? 'No solvers match your search criteria.'
+                    : 'No solvers configured yet. Create one from the Builder Registry or click "New Solver".'
+                }
+                onClone={handleCloneSolver}
+                onDelete={setDeleteTarget}
+              />
+            )}
+
+            {total > 0 && (
+              <TablePagination
+                component="div"
+                count={total}
+                page={page}
+                onPageChange={(_, nextPage) => setPage(nextPage)}
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(e) => {
+                  setRowsPerPage(parseInt(e.target.value, 10))
+                  setPage(0)
+                }}
+                rowsPerPageOptions={[10, 20, 50]}
+              />
+            )}
+          </Box>
+        ) : loadingBuilders ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
             <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
           </Box>
-        ) : activeTab === 'solvers' ? (
-          <SolversTable
-            solvers={solvers}
-            onClone={handleCloneSolver}
-            onDelete={setDeleteTarget}
-          />
         ) : (
           <BuilderRegistryCatalog
             builders={builders}

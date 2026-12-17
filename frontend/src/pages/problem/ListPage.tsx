@@ -1,12 +1,12 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Box, Button, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material'
+import { Box, Button, CircularProgress, InputAdornment, TablePagination, TextField, Typography } from '@mui/material'
 import SearchIcon from '@mui/icons-material/Search'
 import { ConfirmModal, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { ProblemsTable } from '../../components/problem/ProblemsTable'
-import { deleteProblem, fetchProblems } from '../../api/problems'
+import { deleteProblem, fetchProblemsPage } from '../../api/problems'
 import { fetchFactoryConfigs } from '../../api/factoryConfigs'
 import { ApiError, toApiError } from '../../api/errors'
 import type { FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
@@ -17,23 +17,52 @@ export function ListPage() {
   const { showToast } = useToast()
 
   const [problems, setProblems] = useState<ProblemItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(20)
   const [configs, setConfigs] = useState<FactoryConfigItem[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [actionError, setActionError] = useState<ApiError | null>(null)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
 
   useEffect(() => {
-    Promise.all([fetchProblems(), fetchFactoryConfigs().catch(() => [] as FactoryConfigItem[])])
-      .then(([problemItems, configItems]) => {
-        setLoadError(null)
-        setProblems(problemItems)
-        setConfigs(configItems)
-      })
-      .catch((err) => setLoadError(toApiError(err, 'Failed to load problems')))
-      .finally(() => setLoading(false))
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery)
+      setPage(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
+
+  useEffect(() => {
+    fetchFactoryConfigs()
+      .then((configItems) => setConfigs(configItems))
+      .catch(() => setConfigs([]))
   }, [])
+
+  const loadProblems = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetchProblemsPage({
+        q: debouncedQuery,
+        limit: rowsPerPage,
+        offset: page * rowsPerPage,
+      })
+      setLoadError(null)
+      setProblems(res.items)
+      setTotal(res.total)
+    } catch (err) {
+      setLoadError(toApiError(err, 'Failed to load problems'))
+    } finally {
+      setLoading(false)
+    }
+  }, [debouncedQuery, rowsPerPage, page])
+
+  useEffect(() => {
+    loadProblems()
+  }, [loadProblems])
 
   const { configNameById, templateNamesByConfigId } = useMemo(() => {
     const names: Record<string, string> = {}
@@ -52,18 +81,6 @@ export function ListPage() {
     return { configNameById: names, templateNamesByConfigId: tmplNames }
   }, [configs])
 
-  const filteredProblems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    if (!q) return problems
-    return problems.filter((p) => {
-      const nameMatch = (p.name || '').toLowerCase().includes(q)
-      const idMatch = p.id.toLowerCase().includes(q)
-      const cfgName = (configNameById[p.factory_config_id] || '').toLowerCase()
-      const cfgMatch = cfgName.includes(q) || p.factory_config_id.toLowerCase().includes(q)
-      return nameMatch || idMatch || cfgMatch
-    })
-  }, [problems, searchQuery, configNameById])
-
   const deleteTarget = useMemo(
     () => problems.find((p) => p.id === deleteTargetId) ?? null,
     [problems, deleteTargetId],
@@ -74,7 +91,7 @@ export function ListPage() {
     setActionError(null)
     try {
       await deleteProblem(deleteTargetId)
-      setProblems((prev) => prev.filter((p) => p.id !== deleteTargetId))
+      await loadProblems()
       showToast('Problem deleted', 'success')
     } catch (err) {
       setActionError(toApiError(err, 'Failed to delete problem'))
@@ -112,35 +129,33 @@ export function ListPage() {
 
       <SectionCard>
         {/* Search Bar */}
-        {!loading && problems.length > 0 && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <TextField
-              size="small"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by problem name, ID, or factory config…"
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-              sx={{
-                minWidth: '280px',
-                maxWidth: '420px',
-                flex: 1,
-                backgroundColor: '#fff',
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: '6px',
-                  '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-                },
-              }}
-            />
-          </Box>
-        )}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <TextField
+            size="small"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by problem name, ID, or factory config…"
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{
+              minWidth: '280px',
+              maxWidth: '420px',
+              flex: 1,
+              backgroundColor: '#fff',
+              '& .MuiOutlinedInput-root': {
+                borderRadius: '6px',
+                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+              },
+            }}
+          />
+        </Box>
 
         <Box sx={{ overflowX: 'auto' }}>
           {loading && (
@@ -153,19 +168,15 @@ export function ListPage() {
 
           {!loading && !loadError && problems.length === 0 && (
             <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
-              No problems created yet. Click <strong>+ New Problem</strong> to generate one from a valid factory configuration.
+              {debouncedQuery
+                ? 'No problems match your search query.'
+                : 'No problems created yet. Click + New Problem to generate one from a valid factory configuration.'}
             </Typography>
           )}
 
-          {!loading && problems.length > 0 && filteredProblems.length === 0 && (
-            <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
-              No problems match your search query.
-            </Typography>
-          )}
-
-          {!loading && filteredProblems.length > 0 && (
+          {!loading && problems.length > 0 && (
             <ProblemsTable
-              problems={filteredProblems}
+              problems={problems}
               configNameById={configNameById}
               templateNamesByConfigId={templateNamesByConfigId}
               onSelect={(id) => navigate(`/problems/${id}`)}
@@ -173,6 +184,21 @@ export function ListPage() {
             />
           )}
         </Box>
+
+        {total > 0 && (
+          <TablePagination
+            component="div"
+            count={total}
+            page={page}
+            onPageChange={(_, nextPage) => setPage(nextPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(e) => {
+              setRowsPerPage(parseInt(e.target.value, 10))
+              setPage(0)
+            }}
+            rowsPerPageOptions={[10, 20, 50]}
+          />
+        )}
       </SectionCard>
 
       {deleteTarget && (

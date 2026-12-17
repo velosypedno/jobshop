@@ -27,6 +27,7 @@ type problemResponse struct {
 	Name            *string         `json:"name"`
 	Order           json.RawMessage `json:"order"`
 	Problem         json.RawMessage `json:"problem"`
+	Summary         problemSummary  `json:"summary"`
 }
 
 func toProblemResponse(record repos.ProblemRecord) (problemResponse, error) {
@@ -45,6 +46,7 @@ func toProblemResponse(record repos.ProblemRecord) (problemResponse, error) {
 		Name:            record.Name,
 		Order:           orderJSON,
 		Problem:         problemJSON,
+		Summary:         computeProblemSummary(record.Problem),
 	}, nil
 }
 

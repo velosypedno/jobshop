@@ -1,6 +1,7 @@
 package factoryconfig
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 type validateFactoryConfigResponse struct {
 	IsValid         bool                     `json:"is_valid"`
 	ValidationError *core.FactoryConfigError `json:"validation_error,omitempty"`
+	ParsedConfig    json.RawMessage          `json:"parsed_config,omitempty"`
 }
 
 func validateFactoryConfig(config core.FactoryConfig) (bool, *core.FactoryConfigError, error) {
@@ -45,9 +47,17 @@ func NewValidateHandler(logger *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
+		parsedJSON, err := config.ToJSON()
+		if err != nil {
+			logger.Error("failed to marshal parsed factory config", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to serialize parsed factory configuration", nil)
+			return
+		}
+
 		c.JSON(http.StatusOK, validateFactoryConfigResponse{
 			IsValid:         isValid,
 			ValidationError: cfgErr,
+			ParsedConfig:    parsedJSON,
 		})
 	}
 }

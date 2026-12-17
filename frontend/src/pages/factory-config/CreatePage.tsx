@@ -15,7 +15,7 @@ import {
 } from '../../api/factoryConfigs'
 import { ApiError, ApiErrorCode, toApiError } from '../../api/errors'
 import type { FactoryConfigItem, ValidateFactoryConfigResponse } from '../../types'
-import { parseConfigForViewer, STARTER_CONFIG_JSON } from '../../utils/configPreviewUtils'
+import { STARTER_CONFIG_JSON } from '../../utils/configPreviewUtils'
 
 interface ValidatedSnapshot {
   configData: FactoryConfigData
@@ -53,11 +53,10 @@ export function CreatePage() {
         setName(data.name ? `${data.name} (copy)` : '')
         setJsonText(formatted)
 
-        // Reuse the persisted backend validation state immediately for the graph preview.
-        const viewerData = parseConfigForViewer(formatted)
-        if (viewerData) {
+        // Reuse the persisted backend config and validation state immediately for the graph preview.
+        if (data.config && typeof data.config === 'object') {
           setValidatedSnapshot({
-            configData: viewerData,
+            configData: data.config as FactoryConfigData,
             result: {
               is_valid: data.is_valid,
               validation_error: data.validation_error ?? undefined,
@@ -116,9 +115,8 @@ export function CreatePage() {
     setValidationStale(false)
     try {
       const res = await validateFactoryConfig(jsonText)
-      const viewerData = parseConfigForViewer(jsonText)
-      if (viewerData) {
-        setValidatedSnapshot({ configData: viewerData, result: res })
+      if (res.parsed_config) {
+        setValidatedSnapshot({ configData: res.parsed_config as FactoryConfigData, result: res })
       } else {
         setValidatedSnapshot(null)
       }

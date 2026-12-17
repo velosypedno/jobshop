@@ -14,7 +14,7 @@ import {
 import CodeIcon from '@mui/icons-material/Code'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
-import type { OrderEntry, ProblemData } from '../../types'
+import type { OrderEntry, ProblemData, ProblemSummary } from '../../types'
 import type { FactoryConfigData } from '../factory-config/FactoryConfigViewer'
 import { buildMachineColorMap } from '../../utils/colorUtils'
 import { CopyButton } from '../common/CommonComponents'
@@ -23,6 +23,7 @@ import { TemplateGraphModal } from './TemplateGraphModal'
 interface ProblemSummaryViewerProps {
   order: OrderEntry[]
   problem: ProblemData
+  summary?: ProblemSummary
   factoryConfigData?: FactoryConfigData | null
 }
 
@@ -37,7 +38,7 @@ const HEADER_CELL_SX = {
   whiteSpace: 'nowrap',
 }
 
-function StatBox({ label, value, color }: { label: string; value: number; color: string }) {
+function StatBox({ label, value, color }: { label: string; value: number | string; color: string }) {
   return (
     <Box
       sx={{
@@ -68,6 +69,7 @@ function StatBox({ label, value, color }: { label: string; value: number; color:
 export function ProblemSummaryViewer({
   order,
   problem,
+  summary,
   factoryConfigData,
 }: ProblemSummaryViewerProps) {
   const [showRawJson, setShowRawJson] = useState(false)
@@ -103,10 +105,11 @@ export function ProblemSummaryViewer({
     return map
   }, [factoryConfigData])
 
-  const totalOperations = useMemo(
-    () => jobs.reduce((sum, job) => sum + Object.keys(job.ops || {}).length, 0),
-    [jobs],
-  )
+  const jobsCount = summary?.jobs_count ?? jobs.length
+  const totalOperations =
+    summary?.operations_count ?? jobs.reduce((sum, job) => sum + Object.keys(job.ops || {}).length, 0)
+  const machinesCount = summary?.machines_count ?? machines.length
+  const totalWorkDisplay = summary?.total_processing_time_display ?? '—'
 
   const formattedJson = useMemo(() => JSON.stringify({ order, problem }, null, 2), [order, problem])
 
@@ -176,13 +179,14 @@ export function ProblemSummaryViewer({
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
               gap: '16px',
             }}
           >
-            <StatBox label="Total Jobs" value={jobs.length} color="#1a73e8" />
+            <StatBox label="Total Jobs" value={jobsCount} color="#1a73e8" />
             <StatBox label="Total Operations" value={totalOperations} color="#2e7d32" />
-            <StatBox label="Available Machines" value={machines.length} color="#8e24aa" />
+            <StatBox label="Available Machines" value={machinesCount} color="#8e24aa" />
+            <StatBox label="Total Work Time" value={totalWorkDisplay} color="#b06000" />
           </Box>
 
           {/* Unified Order & Jobs Breakdown */}

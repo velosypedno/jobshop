@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,16 +14,35 @@ import (
 )
 
 type listFactoryConfigsRepo interface {
-	List(ctx context.Context) ([]repos.FactoryConfigRecord, error)
+	List(ctx context.Context, filter repos.FactoryConfigFilter) ([]repos.FactoryConfigRecord, int, error)
 }
 
 type listFactoryConfigsResponse struct {
-	Items []getFactoryConfigResponse `json:"items"`
+	Items  []getFactoryConfigResponse `json:"items"`
+	Total  int                        `json:"total"`
+	Limit  int                        `json:"limit"`
+	Offset int                        `json:"offset"`
 }
 
 func NewListHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		records, err := repo.List(c.Request.Context())
+		limit, offset := handlers.ParsePagination(c)
+		filter := repos.FactoryConfigFilter{
+			Query:  c.Query("q"),
+			Limit:  limit,
+			Offset: offset,
+		}
+
+		if rawValid := c.Query("is_valid"); rawValid != "" {
+			parsedValid, err := strconv.ParseBool(rawValid)
+			if err != nil {
+				handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, "is_valid must be true or false", nil)
+				return
+			}
+			filter.IsValid = &parsedValid
+		}
+
+		records, total, err := repo.List(c.Request.Context(), filter)
 		if err != nil {
 			err = fmt.Errorf("list factory configs handler: failed to list: %w", err)
 			logger.Error("failed to list factory configs", zap.Error(err))
@@ -52,6 +72,11 @@ func NewListHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.Handler
 			}
 		}
 
-		c.JSON(http.StatusOK, listFactoryConfigsResponse{Items: items})
+		c.JSON(http.StatusOK, listFactoryConfigsResponse{
+			Items:  items,
+			Total:  total,
+			Limit:  limit,
+			Offset: offset,
+		})
 	}
 }

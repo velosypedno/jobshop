@@ -76,12 +76,7 @@ export function HomePage() {
           </Typography>
         </Box>
 
-        <WorkspaceSearchBar
-          configs={configs}
-          problems={problems}
-          solvers={solvers}
-          builders={builders}
-        />
+        <WorkspaceSearchBar />
       </Box>
 
       {loadError && <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />}

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -180,16 +182,54 @@ func (r *FactoryConfigRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, error) {
-	query := `
+type FactoryConfigFilter struct {
+	Query   string
+	IsValid *bool
+	Limit   int
+	Offset  int
+}
+
+func (r *FactoryConfigRepo) List(ctx context.Context, filter FactoryConfigFilter) ([]FactoryConfigRecord, int, error) {
+	limit, offset := NormalizePagination(filter.Limit, filter.Offset)
+
+	var conditions []string
+	var args []any
+	argIdx := 1
+
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		conditions = append(conditions, fmt.Sprintf("(COALESCE(name, '') ILIKE $%d OR id::text ILIKE $%d)", argIdx, argIdx))
+		args = append(args, "%"+q+"%")
+		argIdx++
+	}
+	if filter.IsValid != nil {
+		conditions = append(conditions, fmt.Sprintf("is_valid = $%d", argIdx))
+		args = append(args, *filter.IsValid)
+		argIdx++
+	}
+
+	whereClause := ""
+	if len(conditions) > 0 {
+		whereClause = "WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	var total int
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM factory_configurations %s", whereClause)
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	query := fmt.Sprintf(`
 		SELECT id, parent_id, created_at, version, name, is_valid, validation_error, config
 		FROM factory_configurations
+		%s
 		ORDER BY created_at DESC
-	`
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIdx, argIdx+1)
+	args = append(args, limit, offset)
 
-	rows, err := r.db.QueryContext(ctx, query)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -211,7 +251,7 @@ func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, er
 			&validationErrBytes,
 			&jsonData,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		if parentIDNull.Valid {
@@ -226,14 +266,14 @@ func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, er
 		if len(validationErrBytes) > 0 {
 			var cfgErr core.FactoryConfigError
 			if err := json.Unmarshal(validationErrBytes, &cfgErr); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			rec.ValidationError = &cfgErr
 		}
 
 		cfg, err := core.FromJSON(jsonData)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		rec.Config = cfg
 
@@ -241,8 +281,8 @@ func (r *FactoryConfigRepo) List(ctx context.Context) ([]FactoryConfigRecord, er
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return records, nil
+	return records, total, nil
 }

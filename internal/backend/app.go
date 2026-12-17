@@ -14,6 +14,7 @@ import (
 	_ "github.com/lib/pq"
 	factoryconfig "github.com/velosypedno/jobshop/internal/backend/handlers/factory_config"
 	problemhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/problem"
+	searchhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/search"
 	solverhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver"
 	solverbuilderhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver_builder"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
@@ -230,6 +231,8 @@ func (a *App) setupRouter(solverRegistry *registry.Registry) *gin.Engine {
 			solvers.PATCH("/:id", solverhandlers.NewUpdateMetadataHandler(solverRegistry, solverRepo, a.l))
 			solvers.DELETE("/:id", solverhandlers.NewDeleteHandler(solverRepo, a.l))
 		}
+
+		v1.GET("/search", searchhandlers.NewSearchHandler(factoryConfigRepo, problemRepo, solverRepo, solverRegistry, a.l))
 	}
 	return router
 }

@@ -1,6 +1,7 @@
 import type {
   CreateFactoryConfigResponse,
   FactoryConfigItem,
+  PaginatedResponse,
   ValidateFactoryConfigResponse,
 } from '../types'
 import { parseApiError } from './errors'
@@ -13,11 +14,37 @@ export async function pingApi() {
   return await res.json()
 }
 
-export async function fetchFactoryConfigs(): Promise<FactoryConfigItem[]> {
-  const res = await fetch(`${apiBaseUrl}/api/v1/factory-configs`)
+export interface ListFactoryConfigsParams {
+  q?: string
+  is_valid?: boolean
+  limit?: number
+  offset?: number
+}
+
+export async function fetchFactoryConfigsPage(
+  params: ListFactoryConfigsParams = {},
+): Promise<PaginatedResponse<FactoryConfigItem>> {
+  const qs = new URLSearchParams()
+  if (params.q && params.q.trim()) qs.set('q', params.q.trim())
+  if (params.is_valid !== undefined) qs.set('is_valid', String(params.is_valid))
+  if (params.limit !== undefined) qs.set('limit', String(params.limit))
+  if (params.offset !== undefined) qs.set('offset', String(params.offset))
+
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  const res = await fetch(`${apiBaseUrl}/api/v1/factory-configs${suffix}`)
   if (!res.ok) throw await parseApiError(res)
   const data = await res.json()
-  return data.items || []
+  return {
+    items: data.items || [],
+    total: data.total ?? (data.items?.length || 0),
+    limit: data.limit ?? params.limit ?? 50,
+    offset: data.offset ?? params.offset ?? 0,
+  }
+}
+
+export async function fetchFactoryConfigs(): Promise<FactoryConfigItem[]> {
+  const page = await fetchFactoryConfigsPage({ limit: 200, offset: 0 })
+  return page.items
 }
 
 export async function fetchFactoryConfigById(id: string): Promise<FactoryConfigItem> {

@@ -3,6 +3,8 @@ package repos
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -140,20 +142,62 @@ func scanProblemRows(rows *sql.Rows) ([]ProblemRecord, error) {
 	return records, nil
 }
 
-func (r *ProblemRepo) List(ctx context.Context) ([]ProblemRecord, error) {
-	query := `
-		SELECT id, factory_config_id, created_at, name, "order", problem
-		FROM problems
-		ORDER BY created_at DESC
-	`
+type ProblemFilter struct {
+	Query  string
+	Limit  int
+	Offset int
+}
 
-	rows, err := r.db.QueryContext(ctx, query)
+func (r *ProblemRepo) List(ctx context.Context, filter ProblemFilter) ([]ProblemRecord, int, error) {
+	limit, offset := NormalizePagination(filter.Limit, filter.Offset)
+
+	var args []any
+	whereClause := ""
+	argIdx := 1
+
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		whereClause = fmt.Sprintf(`
+			WHERE COALESCE(p.name, '') ILIKE $%d
+			   OR p.id::text ILIKE $%d
+			   OR p.factory_config_id::text ILIKE $%d
+			   OR COALESCE(fc.name, '') ILIKE $%d
+		`, argIdx, argIdx, argIdx, argIdx)
+		args = append(args, "%"+q+"%")
+		argIdx++
+	}
+
+	var total int
+	countQuery := fmt.Sprintf(`
+		SELECT COUNT(*)
+		FROM problems p
+		LEFT JOIN factory_configurations fc ON fc.id = p.factory_config_id
+		%s
+	`, whereClause)
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	query := fmt.Sprintf(`
+		SELECT p.id, p.factory_config_id, p.created_at, p.name, p."order", p.problem
+		FROM problems p
+		LEFT JOIN factory_configurations fc ON fc.id = p.factory_config_id
+		%s
+		ORDER BY p.created_at DESC
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIdx, argIdx+1)
+	args = append(args, limit, offset)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
-	return scanProblemRows(rows)
+	records, err := scanProblemRows(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	return records, total, nil
 }
 
 func (r *ProblemRepo) ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]ProblemRecord, error) {

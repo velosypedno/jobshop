@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,16 +102,61 @@ func (r *SolverRepo) GetByID(ctx context.Context, id uuid.UUID) (SolverRecord, e
 	return rec, nil
 }
 
-func (r *SolverRepo) List(ctx context.Context) ([]SolverRecord, error) {
-	query := `
+type SolverFilter struct {
+	Query  string
+	Family string
+	Limit  int
+	Offset int
+}
+
+func (r *SolverRepo) List(ctx context.Context, filter SolverFilter) ([]SolverRecord, int, error) {
+	limit, offset := NormalizePagination(filter.Limit, filter.Offset)
+
+	var conditions []string
+	var args []any
+	argIdx := 1
+
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		conditions = append(conditions, fmt.Sprintf(`(
+			name ILIKE $%d OR
+			COALESCE(description, '') ILIKE $%d OR
+			family ILIKE $%d OR
+			subtype ILIKE $%d OR
+			version ILIKE $%d OR
+			id::text ILIKE $%d
+		)`, argIdx, argIdx, argIdx, argIdx, argIdx, argIdx))
+		args = append(args, "%"+q+"%")
+		argIdx++
+	}
+	if fam := strings.TrimSpace(filter.Family); fam != "" {
+		conditions = append(conditions, fmt.Sprintf("family = $%d", argIdx))
+		args = append(args, fam)
+		argIdx++
+	}
+
+	whereClause := ""
+	if len(conditions) > 0 {
+		whereClause = "WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	var total int
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM solvers %s", whereClause)
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	query := fmt.Sprintf(`
 		SELECT id, created_at, name, description, family, subtype, version, params
 		FROM solvers
+		%s
 		ORDER BY created_at DESC
-	`
+		LIMIT $%d OFFSET $%d
+	`, whereClause, argIdx, argIdx+1)
+	args = append(args, limit, offset)
 
-	rows, err := r.db.QueryContext(ctx, query)
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -129,7 +176,7 @@ func (r *SolverRepo) List(ctx context.Context) ([]SolverRecord, error) {
 			&rec.Version,
 			&paramsBytes,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		if descNull.Valid {
@@ -141,10 +188,10 @@ func (r *SolverRepo) List(ctx context.Context) ([]SolverRecord, error) {
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return records, nil
+	return records, total, nil
 }
 
 // UpdateMetadata updates only the mutable user fields (name and description).

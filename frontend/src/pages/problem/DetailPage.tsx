@@ -228,6 +228,7 @@ export function DetailPage() {
         <ProblemSummaryViewer
           order={problem.order}
           problem={problem.problem}
+          summary={problem.summary}
           factoryConfigData={(factoryConfig?.config as FactoryConfigData) ?? null}
         />
       </SectionCard>
