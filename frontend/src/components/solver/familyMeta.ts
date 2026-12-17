@@ -7,48 +7,32 @@ export interface FamilyStyle {
   border: string
 }
 
-const FAMILY_STYLES: Record<string, FamilyStyle> = {
-  genetic_algorithm: {
-    label: 'Genetic Algorithm',
-    bg: '#f3e8fd',
-    color: '#7627bb',
-    border: '#d7aefb',
-  },
-  simulated_annealing: {
-    label: 'Simulated Annealing',
-    bg: '#fef7e0',
-    color: '#b06000',
-    border: '#fde293',
-  },
-  tabu_search: {
-    label: 'Tabu Search',
-    bg: '#e8f0fe',
-    color: '#1967d2',
-    border: '#aecbfa',
-  },
-  random: {
-    label: 'Random',
-    bg: '#f1f3f4',
-    color: '#3c4043',
-    border: '#dadce0',
-  },
-  greedy: {
-    label: 'Greedy',
-    bg: '#e6f4ea',
-    color: '#137333',
-    border: '#a8dab5',
-  },
+function hashString(input: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+function formatFamilyLabel(family: string): string {
+  return family
+    .split('_')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
 }
 
 export function getFamilyStyle(family: string): FamilyStyle {
-  return (
-    FAMILY_STYLES[family] ?? {
-      label: family.replace(/_/g, ' '),
-      bg: '#f1f3f4',
-      color: '#3c4043',
-      border: '#dadce0',
-    }
-  )
+  // Deterministic hue from family name using golden-angle distribution.
+  const hue = (hashString(family) * 137.508) % 360
+  return {
+    label: formatFamilyLabel(family),
+    bg: `hsl(${hue.toFixed(1)}, 70%, 94%)`,
+    color: `hsl(${hue.toFixed(1)}, 65%, 32%)`,
+    border: `hsl(${hue.toFixed(1)}, 55%, 80%)`,
+  }
 }
 
 export function getBuilderKey(b: { family: string; subtype: string; version: string }): string {
