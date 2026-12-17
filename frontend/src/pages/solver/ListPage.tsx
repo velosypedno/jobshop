@@ -4,7 +4,7 @@ import { Box, Button, CircularProgress, Tab, Tabs } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import TuneIcon from '@mui/icons-material/Tune'
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
-import { ConfirmModal, PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { ConfirmModal, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { SolversTable } from '../../components/solver/SolversTable'
@@ -77,9 +77,10 @@ export function ListPage() {
   }
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title="Solvers"
+        subtitle="Manage configured solver presets and inspect the in-code builder registry."
         action={
           <Button
             component={Link}
@@ -104,53 +105,55 @@ export function ListPage() {
 
       {error && <ApiErrorAlert error={error} onClose={() => setError(null)} />}
 
-      <Box sx={{ borderBottom: '1px solid #e0e0e0' }}>
-        <Tabs
-          value={activeTab}
-          onChange={handleTabChange}
-          sx={{
-            '& .MuiTabs-indicator': { backgroundColor: '#2e7d32' },
-            '& .MuiTab-root': {
-              textTransform: 'none',
-              fontWeight: 600,
-              fontSize: '14px',
-              color: '#5f6368',
-              minHeight: '44px',
-              '&.Mui-selected': { color: '#2e7d32' },
-            },
-          }}
-        >
-          <Tab
-            value="solvers"
-            icon={<TuneIcon sx={{ fontSize: '18px' }} />}
-            iconPosition="start"
-            label={`Saved Solvers (${solvers.length})`}
-          />
-          <Tab
-            value="registry"
-            icon={<LibraryBooksIcon sx={{ fontSize: '18px' }} />}
-            iconPosition="start"
-            label={`Builder Registry (${builders.length})`}
-          />
-        </Tabs>
-      </Box>
-
-      {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
-          <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
+      <SectionCard>
+        <Box sx={{ borderBottom: '1px solid #e0e0e0' }}>
+          <Tabs
+            value={activeTab}
+            onChange={handleTabChange}
+            sx={{
+              '& .MuiTabs-indicator': { backgroundColor: '#2e7d32' },
+              '& .MuiTab-root': {
+                textTransform: 'none',
+                fontWeight: 600,
+                fontSize: '14px',
+                color: '#5f6368',
+                minHeight: '44px',
+                '&.Mui-selected': { color: '#2e7d32' },
+              },
+            }}
+          >
+            <Tab
+              value="solvers"
+              icon={<TuneIcon sx={{ fontSize: '18px' }} />}
+              iconPosition="start"
+              label={`Saved Solvers (${solvers.length})`}
+            />
+            <Tab
+              value="registry"
+              icon={<LibraryBooksIcon sx={{ fontSize: '18px' }} />}
+              iconPosition="start"
+              label={`Builder Registry (${builders.length})`}
+            />
+          </Tabs>
         </Box>
-      ) : activeTab === 'solvers' ? (
-        <SolversTable
-          solvers={solvers}
-          onClone={handleCloneSolver}
-          onDelete={setDeleteTarget}
-        />
-      ) : (
-        <BuilderRegistryCatalog
-          builders={builders}
-          onCreateFromBuilder={handleCreateFromBuilder}
-        />
-      )}
+
+        {loading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
+            <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
+          </Box>
+        ) : activeTab === 'solvers' ? (
+          <SolversTable
+            solvers={solvers}
+            onClone={handleCloneSolver}
+            onDelete={setDeleteTarget}
+          />
+        ) : (
+          <BuilderRegistryCatalog
+            builders={builders}
+            onCreateFromBuilder={handleCreateFromBuilder}
+          />
+        )}
+      </SectionCard>
 
       {deleteTarget && (
         <ConfirmModal
@@ -161,6 +164,6 @@ export function ListPage() {
           onCancel={() => setDeleteTarget(null)}
         />
       )}
-    </PageCard>
+    </PageShell>
   )
 }

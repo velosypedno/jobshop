@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Box, CircularProgress } from '@mui/material'
-import { PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { CreateProblemForm } from '../../components/problem/CreateProblemForm'
@@ -58,44 +58,52 @@ export function CreatePage() {
 
   if (loading) {
     return (
-      <PageCard>
-        <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-          <CircularProgress sx={{ color: '#2e7d32' }} />
-        </Box>
-      </PageCard>
+      <PageShell>
+        <PageHeader title="Create Problem" />
+        <SectionCard>
+          <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
+            <CircularProgress sx={{ color: '#2e7d32' }} />
+          </Box>
+        </SectionCard>
+      </PageShell>
     )
   }
 
   return (
-    <PageCard>
-      <PageHeader title="Create Problem" />
+    <PageShell>
+      <PageHeader
+        title="Create Problem"
+        subtitle="Select a valid factory configuration and define job order quantities."
+      />
 
       {loadError && <ApiErrorAlert error={loadError} />}
 
-      {!loadError && configs.length === 0 ? (
-        <Box
-          sx={{
-            p: '28px',
-            borderRadius: '8px',
-            border: '1px dashed #dadce0',
-            backgroundColor: '#f8f9fa',
-            textAlign: 'center',
-            color: '#5f6368',
-            fontSize: '14px',
-          }}
-        >
-          No valid factory configurations available. Create or validate a factory configuration first.
-        </Box>
-      ) : (
-        <CreateProblemForm
-          configs={configs}
-          initialConfigId={initialConfigId}
-          onCreated={(createdId) => {
-            showToast('Problem created successfully', 'success')
-            navigate(`/problems/${createdId}`)
-          }}
-        />
-      )}
-    </PageCard>
+      <SectionCard>
+        {!loadError && configs.length === 0 ? (
+          <Box
+            sx={{
+              p: '28px',
+              borderRadius: '8px',
+              border: '1px dashed #dadce0',
+              backgroundColor: '#f8f9fa',
+              textAlign: 'center',
+              color: '#5f6368',
+              fontSize: '14px',
+            }}
+          >
+            No valid factory configurations available. Create or validate a factory configuration first.
+          </Box>
+        ) : (
+          <CreateProblemForm
+            configs={configs}
+            initialConfigId={initialConfigId}
+            onCreated={(createdId) => {
+              showToast('Problem created successfully', 'success')
+              navigate(`/problems/${createdId}`)
+            }}
+          />
+        )}
+      </SectionCard>
+    </PageShell>
   )
 }

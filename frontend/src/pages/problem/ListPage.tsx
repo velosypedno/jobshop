@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Box, Button, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material'
 import SearchIcon from '@mui/icons-material/Search'
-import { ConfirmModal, PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { ConfirmModal, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { ProblemsTable } from '../../components/problem/ProblemsTable'
@@ -84,9 +84,10 @@ export function ListPage() {
   }
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title="Problems"
+        subtitle="Scheduling problem instances generated from validated factory configurations."
         action={
           <Button
             variant="contained"
@@ -109,68 +110,70 @@ export function ListPage() {
 
       {actionError && <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />}
 
-      {/* Search Bar */}
-      {!loading && problems.length > 0 && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <TextField
-            size="small"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by problem name, ID, or factory config…"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
-                  </InputAdornment>
-                ),
-              },
-            }}
-            sx={{
-              minWidth: '280px',
-              maxWidth: '420px',
-              flex: 1,
-              backgroundColor: '#fff',
-              '& .MuiOutlinedInput-root': {
-                borderRadius: '6px',
-                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-              },
-            }}
-          />
-        </Box>
-      )}
-
-      <Box sx={{ overflowX: 'auto' }}>
-        {loading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-            <CircularProgress sx={{ color: '#2e7d32' }} />
+      <SectionCard>
+        {/* Search Bar */}
+        {!loading && problems.length > 0 && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <TextField
+              size="small"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by problem name, ID, or factory config…"
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                minWidth: '280px',
+                maxWidth: '420px',
+                flex: 1,
+                backgroundColor: '#fff',
+                '& .MuiOutlinedInput-root': {
+                  borderRadius: '6px',
+                  '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+                },
+              }}
+            />
           </Box>
         )}
 
-        {loadError && <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />}
+        <Box sx={{ overflowX: 'auto' }}>
+          {loading && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
+              <CircularProgress sx={{ color: '#2e7d32' }} />
+            </Box>
+          )}
 
-        {!loading && !loadError && problems.length === 0 && (
-          <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
-            No problems created yet. Click <strong>+ New Problem</strong> to generate one from a valid factory configuration.
-          </Typography>
-        )}
+          {loadError && <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />}
 
-        {!loading && problems.length > 0 && filteredProblems.length === 0 && (
-          <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
-            No problems match your search query.
-          </Typography>
-        )}
+          {!loading && !loadError && problems.length === 0 && (
+            <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
+              No problems created yet. Click <strong>+ New Problem</strong> to generate one from a valid factory configuration.
+            </Typography>
+          )}
 
-        {!loading && filteredProblems.length > 0 && (
-          <ProblemsTable
-            problems={filteredProblems}
-            configNameById={configNameById}
-            templateNamesByConfigId={templateNamesByConfigId}
-            onSelect={(id) => navigate(`/problems/${id}`)}
-            onDelete={(id) => setDeleteTargetId(id)}
-          />
-        )}
-      </Box>
+          {!loading && problems.length > 0 && filteredProblems.length === 0 && (
+            <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
+              No problems match your search query.
+            </Typography>
+          )}
+
+          {!loading && filteredProblems.length > 0 && (
+            <ProblemsTable
+              problems={filteredProblems}
+              configNameById={configNameById}
+              templateNamesByConfigId={templateNamesByConfigId}
+              onSelect={(id) => navigate(`/problems/${id}`)}
+              onDelete={(id) => setDeleteTargetId(id)}
+            />
+          )}
+        </Box>
+      </SectionCard>
 
       {deleteTarget && (
         <ConfirmModal
@@ -181,6 +184,6 @@ export function ListPage() {
           onCancel={() => setDeleteTargetId(null)}
         />
       )}
-    </PageCard>
+    </PageShell>
   )
 }

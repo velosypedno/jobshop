@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Box, Chip, CircularProgress, Divider, Typography } from '@mui/material'
-import { PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigViewer, type FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
@@ -170,28 +170,34 @@ export function CreatePage() {
 
   if (loadingParent) {
     return (
-      <PageCard>
-        <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-          <CircularProgress sx={{ color: '#2e7d32' }} />
-        </Box>
-      </PageCard>
+      <PageShell>
+        <PageHeader title="Create Factory Configuration" />
+        <SectionCard>
+          <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
+            <CircularProgress sx={{ color: '#2e7d32' }} />
+          </Box>
+        </SectionCard>
+      </PageShell>
     )
   }
 
   if (parentLoadError) {
     return (
-      <PageCard borderColor="#d93025">
+      <PageShell>
         <PageHeader title="Create Factory Configuration" />
         <ApiErrorAlert error={parentLoadError} />
-      </PageCard>
+      </PageShell>
     )
   }
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title={parentId ? 'Create Derived Configuration' : 'Create Factory Configuration'}
+        subtitle="Edit factory JSON, validate DAG topology on the backend, and preview graphs before saving."
       />
+
+      <SectionCard>
 
       {parentConfig && (
         <Box
@@ -315,6 +321,7 @@ export function CreatePage() {
           </Box>
         )}
       </Box>
-    </PageCard>
+      </SectionCard>
+    </PageShell>
   )
 }

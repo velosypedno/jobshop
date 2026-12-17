@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { Box, Typography, Button, CircularProgress, Chip, Collapse, Divider, TextField, Tooltip } from '@mui/material'
+import { Box, Typography, Button, CircularProgress, Chip, Collapse, TextField, Tooltip } from '@mui/material'
 import type { FactoryConfigItem, ProblemItem } from '../../types'
-import { ConfirmModal, PageCard, PageHeader, MetaInfoBox } from '../../components/common/CommonComponents'
+import { ConfirmModal, PageHeader, PageShell, SectionCard, MetaInfoBox } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
@@ -124,31 +124,36 @@ export function DetailPage() {
 
   if (loading) {
     return (
-      <PageCard>
-        <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-          <CircularProgress sx={{ color: '#2e7d32' }} />
-        </Box>
-      </PageCard>
+      <PageShell>
+        <PageHeader title="Factory Configuration" />
+        <SectionCard>
+          <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
+            <CircularProgress sx={{ color: '#2e7d32' }} />
+          </Box>
+        </SectionCard>
+      </PageShell>
     )
   }
 
   if (loadError || !config) {
     return (
-      <PageCard borderColor="#d93025">
+      <PageShell>
         <PageHeader title="Factory Configuration" />
         {loadError ? (
           <ApiErrorAlert error={loadError} />
         ) : (
-          <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center' }}>
-            Configuration not found
-          </Typography>
+          <SectionCard>
+            <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center' }}>
+              Configuration not found
+            </Typography>
+          </SectionCard>
         )}
-      </PageCard>
+      </PageShell>
     )
   }
 
   return (
-    <PageCard>
+    <PageShell>
       {/* Header Actions */}
       <PageHeader
         title={config.name || 'Unnamed Configuration'}
@@ -201,80 +206,84 @@ export function DetailPage() {
         <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />
       )}
 
-      {/* Editable Configuration Name (only mutable field) */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap' }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, maxWidth: '420px' }}>
-          <Typography component="label" sx={{ fontSize: '13px', fontWeight: 500, color: '#5f6368' }}>
-            Configuration Name:
-          </Typography>
-          <TextField
-            value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
-            placeholder="Enter configuration name..."
-            size="small"
-            variant="outlined"
-            sx={{
-              backgroundColor: '#fff',
-              '& .MuiOutlinedInput-root': {
-                borderRadius: '6px',
-                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-              },
-            }}
-          />
-        </Box>
-        {nameInput.trim() !== (config.name || '') && (
-          <Button
-            variant="contained"
-            onClick={handleSaveName}
-            disabled={savingName}
-            sx={{
-              backgroundColor: '#2e7d32',
-              '&:hover': { backgroundColor: '#1b5e20' },
-              textTransform: 'none',
-              borderRadius: '6px',
-              padding: '8px 18px',
-              fontSize: '14px',
-              fontWeight: 500,
-              boxShadow: 'none',
-              height: '40px',
-            }}
-          >
-            {savingName ? 'Saving...' : 'Save Name'}
-          </Button>
-        )}
-      </Box>
+      {/* Editable Configuration Name + Status Badges */}
+      <SectionCard>
+        <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap', flex: 1, minWidth: '260px' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, maxWidth: '420px' }}>
+              <Typography component="label" sx={{ fontSize: '13px', fontWeight: 500, color: '#5f6368' }}>
+                Configuration Name:
+              </Typography>
+              <TextField
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Enter configuration name..."
+                size="small"
+                variant="outlined"
+                sx={{
+                  backgroundColor: '#fff',
+                  '& .MuiOutlinedInput-root': {
+                    borderRadius: '6px',
+                    '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+                  },
+                }}
+              />
+            </Box>
+            {nameInput.trim() !== (config.name || '') && (
+              <Button
+                variant="contained"
+                onClick={handleSaveName}
+                disabled={savingName}
+                sx={{
+                  backgroundColor: '#2e7d32',
+                  '&:hover': { backgroundColor: '#1b5e20' },
+                  textTransform: 'none',
+                  borderRadius: '6px',
+                  padding: '8px 18px',
+                  fontSize: '14px',
+                  fontWeight: 500,
+                  boxShadow: 'none',
+                  height: '40px',
+                }}
+              >
+                {savingName ? 'Saving...' : 'Save Name'}
+              </Button>
+            )}
+          </Box>
 
-      {/* Status + Parent Lineage Badges */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-        <Chip
-          label={config.is_valid ? 'Valid Configuration' : 'Invalid Configuration'}
-          size="small"
-          sx={{
-            backgroundColor: config.is_valid ? '#e8f5e9' : '#fce8e6',
-            color: config.is_valid ? '#2e7d32' : '#c5221f',
-            fontWeight: 600,
-            fontSize: '12px',
-            borderRadius: '4px',
-          }}
-        />
-        {config.parent_id && (
-          <Chip
-            component={Link}
-            to={`/configs/${config.parent_id}`}
-            clickable
-            label={`Parent: ${config.parent_id}`}
-            size="small"
-            sx={{
-              backgroundColor: '#e8f0fe',
-              color: '#1a73e8',
-              fontWeight: 500,
-              fontSize: '12px',
-              borderRadius: '4px',
-              fontFamily: 'monospace',
-            }}
-          />
-        )}
-      </Box>
+          {/* Status + Parent Lineage Badges */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Chip
+              label={config.is_valid ? 'Valid Configuration' : 'Invalid Configuration'}
+              size="small"
+              sx={{
+                backgroundColor: config.is_valid ? '#e8f5e9' : '#fce8e6',
+                color: config.is_valid ? '#2e7d32' : '#c5221f',
+                fontWeight: 600,
+                fontSize: '12px',
+                borderRadius: '4px',
+              }}
+            />
+            {config.parent_id && (
+              <Chip
+                component={Link}
+                to={`/configs/${config.parent_id}`}
+                clickable
+                label={`Parent: ${config.parent_id}`}
+                size="small"
+                sx={{
+                  backgroundColor: '#e8f0fe',
+                  color: '#1a73e8',
+                  fontWeight: 500,
+                  fontSize: '12px',
+                  borderRadius: '4px',
+                  fontFamily: 'monospace',
+                }}
+              />
+            )}
+          </Box>
+        </Box>
+      </SectionCard>
 
       {/* Meta Info Box */}
       <MetaInfoBox
@@ -294,15 +303,16 @@ export function DetailPage() {
       )}
 
       {/* Visual & Raw JSON Viewer */}
-      <FactoryConfigViewer
-        configData={config.config as FactoryConfigData}
-        validationError={config.validation_error}
-      />
-
-      <Divider sx={{ borderColor: '#e0e0e0' }} />
+      <SectionCard>
+        <FactoryConfigViewer
+          configData={config.config as FactoryConfigData}
+          validationError={config.validation_error}
+        />
+      </SectionCard>
 
       {/* Problems for this Factory Configuration */}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <SectionCard>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <Typography variant="h6" sx={{ fontSize: '18px', color: '#202124', fontWeight: 600 }}>
             Problems ({problems.length})
@@ -380,6 +390,7 @@ export function DetailPage() {
           />
         )}
       </Box>
+      </SectionCard>
 
       {/* Delete Problem Confirmation Modal */}
       {deleteProblemTargetId && (() => {
@@ -406,6 +417,6 @@ export function DetailPage() {
           onCancel={() => setShowDeleteModal(false)}
         />
       )}
-    </PageCard>
+    </PageShell>
   )
 }

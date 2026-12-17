@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { Box, Button, Chip, CircularProgress, TextField, Typography } from '@mui/material'
-import { ConfirmModal, MetaInfoBox, PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { ConfirmModal, MetaInfoBox, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { ProblemSummaryViewer } from '../../components/problem/ProblemSummaryViewer'
@@ -84,33 +84,38 @@ export function DetailPage() {
 
   if (loading) {
     return (
-      <PageCard>
-        <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-          <CircularProgress sx={{ color: '#2e7d32' }} />
-        </Box>
-      </PageCard>
+      <PageShell>
+        <PageHeader title="Problem Details" />
+        <SectionCard>
+          <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
+            <CircularProgress sx={{ color: '#2e7d32' }} />
+          </Box>
+        </SectionCard>
+      </PageShell>
     )
   }
 
   if (loadError || !problem) {
     return (
-      <PageCard borderColor="#d93025">
+      <PageShell>
         <PageHeader title="Problem Details" />
         {loadError ? (
           <ApiErrorAlert error={loadError} />
         ) : (
-          <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center' }}>
-            Problem not found
-          </Typography>
+          <SectionCard>
+            <Typography sx={{ fontSize: '14px', color: '#d93025', textAlign: 'center' }}>
+              Problem not found
+            </Typography>
+          </SectionCard>
         )}
-      </PageCard>
+      </PageShell>
     )
   }
 
   const isNameChanged = nameInput.trim() !== (problem.name || '')
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title={problem.name || `Problem ${problem.id.slice(0, 8)}…`}
         action={
@@ -136,72 +141,76 @@ export function DetailPage() {
 
       {actionError && <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />}
 
-      {/* Editable Problem Name (only mutable field) */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap' }}>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, maxWidth: '420px' }}>
-          <Typography component="label" sx={{ fontSize: '13px', fontWeight: 500, color: '#5f6368' }}>
-            Problem Name:
-          </Typography>
-          <TextField
-            value={nameInput}
-            onChange={(e) => setNameInput(e.target.value)}
-            placeholder="Enter problem name..."
-            size="small"
-            variant="outlined"
-            sx={{
-              backgroundColor: '#fff',
-              '& .MuiOutlinedInput-root': {
-                borderRadius: '6px',
-                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-              },
-            }}
-          />
-        </Box>
-        {isNameChanged && (
-          <Button
-            variant="contained"
-            onClick={handleSaveName}
-            disabled={savingName}
-            sx={{
-              backgroundColor: '#2e7d32',
-              '&:hover': { backgroundColor: '#1b5e20' },
-              textTransform: 'none',
-              borderRadius: '6px',
-              padding: '8px 18px',
-              fontSize: '14px',
-              fontWeight: 500,
-              boxShadow: 'none',
-              height: '40px',
-            }}
-          >
-            {savingName ? 'Saving...' : 'Save Name'}
-          </Button>
-        )}
-      </Box>
+      {/* Editable Problem Name + Linked Factory Config */}
+      <SectionCard>
+        <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '12px', flexWrap: 'wrap', flex: 1, minWidth: '260px' }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, maxWidth: '420px' }}>
+              <Typography component="label" sx={{ fontSize: '13px', fontWeight: 500, color: '#5f6368' }}>
+                Problem Name:
+              </Typography>
+              <TextField
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Enter problem name..."
+                size="small"
+                variant="outlined"
+                sx={{
+                  backgroundColor: '#fff',
+                  '& .MuiOutlinedInput-root': {
+                    borderRadius: '6px',
+                    '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+                  },
+                }}
+              />
+            </Box>
+            {isNameChanged && (
+              <Button
+                variant="contained"
+                onClick={handleSaveName}
+                disabled={savingName}
+                sx={{
+                  backgroundColor: '#2e7d32',
+                  '&:hover': { backgroundColor: '#1b5e20' },
+                  textTransform: 'none',
+                  borderRadius: '6px',
+                  padding: '8px 18px',
+                  fontSize: '14px',
+                  fontWeight: 500,
+                  boxShadow: 'none',
+                  height: '40px',
+                }}
+              >
+                {savingName ? 'Saving...' : 'Save Name'}
+              </Button>
+            )}
+          </Box>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-        <Typography sx={{ fontSize: '13px', color: '#5f6368', fontWeight: 500 }}>
-          Factory Configuration:
-        </Typography>
-        <Chip
-          component={Link}
-          to={`/configs/${problem.factory_config_id}`}
-          clickable
-          label={
-            factoryConfig?.name
-              ? `${factoryConfig.name} (${problem.factory_config_id.slice(0, 8)}…)`
-              : problem.factory_config_id
-          }
-          size="small"
-          sx={{
-            backgroundColor: '#e8f0fe',
-            color: '#1a73e8',
-            fontWeight: 500,
-            fontSize: '12px',
-            borderRadius: '4px',
-          }}
-        />
-      </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Typography sx={{ fontSize: '13px', color: '#5f6368', fontWeight: 500 }}>
+              Factory Configuration:
+            </Typography>
+            <Chip
+              component={Link}
+              to={`/configs/${problem.factory_config_id}`}
+              clickable
+              label={
+                factoryConfig?.name
+                  ? `${factoryConfig.name} (${problem.factory_config_id.slice(0, 8)}…)`
+                  : problem.factory_config_id
+              }
+              size="small"
+              sx={{
+                backgroundColor: '#e8f0fe',
+                color: '#1a73e8',
+                fontWeight: 500,
+                fontSize: '12px',
+                borderRadius: '4px',
+              }}
+            />
+          </Box>
+        </Box>
+      </SectionCard>
 
       <MetaInfoBox
         items={[
@@ -215,11 +224,13 @@ export function DetailPage() {
         ]}
       />
 
-      <ProblemSummaryViewer
-        order={problem.order}
-        problem={problem.problem}
-        factoryConfigData={(factoryConfig?.config as FactoryConfigData) ?? null}
-      />
+      <SectionCard>
+        <ProblemSummaryViewer
+          order={problem.order}
+          problem={problem.problem}
+          factoryConfigData={(factoryConfig?.config as FactoryConfigData) ?? null}
+        />
+      </SectionCard>
 
       {showDeleteModal && (
         <ConfirmModal
@@ -230,6 +241,6 @@ export function DetailPage() {
           onCancel={() => setShowDeleteModal(false)}
         />
       )}
-    </PageCard>
+    </PageShell>
   )
 }

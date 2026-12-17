@@ -6,10 +6,8 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Divider,
   TextField,
   Tooltip,
-  Typography,
 } from '@mui/material'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
@@ -17,8 +15,9 @@ import SaveIcon from '@mui/icons-material/Save'
 import {
   ConfirmModal,
   MetaInfoBox,
-  PageCard,
   PageHeader,
+  PageShell,
+  SectionCard,
 } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
@@ -143,7 +142,7 @@ export function DetailPage() {
   const canClone = Boolean(solver && solver.is_available && !solver.is_deprecated)
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title={solver ? solver.name : 'Solver Details'}
         onBack={() => navigate('/solvers')}
@@ -200,11 +199,13 @@ export function DetailPage() {
       {error && <ApiErrorAlert error={error} onClose={() => setError(null)} />}
 
       {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
-          <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
-        </Box>
+        <SectionCard>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
+            <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
+          </Box>
+        </SectionCard>
       ) : solver ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {!solver.is_available && (
             <Alert severity="error" sx={{ borderRadius: '8px' }}>
               The builder <code>{solver.family}/{solver.subtype}/{solver.version}</code> is no longer registered on the backend. This solver is kept for historical reference and cannot be executed or cloned.
@@ -264,26 +265,10 @@ export function DetailPage() {
           />
 
           {/* Editable User Metadata (Name + Description) */}
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px',
-              p: '16px 20px',
-              borderRadius: '8px',
-              border: '1px solid #e0e0e0',
-              backgroundColor: '#ffffff',
-            }}
+          <SectionCard
+            title="Editable Metadata"
+            subtitle="Builder and hyperparameters are immutable; only name and notes can be updated."
           >
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <Typography sx={{ fontSize: '15px', fontWeight: 600, color: '#202124' }}>
-                Editable Metadata
-              </Typography>
-              <Typography sx={{ fontSize: '12px', color: '#80868b' }}>
-                Builder and hyperparameters are immutable; only name and notes can be updated.
-              </Typography>
-            </Box>
-
             <Box
               sx={{
                 display: 'grid',
@@ -327,15 +312,15 @@ export function DetailPage() {
                 Save Metadata
               </Button>
             </Box>
-          </Box>
-
-          <Divider sx={{ borderColor: '#e0e0e0' }} />
+          </SectionCard>
 
           {/* Read-only Hyperparameters Viewer */}
-          <SolverParamsViewer
-            params={solver.params}
-            schema={builderInfo?.param_schema}
-          />
+          <SectionCard>
+            <SolverParamsViewer
+              params={solver.params}
+              schema={builderInfo?.param_schema}
+            />
+          </SectionCard>
         </Box>
       ) : null}
 
@@ -348,6 +333,6 @@ export function DetailPage() {
           onCancel={() => setShowDeleteModal(false)}
         />
       )}
-    </PageCard>
+    </PageShell>
   )
 }

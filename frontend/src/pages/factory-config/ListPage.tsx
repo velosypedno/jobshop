@@ -13,7 +13,7 @@ import {
 } from '@mui/material'
 import SearchIcon from '@mui/icons-material/Search'
 import type { CreateFactoryConfigResponse, FactoryConfigItem } from '../../types'
-import { ConfirmModal, PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { ConfirmModal, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { FactoryConfigErrorPanel } from '../../components/factory-config/FactoryConfigErrorPanel'
@@ -120,9 +120,10 @@ export function ListPage() {
   }
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title="Factory Configurations"
+        subtitle="Upload, validate, and manage DAG manufacturing topologies."
         action={
           <Button
             variant="contained"
@@ -143,7 +144,9 @@ export function ListPage() {
         }
       />
 
-      <UploadConfigForm uploading={uploading} onUpload={handleUpload} />
+      <SectionCard>
+        <UploadConfigForm uploading={uploading} onUpload={handleUpload} />
+      </SectionCard>
 
       {uploadedInvalid && uploadedInvalid.validation_error && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -190,98 +193,100 @@ export function ListPage() {
         <ApiErrorAlert error={actionError} onClose={() => setActionError(null)} />
       )}
 
-      {/* Search & Status Filter Toolbar */}
-      {!loading && configs.length > 0 && (
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '12px',
-          }}
-        >
-          <TextField
-            size="small"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name or ID…"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
-                  </InputAdornment>
-                ),
-              },
-            }}
+      <SectionCard>
+        {/* Search & Status Filter Toolbar */}
+        {!loading && configs.length > 0 && (
+          <Box
             sx={{
-              minWidth: '260px',
-              flex: '1 1 260px',
-              maxWidth: '380px',
-              backgroundColor: '#fff',
-              '& .MuiOutlinedInput-root': {
-                borderRadius: '6px',
-                '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
-              },
-            }}
-          />
-
-          <ToggleButtonGroup
-            value={statusFilter}
-            exclusive
-            onChange={(_, next: StatusFilter | null) => next && setStatusFilter(next)}
-            size="small"
-            sx={{
-              backgroundColor: '#f8f9fa',
-              '& .MuiToggleButton-root': {
-                textTransform: 'none',
-                fontSize: '12px',
-                fontWeight: 500,
-                px: '12px',
-                py: '6px',
-              },
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
             }}
           >
-            <ToggleButton value="all">All ({configs.length})</ToggleButton>
-            <ToggleButton value="valid">Valid ({validCount})</ToggleButton>
-            <ToggleButton value="invalid">Invalid ({invalidCount})</ToggleButton>
-          </ToggleButtonGroup>
-        </Box>
-      )}
+            <TextField
+              size="small"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by name or ID…"
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              sx={{
+                minWidth: '260px',
+                flex: '1 1 260px',
+                maxWidth: '380px',
+                backgroundColor: '#fff',
+                '& .MuiOutlinedInput-root': {
+                  borderRadius: '6px',
+                  '&.Mui-focused fieldset': { borderColor: '#2e7d32' },
+                },
+              }}
+            />
 
-      <Box sx={{ overflowX: 'auto' }}>
-        {loading && (
-          <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
-            <CircularProgress sx={{ color: '#2e7d32' }} />
+            <ToggleButtonGroup
+              value={statusFilter}
+              exclusive
+              onChange={(_, next: StatusFilter | null) => next && setStatusFilter(next)}
+              size="small"
+              sx={{
+                backgroundColor: '#f8f9fa',
+                '& .MuiToggleButton-root': {
+                  textTransform: 'none',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  px: '12px',
+                  py: '6px',
+                },
+              }}
+            >
+              <ToggleButton value="all">All ({configs.length})</ToggleButton>
+              <ToggleButton value="valid">Valid ({validCount})</ToggleButton>
+              <ToggleButton value="invalid">Invalid ({invalidCount})</ToggleButton>
+            </ToggleButtonGroup>
           </Box>
         )}
 
-        {loadError && (
-          <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />
-        )}
+        <Box sx={{ overflowX: 'auto' }}>
+          {loading && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
+              <CircularProgress sx={{ color: '#2e7d32' }} />
+            </Box>
+          )}
 
-        {!loading && !loadError && configs.length === 0 && (
-          <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
-            No configurations found.
-          </Typography>
-        )}
+          {loadError && (
+            <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />
+          )}
 
-        {!loading && configs.length > 0 && filteredConfigs.length === 0 && (
-          <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
-            No configurations match your current search or filter.
-          </Typography>
-        )}
+          {!loading && !loadError && configs.length === 0 && (
+            <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '40px 0' }}>
+              No configurations found.
+            </Typography>
+          )}
 
-        {!loading && filteredConfigs.length > 0 && (
-          <FactoryConfigTable
-            configs={filteredConfigs}
-            onSelect={(id) => navigate(`/configs/${id}`)}
-            onDerive={(id) => navigate(`/configs/new?parent=${id}`)}
-            onDelete={(id) => setDeleteTargetId(id)}
-          />
-        )}
-      </Box>
+          {!loading && configs.length > 0 && filteredConfigs.length === 0 && (
+            <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', padding: '32px 0' }}>
+              No configurations match your current search or filter.
+            </Typography>
+          )}
+
+          {!loading && filteredConfigs.length > 0 && (
+            <FactoryConfigTable
+              configs={filteredConfigs}
+              onSelect={(id) => navigate(`/configs/${id}`)}
+              onDerive={(id) => navigate(`/configs/new?parent=${id}`)}
+              onDelete={(id) => setDeleteTargetId(id)}
+            />
+          )}
+        </Box>
+      </SectionCard>
 
       {deleteTarget && (
         <ConfirmModal
@@ -292,6 +297,6 @@ export function ListPage() {
           onCancel={() => setDeleteTargetId(null)}
         />
       )}
-    </PageCard>
+    </PageShell>
   )
 }

@@ -136,25 +136,18 @@ export function ConfirmModal({
   )
 }
 
-interface PageCardProps {
+interface PageShellProps {
   children: React.ReactNode
-  borderColor?: string
 }
 
-export function PageCard({ children, borderColor = '#2e7d32' }: PageCardProps) {
+export function PageShell({ children }: PageShellProps) {
   return (
     <Box
       sx={{
         width: '100%',
-        background: '#ffffff',
-        border: '1px solid #dadce0',
-        borderRadius: '12px',
-        borderTop: `8px solid ${borderColor}`,
-        padding: { xs: '24px', md: '32px 40px' },
-        boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '28px',
+        gap: '20px',
       }}
     >
       {children}
@@ -162,60 +155,129 @@ export function PageCard({ children, borderColor = '#2e7d32' }: PageCardProps) {
   )
 }
 
+interface SectionCardProps {
+  children: React.ReactNode
+  title?: string
+  subtitle?: string
+  action?: React.ReactNode
+  padding?: string | Record<string, string>
+}
+
+export function SectionCard({
+  children,
+  title,
+  subtitle,
+  action,
+  padding,
+}: SectionCardProps) {
+  return (
+    <Box
+      sx={{
+        width: '100%',
+        backgroundColor: '#ffffff',
+        border: '1px solid #e0e0e0',
+        borderRadius: '14px',
+        padding: padding ?? { xs: '18px', md: '22px 24px' },
+        boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '16px',
+      }}
+    >
+      {(title || subtitle || action) && (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <Box>
+            {title && (
+              <Typography sx={{ fontSize: '15px', fontWeight: 600, color: '#202124' }}>
+                {title}
+              </Typography>
+            )}
+            {subtitle && (
+              <Typography sx={{ fontSize: '12px', color: '#5f6368', mt: '2px' }}>
+                {subtitle}
+              </Typography>
+            )}
+          </Box>
+          {action}
+        </Box>
+      )}
+      {children}
+    </Box>
+  )
+}
+
 interface PageHeaderProps {
   title: string
+  subtitle?: string
   onBack?: () => void
   backLabel?: string
   action?: React.ReactNode
 }
 
-export function PageHeader({ title, onBack, backLabel = '← Back', action }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, onBack, backLabel = '← Back', action }: PageHeaderProps) {
   return (
     <Box
       sx={{
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center',
+        alignItems: { xs: 'flex-start', sm: 'center' },
         flexWrap: 'wrap',
-        gap: '12px',
-        marginBottom: '4px',
-        borderBottom: '1px solid #e0e0e0',
-        paddingBottom: '16px',
+        gap: '14px',
       }}
     >
-      {onBack && (
-        <Button
-          onClick={onBack}
-          sx={{
-            background: 'transparent',
-            color: '#2e7d32',
-            padding: 0,
-            fontSize: '15px',
-            fontWeight: 500,
-            textTransform: 'none',
-            '&:hover': {
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+        {onBack && (
+          <Button
+            onClick={onBack}
+            sx={{
+              alignSelf: 'flex-start',
               background: 'transparent',
-              textDecoration: 'underline',
-            },
+              color: '#5f6368',
+              padding: 0,
+              minWidth: 0,
+              fontSize: '13px',
+              fontWeight: 500,
+              textTransform: 'none',
+              '&:hover': {
+                background: 'transparent',
+                color: '#2e7d32',
+              },
+            }}
+          >
+            {backLabel}
+          </Button>
+        )}
+
+        <Typography
+          variant="h4"
+          sx={{
+            margin: 0,
+            fontSize: '26px',
+            fontWeight: 700,
+            color: '#202124',
+            letterSpacing: '-0.3px',
+            lineHeight: 1.2,
           }}
         >
-          {backLabel}
-        </Button>
-      )}
+          {title}
+        </Typography>
 
-      <Typography
-        variant="h4"
-        sx={{
-          margin: 0,
-          fontSize: '28px',
-          fontWeight: 500,
-          color: '#202124',
-        }}
-      >
-        {title}
-      </Typography>
+        {subtitle && (
+          <Typography sx={{ fontSize: '13px', color: '#5f6368' }}>
+            {subtitle}
+          </Typography>
+        )}
+      </Box>
 
-      {action ?? (onBack ? <Box /> : null)}
+      {action}
     </Box>
   )
 }
@@ -239,10 +301,11 @@ export function MetaInfoBox({ items }: MetaInfoBoxProps) {
         gap: '8px',
         fontSize: '14px',
         color: '#5f6368',
-        background: '#f8f9fa',
-        padding: '16px 20px',
-        borderRadius: '8px',
+        backgroundColor: '#ffffff',
+        padding: '18px 22px',
+        borderRadius: '14px',
         border: '1px solid #e0e0e0',
+        boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
       }}
     >
       {items.map((item, index) => (
@@ -258,7 +321,7 @@ export function MetaInfoBox({ items }: MetaInfoBoxProps) {
           }}
         >
           <Typography component="span" sx={{ fontSize: '14px', color: '#5f6368' }}>
-            <strong>{item.label}:</strong> {item.value}
+            <strong style={{ color: '#202124' }}>{item.label}:</strong> {item.value}
           </Typography>
           {item.copyValue && (
             <CopyButton

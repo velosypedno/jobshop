@@ -20,7 +20,7 @@ import DynamicFormIcon from '@mui/icons-material/DynamicForm'
 import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft'
 import SaveIcon from '@mui/icons-material/Save'
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
-import { PageCard, PageHeader } from '../../components/common/CommonComponents'
+import { PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { DynamicParamsForm } from '../../components/solver/DynamicParamsForm'
@@ -303,9 +303,10 @@ export function CreatePage() {
   }
 
   return (
-    <PageCard>
+    <PageShell>
       <PageHeader
         title={cloneId ? 'Clone Solver' : 'New Solver'}
+        subtitle="Select a registered algorithm builder, tune hyperparameters, and validate before saving."
         onBack={() => navigate('/solvers')}
         backLabel="← Back to Solvers"
       />
@@ -313,15 +314,18 @@ export function CreatePage() {
       {loadError && <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />}
 
       {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
-          <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
-        </Box>
+        <SectionCard>
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
+            <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
+          </Box>
+        </SectionCard>
       ) : activeBuilders.length === 0 ? (
         <Alert severity="warning" sx={{ borderRadius: '8px' }}>
           No active solver builders are registered on the backend.
         </Alert>
       ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <SectionCard>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Step 1: Builder Selection */}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <Typography sx={{ fontSize: '15px', fontWeight: 600, color: '#202124' }}>
@@ -589,7 +593,8 @@ export function CreatePage() {
             </Button>
           </Box>
         </Box>
+        </SectionCard>
       )}
-    </PageCard>
+    </PageShell>
   )
 }
