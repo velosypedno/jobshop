@@ -9,15 +9,15 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
-// PrioritySwapMeta is the immutable identity of PrioritySwapSolver.
+// DefaultMeta is the immutable identity of the default Simulated Annealing solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
-var PrioritySwapMeta = core.SolverMeta{
+var DefaultMeta = core.SolverMeta{
 	Family:  core.SolverFamilySimulatedAnnealing,
-	Subtype: "priority_swap",
+	Subtype: "default",
 	Version: "2026.12.17.1",
 }
 
-type PrioritySwapSolver struct {
+type DefaultSolver struct {
 	InitialTemp      float64
 	MinTemp          float64
 	Alpha            float64
@@ -26,8 +26,8 @@ type PrioritySwapSolver struct {
 	name             string
 }
 
-func NewPrioritySwap(initialTemp, minTemp, alpha float64, iterations, swaps int, name string) *PrioritySwapSolver {
-	return &PrioritySwapSolver{
+func NewDefault(initialTemp, minTemp, alpha float64, iterations, swaps int, name string) *DefaultSolver {
+	return &DefaultSolver{
 		InitialTemp:      initialTemp,
 		MinTemp:          minTemp,
 		Alpha:            alpha,
@@ -37,19 +37,19 @@ func NewPrioritySwap(initialTemp, minTemp, alpha float64, iterations, swaps int,
 	}
 }
 
-func (s *PrioritySwapSolver) Meta() core.SolverMeta {
-	return PrioritySwapMeta
+func (s *DefaultSolver) Meta() core.SolverMeta {
+	return DefaultMeta
 }
 
-func (s *PrioritySwapSolver) Type() string {
-	return "Simulated Annealing (Priority-Based)"
+func (s *DefaultSolver) Type() string {
+	return "Simulated Annealing"
 }
 
-func (s *PrioritySwapSolver) Name() string {
+func (s *DefaultSolver) Name() string {
 	return s.name
 }
 
-func (s *PrioritySwapSolver) Description() string {
+func (s *DefaultSolver) Description() string {
 	return fmt.Sprintf(
 		"Optimization using thermodynamic annealing with Priority Weighting.\n"+
 			"It evolves a vector of weights for each operation. The simulator picks the\n"+
@@ -70,7 +70,7 @@ func (s *PrioritySwapSolver) Description() string {
 	)
 }
 
-func (s *PrioritySwapSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 	if n == 0 {
@@ -112,7 +112,7 @@ func (s *PrioritySwapSolver) Solve(problem *core.Problem) core.Solution {
 	return bestRes.Solution
 }
 
-func (s *PrioritySwapSolver) mutate(weights []float64) []float64 {
+func (s *DefaultSolver) mutate(weights []float64) []float64 {
 	next := make([]float64, len(weights))
 	copy(next, weights)
 
@@ -131,7 +131,7 @@ func (s *PrioritySwapSolver) mutate(weights []float64) []float64 {
 	return next
 }
 
-func (s *PrioritySwapSolver) shouldAccept(current, next, temp float64) bool {
+func (s *DefaultSolver) shouldAccept(current, next, temp float64) bool {
 	if next < current {
 		return true
 	}

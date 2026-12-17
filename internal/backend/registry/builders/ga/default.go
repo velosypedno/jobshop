@@ -10,11 +10,11 @@ import (
 
 func All() []builders.Builder {
 	return []builders.Builder{
-		prioritySinglePointBuilder{},
+		defaultBuilder{},
 	}
 }
 
-type prioritySinglePointParams struct {
+type defaultParams struct {
 	PopulationSize int
 	Generations    int
 	MutationRate   float64
@@ -22,14 +22,14 @@ type prioritySinglePointParams struct {
 	ElitismRatio   float64
 }
 
-type prioritySinglePointBuilder struct{}
+type defaultBuilder struct{}
 
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version of a published builder.
-func (prioritySinglePointBuilder) Info() builders.BuilderInfo {
+func (defaultBuilder) Info() builders.BuilderInfo {
 	return builders.BuilderInfo{
-		SolverMeta:  ga.PrioritySinglePointMeta,
-		DisplayName: "Genetic Algorithm (Single-Point Crossover)",
-		Description: "Evolves a population of operation priority weight vectors using tournament selection, single-point crossover, Gaussian mutation, and elitism.",
+		SolverMeta:  ga.DefaultMeta,
+		DisplayName: "Genetic Algorithm",
+		Description: "Evolves a population of operation priority weight vectors using tournament selection, one-point crossover, Gaussian mutation, and elitism.",
 		Deprecated:  false,
 		ParamSchema: builders.JSONSchema{
 			Schema:      builders.JSONSchemaDraft202012,
@@ -62,7 +62,7 @@ func (prioritySinglePointBuilder) Info() builders.BuilderInfo {
 				"crossover_rate": {
 					Type:        "number",
 					Title:       "Crossover Rate",
-					Description: "Probability of recombining two parent weight vectors via single-point crossover (0 to 1).",
+					Description: "Probability of recombining two parent weight vectors via one-point crossover (0 to 1).",
 					Default:     0.8,
 					Minimum:     builders.FloatPtr(0),
 					Maximum:     builders.FloatPtr(1),
@@ -88,10 +88,10 @@ func (prioritySinglePointBuilder) Info() builders.BuilderInfo {
 	}
 }
 
-func (prioritySinglePointBuilder) parseAndValidate(rawParams json.RawMessage) (prioritySinglePointParams, error) {
+func (defaultBuilder) parseAndValidate(rawParams json.RawMessage) (defaultParams, error) {
 	obj, parseErr := builders.ParseParamObject(rawParams)
 	if parseErr != nil {
-		return prioritySinglePointParams{}, parseErr
+		return defaultParams{}, parseErr
 	}
 
 	var errs []builders.ParamValidationError
@@ -147,10 +147,10 @@ func (prioritySinglePointBuilder) parseAndValidate(rawParams json.RawMessage) (p
 	}
 
 	if len(errs) > 0 {
-		return prioritySinglePointParams{}, &builders.SolverParamsError{Errors: errs}
+		return defaultParams{}, &builders.SolverParamsError{Errors: errs}
 	}
 
-	return prioritySinglePointParams{
+	return defaultParams{
 		PopulationSize: popSize,
 		Generations:    generations,
 		MutationRate:   mutRate,
@@ -159,15 +159,15 @@ func (prioritySinglePointBuilder) parseAndValidate(rawParams json.RawMessage) (p
 	}, nil
 }
 
-func (b prioritySinglePointBuilder) Validate(rawParams json.RawMessage) error {
+func (b defaultBuilder) Validate(rawParams json.RawMessage) error {
 	_, err := b.parseAndValidate(rawParams)
 	return err
 }
 
-func (b prioritySinglePointBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
+func (b defaultBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
 	p, err := b.parseAndValidate(rawParams)
 	if err != nil {
 		return nil, err
 	}
-	return ga.NewPrioritySinglePoint(p.PopulationSize, p.Generations, p.MutationRate, p.CrossoverRate, p.ElitismRatio, name), nil
+	return ga.NewDefault(p.PopulationSize, p.Generations, p.MutationRate, p.CrossoverRate, p.ElitismRatio, name), nil
 }

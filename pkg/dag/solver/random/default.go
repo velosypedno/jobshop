@@ -7,37 +7,37 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
-// PriorityBasedMeta is the immutable identity of PriorityBasedSolver.
+// DefaultMeta is the immutable identity of the default Random solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
-var PriorityBasedMeta = core.SolverMeta{
+var DefaultMeta = core.SolverMeta{
 	Family:  core.SolverFamilyRandom,
-	Subtype: "priority_based",
+	Subtype: "default",
 	Version: "2026.12.17.1",
 }
 
-type PriorityBasedSolver struct{}
+type DefaultSolver struct{}
 
-func NewPriorityBased() *PriorityBasedSolver {
-	return &PriorityBasedSolver{}
+func NewDefault() *DefaultSolver {
+	return &DefaultSolver{}
 }
 
-func (s *PriorityBasedSolver) Meta() core.SolverMeta {
-	return PriorityBasedMeta
+func (s *DefaultSolver) Meta() core.SolverMeta {
+	return DefaultMeta
 }
 
-func (s *PriorityBasedSolver) Type() string {
-	return "Random Solver (Priority-Based)"
+func (s *DefaultSolver) Type() string {
+	return "Random Solver"
 }
 
-func (s *PriorityBasedSolver) Name() string {
-	return "Random Solver (Priority-Based)"
+func (s *DefaultSolver) Name() string {
+	return "Random Solver"
 }
 
-func (s *PriorityBasedSolver) Description() string {
+func (s *DefaultSolver) Description() string {
 	return "Assigns random priority weights to operations to generate a schedule."
 }
 
-func (s *PriorityBasedSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 

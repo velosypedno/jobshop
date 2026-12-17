@@ -10,11 +10,11 @@ import (
 
 func All() []builders.Builder {
 	return []builders.Builder{
-		prioritySwapBuilder{},
+		defaultBuilder{},
 	}
 }
 
-type prioritySwapParams struct {
+type defaultParams struct {
 	InitialTemp      float64
 	MinTemp          float64
 	Alpha            float64
@@ -22,13 +22,13 @@ type prioritySwapParams struct {
 	SwapsPerMutation int
 }
 
-type prioritySwapBuilder struct{}
+type defaultBuilder struct{}
 
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version of a published builder.
-func (prioritySwapBuilder) Info() builders.BuilderInfo {
+func (defaultBuilder) Info() builders.BuilderInfo {
 	return builders.BuilderInfo{
-		SolverMeta:  annealing.PrioritySwapMeta,
-		DisplayName: "Simulated Annealing (Priority Swap)",
+		SolverMeta:  annealing.DefaultMeta,
+		DisplayName: "Simulated Annealing",
 		Description: "Optimizes operation priority weights via thermodynamic simulated annealing, generating neighbor schedules by swapping priority weights between operations.",
 		Deprecated:  false,
 		ParamSchema: builders.JSONSchema{
@@ -86,10 +86,10 @@ func (prioritySwapBuilder) Info() builders.BuilderInfo {
 	}
 }
 
-func (prioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (prioritySwapParams, error) {
+func (defaultBuilder) parseAndValidate(rawParams json.RawMessage) (defaultParams, error) {
 	obj, parseErr := builders.ParseParamObject(rawParams)
 	if parseErr != nil {
-		return prioritySwapParams{}, parseErr
+		return defaultParams{}, parseErr
 	}
 
 	var errs []builders.ParamValidationError
@@ -152,10 +152,10 @@ func (prioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (priority
 	}
 
 	if len(errs) > 0 {
-		return prioritySwapParams{}, &builders.SolverParamsError{Errors: errs}
+		return defaultParams{}, &builders.SolverParamsError{Errors: errs}
 	}
 
-	return prioritySwapParams{
+	return defaultParams{
 		InitialTemp:      initialTemp,
 		MinTemp:          minTemp,
 		Alpha:            alpha,
@@ -164,15 +164,15 @@ func (prioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (priority
 	}, nil
 }
 
-func (b prioritySwapBuilder) Validate(rawParams json.RawMessage) error {
+func (b defaultBuilder) Validate(rawParams json.RawMessage) error {
 	_, err := b.parseAndValidate(rawParams)
 	return err
 }
 
-func (b prioritySwapBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
+func (b defaultBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
 	p, err := b.parseAndValidate(rawParams)
 	if err != nil {
 		return nil, err
 	}
-	return annealing.NewPrioritySwap(p.InitialTemp, p.MinTemp, p.Alpha, p.Iterations, p.SwapsPerMutation, name), nil
+	return annealing.NewDefault(p.InitialTemp, p.MinTemp, p.Alpha, p.Iterations, p.SwapsPerMutation, name), nil
 }

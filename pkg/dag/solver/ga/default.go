@@ -9,15 +9,15 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
-// PrioritySinglePointMeta is the immutable identity of PrioritySinglePointSolver.
+// DefaultMeta is the immutable identity of the default Genetic Algorithm solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
-var PrioritySinglePointMeta = core.SolverMeta{
+var DefaultMeta = core.SolverMeta{
 	Family:  core.SolverFamilyGeneticAlgorithm,
-	Subtype: "priority_single_point",
+	Subtype: "default",
 	Version: "2026.12.17.1",
 }
 
-type PrioritySinglePointSolver struct {
+type DefaultSolver struct {
 	PopulationSize int
 	Generations    int
 	MutationRate   float64
@@ -26,8 +26,8 @@ type PrioritySinglePointSolver struct {
 	name           string
 }
 
-func NewPrioritySinglePoint(popSize, generations int, mutationRate, crossoverRate, elitism float64, name string) *PrioritySinglePointSolver {
-	return &PrioritySinglePointSolver{
+func NewDefault(popSize, generations int, mutationRate, crossoverRate, elitism float64, name string) *DefaultSolver {
+	return &DefaultSolver{
 		PopulationSize: popSize,
 		Generations:    generations,
 		MutationRate:   mutationRate,
@@ -37,19 +37,19 @@ func NewPrioritySinglePoint(popSize, generations int, mutationRate, crossoverRat
 	}
 }
 
-func (s *PrioritySinglePointSolver) Meta() core.SolverMeta {
-	return PrioritySinglePointMeta
+func (s *DefaultSolver) Meta() core.SolverMeta {
+	return DefaultMeta
 }
 
-func (s *PrioritySinglePointSolver) Type() string {
-	return "Genetic Algorithm (Priority-Based)"
+func (s *DefaultSolver) Type() string {
+	return "Genetic Algorithm"
 }
 
-func (s *PrioritySinglePointSolver) Name() string {
+func (s *DefaultSolver) Name() string {
 	return s.name
 }
 
-func (s *PrioritySinglePointSolver) Description() string {
+func (s *DefaultSolver) Description() string {
 	return fmt.Sprintf(
 		"Optimization using Evolutionary Computing with Priority Weighting.\n"+
 			"It evolves a population of weight vectors using selection, crossover,\n"+
@@ -76,7 +76,7 @@ type gaIndividual struct {
 	result  *sim.SimulationResult
 }
 
-func (s *PrioritySinglePointSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 	if n == 0 {
@@ -147,7 +147,7 @@ func (s *PrioritySinglePointSolver) Solve(problem *core.Problem) core.Solution {
 	return population[0].result.Solution
 }
 
-func (s *PrioritySinglePointSolver) selectParent(population []*gaIndividual) *gaIndividual {
+func (s *DefaultSolver) selectParent(population []*gaIndividual) *gaIndividual {
 	const tournamentSize = 3
 	var best *gaIndividual
 
@@ -160,7 +160,7 @@ func (s *PrioritySinglePointSolver) selectParent(population []*gaIndividual) *ga
 	return best
 }
 
-func (s *PrioritySinglePointSolver) crossover(p1, p2 *gaIndividual) []float64 {
+func (s *DefaultSolver) crossover(p1, p2 *gaIndividual) []float64 {
 	n := len(p1.weights)
 	childWeights := make([]float64, n)
 
@@ -184,7 +184,7 @@ func (s *PrioritySinglePointSolver) crossover(p1, p2 *gaIndividual) []float64 {
 	return childWeights
 }
 
-func (s *PrioritySinglePointSolver) mutate(weights []float64) {
+func (s *DefaultSolver) mutate(weights []float64) {
 	for i := range weights {
 		if rand.Float64() < s.MutationRate {
 			weights[i] += rand.NormFloat64() * 0.1

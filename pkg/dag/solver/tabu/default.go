@@ -8,23 +8,23 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
-// PrioritySwapMeta is the immutable identity of PrioritySwapSolver.
+// DefaultMeta is the immutable identity of the default Tabu Search solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
-var PrioritySwapMeta = core.SolverMeta{
+var DefaultMeta = core.SolverMeta{
 	Family:  core.SolverFamilyTabuSearch,
-	Subtype: "priority_swap",
+	Subtype: "default",
 	Version: "2026.12.17.1",
 }
 
-type PrioritySwapSolver struct {
+type DefaultSolver struct {
 	TabuSize       int
 	MaxIterations  int
 	NeighborsCount int
 	name           string
 }
 
-func NewPrioritySwap(tabuSize, maxIter, neighbors int, name string) *PrioritySwapSolver {
-	return &PrioritySwapSolver{
+func NewDefault(tabuSize, maxIter, neighbors int, name string) *DefaultSolver {
+	return &DefaultSolver{
 		TabuSize:       tabuSize,
 		MaxIterations:  maxIter,
 		NeighborsCount: neighbors,
@@ -32,19 +32,19 @@ func NewPrioritySwap(tabuSize, maxIter, neighbors int, name string) *PrioritySwa
 	}
 }
 
-func (s *PrioritySwapSolver) Meta() core.SolverMeta {
-	return PrioritySwapMeta
+func (s *DefaultSolver) Meta() core.SolverMeta {
+	return DefaultMeta
 }
 
-func (s *PrioritySwapSolver) Type() string {
-	return "Tabu Search (Priority-Based)"
+func (s *DefaultSolver) Type() string {
+	return "Tabu Search"
 }
 
-func (s *PrioritySwapSolver) Name() string {
+func (s *DefaultSolver) Name() string {
 	return s.name
 }
 
-func (s *PrioritySwapSolver) Description() string {
+func (s *DefaultSolver) Description() string {
 	return fmt.Sprintf(
 		"Optimization using Tabu Search with short-term memory.\n"+
 			"It prevents the algorithm from returning to recently visited states.\n\n"+
@@ -71,7 +71,7 @@ func normalizeTabuMove(i, j int) tabuMove {
 	return tabuMove{i: i, j: j}
 }
 
-func (s *PrioritySwapSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 	if n == 0 {

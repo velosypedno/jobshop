@@ -101,7 +101,7 @@ func (deprecatedStubBuilder) Info() builders.BuilderInfo {
 }
 func (deprecatedStubBuilder) Validate(_ json.RawMessage) error { return nil }
 func (deprecatedStubBuilder) Build(_ string, _ json.RawMessage) (core.Solver, error) {
-	return dagrandom.NewPriorityBased(), nil
+	return dagrandom.NewDefault(), nil
 }
 
 func setupSolverTestRouter(t *testing.T) (*gin.Engine, *registry.Registry, *mockSolverRepo) {
@@ -133,7 +133,7 @@ func TestSolverHandlersLifecycle(t *testing.T) {
 	t.Run("validate valid annealing params", func(t *testing.T) {
 		body := `{
 			"family": "simulated_annealing",
-			"subtype": "priority_swap",
+			"subtype": "default",
 			"version": "2026.12.17.1",
 			"params": {
 				"initial_temp": 1000,
@@ -156,7 +156,7 @@ func TestSolverHandlersLifecycle(t *testing.T) {
 		body := `{
 			"name": "Broken SA",
 			"family": "simulated_annealing",
-			"subtype": "priority_swap",
+			"subtype": "default",
 			"version": "2026.12.17.1",
 			"params": {
 				"initial_temp": 10,
@@ -201,7 +201,7 @@ func TestSolverHandlersLifecycle(t *testing.T) {
 		body := `{
 			"name": "   ",
 			"family": "random",
-			"subtype": "priority_based",
+			"subtype": "default",
 			"version": "2026.12.17.1",
 			"params": {}
 		}`
@@ -219,7 +219,7 @@ func TestSolverHandlersLifecycle(t *testing.T) {
 			"name": "Fast SA",
 			"description": "Quick cooling preset",
 			"family": "simulated_annealing",
-			"subtype": "priority_swap",
+			"subtype": "default",
 			"version": "2026.12.17.1",
 			"params": {
 				"initial_temp": 500,

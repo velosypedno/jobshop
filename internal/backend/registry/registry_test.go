@@ -18,7 +18,7 @@ type stubBuilder struct {
 func (s stubBuilder) Info() builders.BuilderInfo       { return s.info }
 func (s stubBuilder) Validate(_ json.RawMessage) error { return nil }
 func (s stubBuilder) Build(_ string, _ json.RawMessage) (core.Solver, error) {
-	return random.NewPriorityBased(), nil
+	return random.NewDefault(), nil
 }
 
 func TestVersionAndSubtypeValidation(t *testing.T) {

@@ -38,7 +38,7 @@ func TestListAndGetHandlers(t *testing.T) {
 	})
 
 	t.Run("get returns single builder with param schema", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/solver-builders/simulated_annealing/priority_swap/2026.12.17.1", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/solver-builders/simulated_annealing/default/2026.12.17.1", nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 
@@ -47,7 +47,7 @@ func TestListAndGetHandlers(t *testing.T) {
 		var info builders.BuilderInfo
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
 		assert.Equal(t, core.SolverFamilySimulatedAnnealing, info.Family)
-		assert.Equal(t, "priority_swap", info.Subtype)
+		assert.Equal(t, "default", info.Subtype)
 		assert.Equal(t, "2026.12.17.1", info.Version)
 		assert.Contains(t, info.ParamSchema.Properties, "initial_temp")
 	})

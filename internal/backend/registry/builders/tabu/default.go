@@ -10,23 +10,23 @@ import (
 
 func All() []builders.Builder {
 	return []builders.Builder{
-		prioritySwapBuilder{},
+		defaultBuilder{},
 	}
 }
 
-type prioritySwapParams struct {
+type defaultParams struct {
 	TabuSize       int
 	MaxIterations  int
 	NeighborsCount int
 }
 
-type prioritySwapBuilder struct{}
+type defaultBuilder struct{}
 
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version of a published builder.
-func (prioritySwapBuilder) Info() builders.BuilderInfo {
+func (defaultBuilder) Info() builders.BuilderInfo {
 	return builders.BuilderInfo{
-		SolverMeta:  tabu.PrioritySwapMeta,
-		DisplayName: "Tabu Search (Priority Swap)",
+		SolverMeta:  tabu.DefaultMeta,
+		DisplayName: "Tabu Search",
 		Description: "Explores operation priority weight permutations using short-term tabu memory over pairwise swaps with aspiration criteria.",
 		Deprecated:  false,
 		ParamSchema: builders.JSONSchema{
@@ -67,10 +67,10 @@ func (prioritySwapBuilder) Info() builders.BuilderInfo {
 	}
 }
 
-func (prioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (prioritySwapParams, error) {
+func (defaultBuilder) parseAndValidate(rawParams json.RawMessage) (defaultParams, error) {
 	obj, parseErr := builders.ParseParamObject(rawParams)
 	if parseErr != nil {
-		return prioritySwapParams{}, parseErr
+		return defaultParams{}, parseErr
 	}
 
 	var errs []builders.ParamValidationError
@@ -108,25 +108,25 @@ func (prioritySwapBuilder) parseAndValidate(rawParams json.RawMessage) (priority
 	}
 
 	if len(errs) > 0 {
-		return prioritySwapParams{}, &builders.SolverParamsError{Errors: errs}
+		return defaultParams{}, &builders.SolverParamsError{Errors: errs}
 	}
 
-	return prioritySwapParams{
+	return defaultParams{
 		TabuSize:       tabuSize,
 		MaxIterations:  maxIter,
 		NeighborsCount: neighbors,
 	}, nil
 }
 
-func (b prioritySwapBuilder) Validate(rawParams json.RawMessage) error {
+func (b defaultBuilder) Validate(rawParams json.RawMessage) error {
 	_, err := b.parseAndValidate(rawParams)
 	return err
 }
 
-func (b prioritySwapBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
+func (b defaultBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
 	p, err := b.parseAndValidate(rawParams)
 	if err != nil {
 		return nil, err
 	}
-	return tabu.NewPrioritySwap(p.TabuSize, p.MaxIterations, p.NeighborsCount, name), nil
+	return tabu.NewDefault(p.TabuSize, p.MaxIterations, p.NeighborsCount, name), nil
 }

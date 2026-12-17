@@ -10,17 +10,17 @@ import (
 
 func All() []builders.Builder {
 	return []builders.Builder{
-		priorityBasedBuilder{},
+		defaultBuilder{},
 	}
 }
 
-type priorityBasedBuilder struct{}
+type defaultBuilder struct{}
 
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version of a published builder.
-func (priorityBasedBuilder) Info() builders.BuilderInfo {
+func (defaultBuilder) Info() builders.BuilderInfo {
 	return builders.BuilderInfo{
-		SolverMeta:  random.PriorityBasedMeta,
-		DisplayName: "Random Solver (Priority-Based)",
+		SolverMeta:  random.DefaultMeta,
+		DisplayName: "Random Solver",
 		Description: "Assigns uniformly random priority weights to all operations and simulates a single feasible schedule. Useful as a fast baseline.",
 		Deprecated:  false,
 		ParamSchema: builders.JSONSchema{
@@ -34,7 +34,7 @@ func (priorityBasedBuilder) Info() builders.BuilderInfo {
 	}
 }
 
-func (priorityBasedBuilder) Validate(rawParams json.RawMessage) error {
+func (defaultBuilder) Validate(rawParams json.RawMessage) error {
 	obj, parseErr := builders.ParseParamObject(rawParams)
 	if parseErr != nil {
 		return parseErr
@@ -47,9 +47,9 @@ func (priorityBasedBuilder) Validate(rawParams json.RawMessage) error {
 	return nil
 }
 
-func (b priorityBasedBuilder) Build(_ string, rawParams json.RawMessage) (core.Solver, error) {
+func (b defaultBuilder) Build(_ string, rawParams json.RawMessage) (core.Solver, error) {
 	if err := b.Validate(rawParams); err != nil {
 		return nil, err
 	}
-	return random.NewPriorityBased(), nil
+	return random.NewDefault(), nil
 }

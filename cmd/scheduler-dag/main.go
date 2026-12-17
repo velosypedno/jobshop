@@ -73,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	randomSolver := random.NewPriorityBased()
+	randomSolver := random.NewDefault()
 	e := engine.New(randomSolver)
 
 	r, err := e.Solve(problem)

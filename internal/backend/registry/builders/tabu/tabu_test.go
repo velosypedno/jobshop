@@ -25,5 +25,5 @@ func TestPrioritySwapBuilder(t *testing.T) {
 	err = b.Validate(json.RawMessage(`{"tabu_size": 0}`))
 	var paramsErr *builders.SolverParamsError
 	require.True(t, errors.As(err, &paramsErr))
-	assert.Len(t, paramsErr.Errors, 3) // tabu_size out of range + 2 missing required fields
+	assert.Len(t, paramsErr.Errors, 3)
 }
