@@ -17,6 +17,8 @@ interface PipelineFlowCardProps {
   problemsCount: number
   solversCount: number
   buildersCount: number
+  runsCount: number
+  batchesCount: number
 }
 
 interface StageItem {
@@ -40,6 +42,8 @@ export function PipelineFlowCard({
   problemsCount,
   solversCount,
   buildersCount,
+  runsCount,
+  batchesCount,
 }: PipelineFlowCardProps) {
   const navigate = useNavigate()
 
@@ -84,10 +88,14 @@ export function PipelineFlowCard({
     },
     {
       num: '04',
-      title: 'Solutions',
-      subtitle: 'Schedules & Gantt',
-      status: 'soon',
-      accent: '#80868b',
+      title: 'Runs & Solutions',
+      subtitle: 'Batches & Schedules',
+      metric: loading ? '…' : `${runsCount} runs · ${batchesCount} batches`,
+      status: 'active',
+      to: '/runs',
+      createTo: '/runs/new',
+      createLabel: 'Launch Run / Batch',
+      accent: '#00796b',
       icon: <AccountTreeIcon sx={{ fontSize: '18px' }} />,
     },
     {
@@ -127,7 +135,7 @@ export function PipelineFlowCard({
             Optimization Pipeline
           </Typography>
           <Chip
-            label="3 of 5 stages live"
+            label="4 of 5 stages live"
             size="small"
             sx={{
               height: '20px',
@@ -274,7 +282,7 @@ export function PipelineFlowCard({
                     display: { xs: 'none', lg: 'flex' },
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: idx < 2 ? '#9aa0a6' : '#dadce0',
+                    color: idx < 3 ? '#9aa0a6' : '#dadce0',
                     flexShrink: 0,
                   }}
                 >

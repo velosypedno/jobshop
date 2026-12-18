@@ -11,6 +11,10 @@ import {
   SolverListPage,
   SolverDetailPage,
   SolverCreatePage,
+  RunListPage,
+  RunLaunchPage,
+  RunDetailPage,
+  BatchDetailPage,
 } from './pages'
 
 export default function App() {
@@ -28,6 +32,10 @@ export default function App() {
           <Route path="/solvers" element={<SolverListPage />} />
           <Route path="/solvers/new" element={<SolverCreatePage />} />
           <Route path="/solvers/:id" element={<SolverDetailPage />} />
+          <Route path="/runs" element={<RunListPage />} />
+          <Route path="/runs/new" element={<RunLaunchPage />} />
+          <Route path="/runs/:id" element={<RunDetailPage />} />
+          <Route path="/batches/:id" element={<BatchDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

@@ -56,7 +56,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Problems', to: '/problems', icon: <AssignmentIcon fontSize="small" /> },
       { label: 'Solvers', to: '/solvers', icon: <TuneIcon fontSize="small" /> },
-      { label: 'Solutions', icon: <AccountTreeIcon fontSize="small" />, badge: 'Soon' },
+      { label: 'Runs & Solutions', to: '/runs', icon: <AccountTreeIcon fontSize="small" /> },
     ],
   },
   {
@@ -75,6 +75,9 @@ function isRouteActive(pathname: string, item: NavItem): boolean {
   if (item.exact) return pathname === item.to
   if (item.to === '/configs') {
     return pathname === '/configs' || (pathname.startsWith('/configs/') && pathname !== '/configs/new')
+  }
+  if (item.to === '/runs') {
+    return pathname.startsWith('/runs') || pathname.startsWith('/batches')
   }
   return pathname.startsWith(item.to)
 }

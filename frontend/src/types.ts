@@ -168,4 +168,86 @@ export interface SolverItem {
   is_deprecated: boolean
 }
 
+export const RunStatus = {
+  PENDING: 'pending',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  FAILED: 'failed',
+} as const
+
+export type RunStatus = (typeof RunStatus)[keyof typeof RunStatus]
+
+export const BatchStatus = {
+  PENDING: 'pending',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  COMPLETED_WITH_ERRORS: 'completed_with_errors',
+  FAILED: 'failed',
+} as const
+
+export type BatchStatus = (typeof BatchStatus)[keyof typeof BatchStatus]
+
+export interface BatchRunCounts {
+  total: number
+  pending: number
+  running: number
+  completed: number
+  failed: number
+}
+
+export interface BatchItem {
+  id: string
+  created_at: string
+  name: string
+  description?: string | null
+  runs_per_pair: number
+  status: BatchStatus
+  counts: BatchRunCounts
+}
+
+export interface SolutionObjectives {
+  makespan_seconds: number
+  makespan_display: string
+  utilization: number
+}
+
+export interface SolutionOpEntry {
+  machine_id: number
+  offset_seconds: number
+  duration_seconds: number
+}
+
+export interface SolutionSchedule {
+  operations: Record<string, SolutionOpEntry>
+}
+
+export interface SolutionItem {
+  id: string
+  run_id: string
+  created_at: string
+  objectives: SolutionObjectives
+  schedule: SolutionSchedule
+}
+
+export interface RunItem {
+  id: string
+  batch_id?: string | null
+  problem_id: string
+  solver_id: string
+  status: RunStatus
+  created_at: string
+  started_at?: string | null
+  finished_at?: string | null
+  runtime_ms?: number | null
+  error_message?: string | null
+}
+
+export interface RunDetailItem extends RunItem {
+  solutions: SolutionItem[]
+}
+
+export interface BatchDetailItem extends BatchItem {
+  runs: RunItem[]
+}
+
 export type Page = 'home' | 'list' | 'detail' | 'create'

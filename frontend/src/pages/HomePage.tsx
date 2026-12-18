@@ -9,6 +9,8 @@ import { QuickActionsAndBreakdown } from '../components/home/QuickActionsAndBrea
 import { fetchFactoryConfigs } from '../api/factoryConfigs'
 import { fetchProblems } from '../api/problems'
 import { fetchSolverBuilders, fetchSolvers } from '../api/solvers'
+import { fetchRunsPage } from '../api/runs'
+import { fetchBatchesPage } from '../api/batches'
 import { ApiError, toApiError } from '../api/errors'
 import type {
   FactoryConfigItem,
@@ -22,6 +24,8 @@ export function HomePage() {
   const [problems, setProblems] = useState<ProblemItem[]>([])
   const [solvers, setSolvers] = useState<SolverItem[]>([])
   const [builders, setBuilders] = useState<SolverBuilderInfo[]>([])
+  const [runsTotal, setRunsTotal] = useState(0)
+  const [batchesTotal, setBatchesTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
 
@@ -31,13 +35,17 @@ export function HomePage() {
       fetchProblems(),
       fetchSolvers(),
       fetchSolverBuilders(),
+      fetchRunsPage({ limit: 1, offset: 0 }).catch(() => ({ items: [], total: 0, limit: 1, offset: 0 })),
+      fetchBatchesPage({ limit: 1, offset: 0 }).catch(() => ({ items: [], total: 0, limit: 1, offset: 0 })),
     ])
-      .then(([configItems, problemItems, solverItems, builderItems]) => {
+      .then(([configItems, problemItems, solverItems, builderItems, runsPage, batchesPage]) => {
         setLoadError(null)
         setConfigs(configItems)
         setProblems(problemItems)
         setSolvers(solverItems)
         setBuilders(builderItems)
+        setRunsTotal(runsPage.total)
+        setBatchesTotal(batchesPage.total)
       })
       .catch((err) => setLoadError(toApiError(err, 'Failed to load workspace overview')))
       .finally(() => setLoading(false))
@@ -90,6 +98,8 @@ export function HomePage() {
         problemsCount={problems.length}
         solversCount={solvers.length}
         buildersCount={builders.length}
+        runsCount={runsTotal}
+        batchesCount={batchesTotal}
       />
 
       {loading ? (

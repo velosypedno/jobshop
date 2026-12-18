@@ -10,6 +10,7 @@ export const ApiErrorCode = {
   BUILDER_NOT_FOUND: 'BUILDER_NOT_FOUND',
   BUILDER_DEPRECATED: 'BUILDER_DEPRECATED',
   INVALID_SOLVER_PARAMS: 'INVALID_SOLVER_PARAMS',
+  RESOURCE_IN_USE: 'RESOURCE_IN_USE',
 } as const
 
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode]
@@ -120,6 +121,7 @@ const ERROR_CODE_TITLES: Record<ApiErrorCode, string> = {
   [ApiErrorCode.BUILDER_NOT_FOUND]: 'Solver Builder Not Found',
   [ApiErrorCode.BUILDER_DEPRECATED]: 'Solver Builder Deprecated',
   [ApiErrorCode.INVALID_SOLVER_PARAMS]: 'Invalid Solver Parameters',
+  [ApiErrorCode.RESOURCE_IN_USE]: 'Resource In Use',
 }
 
 export function getErrorTitle(code: ApiErrorCode | null): string {
