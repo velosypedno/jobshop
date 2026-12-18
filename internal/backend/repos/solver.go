@@ -194,8 +194,6 @@ func (r *SolverRepo) List(ctx context.Context, filter SolverFilter) ([]SolverRec
 	return records, total, nil
 }
 
-// UpdateMetadata updates only the mutable user fields (name and description).
-// Structural fields (family, subtype, version, params) are immutable.
 func (r *SolverRepo) UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error {
 	query := `
 		UPDATE solvers
@@ -227,5 +225,8 @@ func (r *SolverRepo) UpdateMetadata(ctx context.Context, id uuid.UUID, name stri
 func (r *SolverRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	query := `DELETE FROM solvers WHERE id = $1`
 	_, err := r.db.ExecContext(ctx, query, id)
+	if isForeignKeyViolation(err) {
+		return ErrResourceInUse
+	}
 	return err
 }

@@ -2,11 +2,13 @@ package solver
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"go.uber.org/zap"
 )
 
@@ -24,6 +26,10 @@ func NewDeleteHandler(repo solverDeleter, logger *zap.Logger) gin.HandlerFunc {
 		}
 
 		if err := repo.Delete(c.Request.Context(), id); err != nil {
+			if errors.Is(err, repos.ErrResourceInUse) {
+				handlers.RespondError(c, http.StatusConflict, handlers.ErrCodeResourceInUse, "solver cannot be deleted because it is referenced by existing runs", nil)
+				return
+			}
 			logger.Error("failed to delete solver", zap.Error(err))
 			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to delete solver", nil)
 			return

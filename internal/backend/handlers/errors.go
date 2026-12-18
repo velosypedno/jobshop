@@ -16,6 +16,7 @@ const (
 	ErrCodeBuilderNotFound      ErrorCode = "BUILDER_NOT_FOUND"
 	ErrCodeBuilderDeprecated    ErrorCode = "BUILDER_DEPRECATED"
 	ErrCodeInvalidSolverParams  ErrorCode = "INVALID_SOLVER_PARAMS"
+	ErrCodeResourceInUse        ErrorCode = "RESOURCE_IN_USE"
 )
 
 type ErrorResponse struct {

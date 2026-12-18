@@ -249,5 +249,8 @@ func (r *ProblemRepo) UpdateName(ctx context.Context, id uuid.UUID, name *string
 func (r *ProblemRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	query := `DELETE FROM problems WHERE id = $1`
 	_, err := r.db.ExecContext(ctx, query, id)
+	if isForeignKeyViolation(err) {
+		return ErrResourceInUse
+	}
 	return err
 }

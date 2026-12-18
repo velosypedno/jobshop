@@ -12,13 +12,17 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kelseyhightower/envconfig"
 	_ "github.com/lib/pq"
+	batchhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/batch"
 	factoryconfig "github.com/velosypedno/jobshop/internal/backend/handlers/factory_config"
 	problemhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/problem"
+	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
 	searchhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/search"
+	solutionhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solution"
 	solverhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver"
 	solverbuilderhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver_builder"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -65,10 +69,15 @@ type CORSConfig struct {
 	MaxAge           int      `envconfig:"CORS_MAX_AGE" required:"true"`
 }
 
+type RunnerConfig struct {
+	Workers int `envconfig:"RUNNER_WORKERS" default:"0"`
+}
+
 type Config struct {
-	DB   DBConfig
-	Srv  SrvConfig
-	CORS CORSConfig
+	DB     DBConfig
+	Srv    SrvConfig
+	CORS   CORSConfig
+	Runner RunnerConfig
 }
 
 func Load() (*Config, error) {
@@ -86,10 +95,11 @@ const (
 )
 
 type App struct {
-	cfg *Config
-	DB  *sql.DB
-	API *http.Server
-	l   *zap.Logger
+	cfg    *Config
+	DB     *sql.DB
+	API    *http.Server
+	Runner *runner.Runner
+	l      *zap.Logger
 }
 
 func New(cfg *Config, l *zap.Logger) *App {
@@ -101,6 +111,12 @@ func New(cfg *Config, l *zap.Logger) *App {
 
 func (a *App) Run(ctx context.Context) error {
 	var err error
+
+	// runner (wait for in-flight workers before closing DB)
+	if a.Runner != nil {
+		a.Runner.Wait()
+		a.l.Info("Solver runner shutdown successfully")
+	}
 
 	// db
 	a.DB, err = sql.Open(a.cfg.DB.Driver, a.cfg.DB.DSN())
@@ -115,8 +131,38 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("init solver registry: %w", err)
 	}
 
+	// repos
+	factoryConfigRepo := repos.NewFactoryConfigRepo(a.DB)
+	problemRepo := repos.NewProblemRepo(a.DB)
+	solverRepo := repos.NewSolverRepo(a.DB)
+	batchRepo := repos.NewBatchRepo(a.DB)
+	runRepo := repos.NewRunRepo(a.DB)
+	solutionRepo := repos.NewSolutionRepo(a.DB)
+
+	// background worker queue
+	a.Runner = runner.New(
+		a.cfg.Runner.Workers,
+		runRepo,
+		problemRepo,
+		solverRepo,
+		solutionRepo,
+		solverRegistry,
+		a.l,
+	)
+	if err := a.Runner.Start(ctx); err != nil {
+		return fmt.Errorf("start solver runner: %w", err)
+	}
+
 	// api
-	router := a.setupRouter(solverRegistry)
+	router := a.setupRouter(
+		solverRegistry,
+		factoryConfigRepo,
+		problemRepo,
+		solverRepo,
+		batchRepo,
+		runRepo,
+		solutionRepo,
+	)
 	a.API = &http.Server{
 		Addr:        ":" + a.cfg.Srv.Port,
 		Handler:     router,
@@ -158,6 +204,12 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 		}
 	}
 
+	// runner (wait for in-flight workers before closing DB)
+	if a.Runner != nil {
+		a.Runner.Wait()
+		a.l.Info("Solver runner shutdown successfully")
+	}
+
 	// db
 	if a.DB != nil {
 		if err := a.DB.Close(); err != nil {
@@ -173,7 +225,15 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 	return shutdownErr
 }
 
-func (a *App) setupRouter(solverRegistry *registry.Registry) *gin.Engine {
+func (a *App) setupRouter(
+	solverRegistry *registry.Registry,
+	factoryConfigRepo *repos.FactoryConfigRepo,
+	problemRepo *repos.ProblemRepo,
+	solverRepo *repos.SolverRepo,
+	batchRepo *repos.BatchRepo,
+	runRepo *repos.RunRepo,
+	solutionRepo *repos.SolutionRepo,
+) *gin.Engine {
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     a.cfg.CORS.AllowOrigins,
@@ -189,10 +249,6 @@ func (a *App) setupRouter(solverRegistry *registry.Registry) *gin.Engine {
 
 	api := router.Group("/api")
 	v1 := api.Group("/v1")
-
-	factoryConfigRepo := repos.NewFactoryConfigRepo(a.DB)
-	problemRepo := repos.NewProblemRepo(a.DB)
-	solverRepo := repos.NewSolverRepo(a.DB)
 	{
 		factoryConfigs := v1.Group("/factory-configs")
 		{
@@ -230,6 +286,28 @@ func (a *App) setupRouter(solverRegistry *registry.Registry) *gin.Engine {
 			solvers.GET("/:id", solverhandlers.NewGetHandler(solverRegistry, solverRepo, a.l))
 			solvers.PATCH("/:id", solverhandlers.NewUpdateMetadataHandler(solverRegistry, solverRepo, a.l))
 			solvers.DELETE("/:id", solverhandlers.NewDeleteHandler(solverRepo, a.l))
+		}
+
+		batches := v1.Group("/batches")
+		{
+			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runRepo, solverRegistry, a.Runner, a.l))
+			batches.GET("", batchhandlers.NewListHandler(batchRepo, a.l))
+			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, runRepo, a.l))
+			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchRepo, a.l))
+			batches.DELETE("/:id", batchhandlers.NewDeleteHandler(batchRepo, a.l))
+		}
+
+		runs := v1.Group("/runs")
+		{
+			runs.POST("", runhandlers.NewCreateHandler(problemRepo, solverRepo, runRepo, solverRegistry, a.Runner, a.l))
+			runs.GET("", runhandlers.NewListHandler(runRepo, a.l))
+			runs.GET("/:id", runhandlers.NewGetHandler(runRepo, solutionRepo, a.l))
+			runs.DELETE("/:id", runhandlers.NewDeleteHandler(runRepo, a.l))
+		}
+
+		solutions := v1.Group("/solutions")
+		{
+			solutions.GET("/:id", solutionhandlers.NewGetHandler(solutionRepo, a.l))
 		}
 
 		v1.GET("/search", searchhandlers.NewSearchHandler(factoryConfigRepo, problemRepo, solverRepo, solverRegistry, a.l))

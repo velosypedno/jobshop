@@ -1,6 +1,11 @@
 package core
 
-import "time"
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"time"
+)
 
 type Period struct {
 	Offset   time.Duration
@@ -52,18 +57,63 @@ func (s *Solution) GetAllOperationsDuration() time.Duration {
 
 func (s *Solution) GerUtilizationLevel() float64 {
 	period := s.GetPeriod()
-
-	machinesCount := 0
+	if period.Duration <= 0 {
+		return 0
+	}
 
 	machinesSet := make(map[MachineID]struct{})
 	for _, opSol := range s.OperationMap {
-		_, ok := machinesSet[opSol.MachineID]
-		if !ok {
-			machinesCount++
-			machinesSet[opSol.MachineID] = struct{}{}
+		machinesSet[opSol.MachineID] = struct{}{}
+	}
+	machinesCount := len(machinesSet)
+	if machinesCount == 0 {
+		return 0
+	}
+
+	duration := s.GetAllOperationsDuration()
+	return float64(duration) / (float64(machinesCount) * float64(period.Duration))
+}
+
+type opSolutionDTO struct {
+	MachineID       int     `json:"machine_id"`
+	OffsetSeconds   float64 `json:"offset_seconds"`
+	DurationSeconds float64 `json:"duration_seconds"`
+}
+
+type solutionDTO struct {
+	Operations map[string]opSolutionDTO `json:"operations"`
+}
+
+func (s *Solution) ToJSON() ([]byte, error) {
+	ops := make(map[string]opSolutionDTO, len(s.OperationMap))
+	for opID, opSol := range s.OperationMap {
+		ops[strconv.Itoa(int(opID))] = opSolutionDTO{
+			MachineID:       int(opSol.MachineID),
+			OffsetSeconds:   opSol.Period.Offset.Seconds(),
+			DurationSeconds: opSol.Period.Duration.Seconds(),
 		}
 	}
-	duration := s.GetAllOperationsDuration()
+	return json.Marshal(solutionDTO{Operations: ops})
+}
 
-	return float64(duration) / (float64(machinesCount) * float64(period.Duration))
+func SolutionFromJSON(data []byte) (Solution, error) {
+	var dto solutionDTO
+	if err := json.Unmarshal(data, &dto); err != nil {
+		return Solution{}, err
+	}
+	opMap := make(map[OpID]OpSolution, len(dto.Operations))
+	for rawID, opDTO := range dto.Operations {
+		idInt, err := strconv.Atoi(rawID)
+		if err != nil {
+			return Solution{}, fmt.Errorf("invalid operation id %q in solution: %w", rawID, err)
+		}
+		opMap[OpID(idInt)] = OpSolution{
+			MachineID: MachineID(opDTO.MachineID),
+			Period: Period{
+				Offset:   time.Duration(opDTO.OffsetSeconds * float64(time.Second)),
+				Duration: time.Duration(opDTO.DurationSeconds * float64(time.Second)),
+			},
+		}
+	}
+	return Solution{OperationMap: opMap}, nil
 }
