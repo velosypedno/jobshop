@@ -11,30 +11,36 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/internal/dag/engine"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
+const interruptedByRestartReason = "run interrupted by server restart"
+
 type runStore interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.RunRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (runrepo.Record, error)
 	MarkRunning(ctx context.Context, id uuid.UUID, startedAt time.Time) (bool, error)
 	MarkCompleted(ctx context.Context, id uuid.UUID, finishedAt time.Time, runtimeMs int64) error
 	MarkFailed(ctx context.Context, id uuid.UUID, finishedAt time.Time, errMsg string) error
-	RecoverOnStartup(ctx context.Context) ([]uuid.UUID, int64, error)
+	FailByStatus(ctx context.Context, status runrepo.Status, finishedAt time.Time, reason string) (int64, error)
+	ListIDsByStatus(ctx context.Context, status runrepo.Status) ([]uuid.UUID, error)
 }
 
 type problemStore interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.ProblemRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
 }
 
 type solverStore interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.SolverRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
 }
 
 type solutionStore interface {
-	Create(ctx context.Context, runID uuid.UUID, objectives repos.SolutionObjectives, solution core.Solution) (uuid.UUID, error)
+	Create(ctx context.Context, runID uuid.UUID, objectives solutionrepo.Objectives, solution core.Solution) (uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -87,9 +93,13 @@ func New(
 func (r *Runner) Start(ctx context.Context) error {
 	r.stopCtx = ctx
 
-	pendingIDs, failedRunning, err := r.runRepo.RecoverOnStartup(ctx)
+	failedRunning, err := r.runRepo.FailByStatus(ctx, runrepo.StatusRunning, time.Now(), interruptedByRestartReason)
 	if err != nil {
-		return fmt.Errorf("runner startup recovery: %w", err)
+		return fmt.Errorf("runner startup recovery (fail running): %w", err)
+	}
+	pendingIDs, err := r.runRepo.ListIDsByStatus(ctx, runrepo.StatusPending)
+	if err != nil {
+		return fmt.Errorf("runner startup recovery (list pending): %w", err)
 	}
 	if failedRunning > 0 || len(pendingIDs) > 0 {
 		r.logger.Info(
@@ -211,7 +221,7 @@ func (r *Runner) executeRun(ctx context.Context, workerIdx int, runID uuid.UUID)
 		return
 	}
 
-	objectives := repos.SolutionObjectives{
+	objectives := solutionrepo.Objectives{
 		MakespanSeconds: report.SolutionMetrics.MakeSpan.Seconds(),
 		MakespanDisplay: formatDurationDisplay(report.SolutionMetrics.MakeSpan),
 		Utilization:     report.SolutionMetrics.UtilizationLevel,

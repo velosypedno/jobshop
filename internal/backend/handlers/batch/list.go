@@ -6,12 +6,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	batchrepo "github.com/velosypedno/jobshop/internal/backend/repos/batch"
 	"go.uber.org/zap"
 )
 
 type batchLister interface {
-	List(ctx context.Context, filter repos.BatchFilter) ([]repos.BatchRecord, int, error)
+	List(ctx context.Context, filter batchrepo.Filter) ([]batchrepo.Summary, int, error)
 }
 
 type listBatchesResponse struct {
@@ -24,7 +24,7 @@ type listBatchesResponse struct {
 func NewListHandler(repo batchLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		limit, offset := handlers.ParsePagination(c)
-		filter := repos.BatchFilter{
+		filter := batchrepo.Filter{
 			Query:  c.Query("q"),
 			Limit:  limit,
 			Offset: offset,

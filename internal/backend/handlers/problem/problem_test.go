@@ -16,19 +16,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type mockFactoryConfigRepo struct {
-	record repos.FactoryConfigRecord
+	record factoryconfigrepo.Record
 	err    error
 }
 
-func (m *mockFactoryConfigRepo) GetByID(_ context.Context, _ uuid.UUID) (repos.FactoryConfigRecord, error) {
+func (m *mockFactoryConfigRepo) GetByID(_ context.Context, _ uuid.UUID) (factoryconfigrepo.Record, error) {
 	if m.err != nil {
-		return repos.FactoryConfigRecord{}, m.err
+		return factoryconfigrepo.Record{}, m.err
 	}
 	return m.record, nil
 }
@@ -38,9 +39,9 @@ type mockProblemRepo struct {
 	createdName  *string
 	createID     uuid.UUID
 	createErr    error
-	record       repos.ProblemRecord
+	record       problemrepo.Record
 	getErr       error
-	listRecords  []repos.ProblemRecord
+	listRecords  []problemrepo.Record
 	listErr      error
 	updatedName  *string
 	updateErr    error
@@ -62,21 +63,21 @@ func (m *mockProblemRepo) UpdateName(_ context.Context, _ uuid.UUID, name *strin
 	return m.updateErr
 }
 
-func (m *mockProblemRepo) GetByID(_ context.Context, _ uuid.UUID) (repos.ProblemRecord, error) {
+func (m *mockProblemRepo) GetByID(_ context.Context, _ uuid.UUID) (problemrepo.Record, error) {
 	if m.getErr != nil {
-		return repos.ProblemRecord{}, m.getErr
+		return problemrepo.Record{}, m.getErr
 	}
 	return m.record, nil
 }
 
-func (m *mockProblemRepo) List(_ context.Context) ([]repos.ProblemRecord, error) {
+func (m *mockProblemRepo) List(_ context.Context) ([]problemrepo.Record, error) {
 	if m.listErr != nil {
 		return nil, m.listErr
 	}
 	return m.listRecords, nil
 }
 
-func (m *mockProblemRepo) ListByFactoryConfigID(_ context.Context, _ uuid.UUID) ([]repos.ProblemRecord, error) {
+func (m *mockProblemRepo) ListByFactoryConfigID(_ context.Context, _ uuid.UUID) ([]problemrepo.Record, error) {
 	if m.listErr != nil {
 		return nil, m.listErr
 	}
@@ -88,8 +89,8 @@ func (m *mockProblemRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return m.deleteErr
 }
 
-func validFactoryConfigRecord(id uuid.UUID) repos.FactoryConfigRecord {
-	return repos.FactoryConfigRecord{
+func validFactoryConfigRecord(id uuid.UUID) factoryconfigrepo.Record {
+	return factoryconfigrepo.Record{
 		ID:        id,
 		CreatedAt: time.Now(),
 		Version:   "dag-v1",
@@ -163,7 +164,7 @@ func TestCreateProblemHandler(t *testing.T) {
 		cfgID := uuid.New()
 		cfgErr := &core.FactoryConfigError{EmptyMachineConfigs: true}
 		cfgRepo := &mockFactoryConfigRepo{
-			record: repos.FactoryConfigRecord{
+			record: factoryconfigrepo.Record{
 				ID:              cfgID,
 				IsValid:         false,
 				ValidationError: cfgErr,
@@ -296,7 +297,7 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 	cfgID := uuid.New()
 	probID := uuid.New()
-	sampleRec := repos.ProblemRecord{
+	sampleRec := problemrepo.Record{
 		ID:              probID,
 		FactoryConfigID: cfgID,
 		CreatedAt:       time.Now(),
@@ -321,7 +322,7 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 	})
 
 	t.Run("ListByFactoryConfigReturns200", func(t *testing.T) {
-		repo := &mockProblemRepo{listRecords: []repos.ProblemRecord{sampleRec}}
+		repo := &mockProblemRepo{listRecords: []problemrepo.Record{sampleRec}}
 		router := gin.New()
 		router.GET("/api/v1/factory-configs/:id/problems", NewListByFactoryConfigHandler(repo, logger))
 

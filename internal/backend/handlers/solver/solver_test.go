@@ -17,18 +17,18 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	dagrandom "github.com/velosypedno/jobshop/pkg/dag/solver/random"
 	"go.uber.org/zap"
 )
 
 type mockSolverRepo struct {
-	records map[uuid.UUID]repos.SolverRecord
+	records map[uuid.UUID]solverrepo.Record
 }
 
 func newMockSolverRepo() *mockSolverRepo {
-	return &mockSolverRepo{records: make(map[uuid.UUID]repos.SolverRecord)}
+	return &mockSolverRepo{records: make(map[uuid.UUID]solverrepo.Record)}
 }
 
 func (m *mockSolverRepo) Create(_ context.Context, name string, description *string, family, subtype, version string, params json.RawMessage) (uuid.UUID, error) {
@@ -36,7 +36,7 @@ func (m *mockSolverRepo) Create(_ context.Context, name string, description *str
 	if len(bytes.TrimSpace(params)) == 0 {
 		params = json.RawMessage(`{}`)
 	}
-	m.records[id] = repos.SolverRecord{
+	m.records[id] = solverrepo.Record{
 		ID:          id,
 		CreatedAt:   time.Now().UTC(),
 		Name:        name,
@@ -49,16 +49,16 @@ func (m *mockSolverRepo) Create(_ context.Context, name string, description *str
 	return id, nil
 }
 
-func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (repos.SolverRecord, error) {
+func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (solverrepo.Record, error) {
 	rec, ok := m.records[id]
 	if !ok {
-		return repos.SolverRecord{}, sql.ErrNoRows
+		return solverrepo.Record{}, sql.ErrNoRows
 	}
 	return rec, nil
 }
 
-func (m *mockSolverRepo) List(_ context.Context, filter repos.SolverFilter) ([]repos.SolverRecord, int, error) {
-	out := make([]repos.SolverRecord, 0, len(m.records))
+func (m *mockSolverRepo) List(_ context.Context, filter solverrepo.Filter) ([]solverrepo.Record, int, error) {
+	out := make([]solverrepo.Record, 0, len(m.records))
 	for _, rec := range m.records {
 		if filter.Family != "" && rec.Family != filter.Family {
 			continue
@@ -278,7 +278,7 @@ func TestSolverHandlersLifecycle(t *testing.T) {
 
 	t.Run("orphaned solver in DB reports is_available=false", func(t *testing.T) {
 		orphanID := uuid.New()
-		repo.records[orphanID] = repos.SolverRecord{
+		repo.records[orphanID] = solverrepo.Record{
 			ID:        orphanID,
 			CreatedAt: time.Now().UTC(),
 			Name:      "Removed Builder Solver",

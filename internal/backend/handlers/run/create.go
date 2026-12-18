@@ -10,21 +10,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type problemReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.ProblemRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
 }
 
 type solverReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.SolverRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
 }
 
 type runCreator interface {
-	Create(ctx context.Context, spec repos.CreateRunSpec) (uuid.UUID, error)
+	Create(ctx context.Context, spec runrepo.CreateSpec) (uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -100,7 +102,7 @@ func NewCreateHandler(
 			return
 		}
 
-		runID, err := runRepo.Create(ctx, repos.CreateRunSpec{
+		runID, err := runRepo.Create(ctx, runrepo.CreateSpec{
 			ProblemID: problemID,
 			SolverID:  solverID,
 		})
@@ -114,7 +116,7 @@ func NewCreateHandler(
 
 		c.JSON(http.StatusCreated, gin.H{
 			"id":     runID,
-			"status": repos.RunStatusPending,
+			"status": runrepo.StatusPending,
 		})
 	}
 }

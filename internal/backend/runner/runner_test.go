@@ -12,22 +12,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type memRunRepo struct {
 	mu   sync.Mutex
-	runs map[uuid.UUID]repos.RunRecord
+	runs map[uuid.UUID]runrepo.Record
 }
 
-func (m *memRunRepo) GetByID(_ context.Context, id uuid.UUID) (repos.RunRecord, error) {
+func (m *memRunRepo) GetByID(_ context.Context, id uuid.UUID) (runrepo.Record, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.runs[id]
 	if !ok {
-		return repos.RunRecord{}, sql.ErrNoRows
+		return runrepo.Record{}, sql.ErrNoRows
 	}
 	return r, nil
 }
@@ -36,10 +39,10 @@ func (m *memRunRepo) MarkRunning(_ context.Context, id uuid.UUID, startedAt time
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.runs[id]
-	if !ok || r.Status != repos.RunStatusPending {
+	if !ok || r.Status != runrepo.StatusPending {
 		return false, nil
 	}
-	r.Status = repos.RunStatusRunning
+	r.Status = runrepo.StatusRunning
 	r.StartedAt = &startedAt
 	m.runs[id] = r
 	return true, nil
@@ -49,7 +52,7 @@ func (m *memRunRepo) MarkCompleted(_ context.Context, id uuid.UUID, finishedAt t
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.runs[id]
-	r.Status = repos.RunStatusCompleted
+	r.Status = runrepo.StatusCompleted
 	r.FinishedAt = &finishedAt
 	r.RuntimeMs = &runtimeMs
 	m.runs[id] = r
@@ -60,64 +63,72 @@ func (m *memRunRepo) MarkFailed(_ context.Context, id uuid.UUID, finishedAt time
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.runs[id]
-	r.Status = repos.RunStatusFailed
+	r.Status = runrepo.StatusFailed
 	r.FinishedAt = &finishedAt
 	r.ErrorMessage = &errMsg
 	m.runs[id] = r
 	return nil
 }
 
-func (m *memRunRepo) RecoverOnStartup(_ context.Context) ([]uuid.UUID, int64, error) {
+func (m *memRunRepo) FailByStatus(_ context.Context, status runrepo.Status, finishedAt time.Time, reason string) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var pending []uuid.UUID
 	var failed int64
-	now := time.Now()
-	msg := "run interrupted by server restart"
 	for id, r := range m.runs {
-		if r.Status == repos.RunStatusRunning {
-			r.Status = repos.RunStatusFailed
-			r.FinishedAt = &now
+		if r.Status == status {
+			r.Status = runrepo.StatusFailed
+			r.FinishedAt = &finishedAt
+			msg := reason
 			r.ErrorMessage = &msg
 			m.runs[id] = r
 			failed++
-		} else if r.Status == repos.RunStatusPending {
-			pending = append(pending, id)
 		}
 	}
-	return pending, failed, nil
+	return failed, nil
+}
+
+func (m *memRunRepo) ListIDsByStatus(_ context.Context, status runrepo.Status) ([]uuid.UUID, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []uuid.UUID
+	for id, r := range m.runs {
+		if r.Status == status {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
 type memProblemRepo struct {
-	problems map[uuid.UUID]repos.ProblemRecord
+	problems map[uuid.UUID]problemrepo.Record
 }
 
-func (m *memProblemRepo) GetByID(_ context.Context, id uuid.UUID) (repos.ProblemRecord, error) {
+func (m *memProblemRepo) GetByID(_ context.Context, id uuid.UUID) (problemrepo.Record, error) {
 	p, ok := m.problems[id]
 	if !ok {
-		return repos.ProblemRecord{}, sql.ErrNoRows
+		return problemrepo.Record{}, sql.ErrNoRows
 	}
 	return p, nil
 }
 
 type memSolverRepo struct {
-	solvers map[uuid.UUID]repos.SolverRecord
+	solvers map[uuid.UUID]solverrepo.Record
 }
 
-func (m *memSolverRepo) GetByID(_ context.Context, id uuid.UUID) (repos.SolverRecord, error) {
+func (m *memSolverRepo) GetByID(_ context.Context, id uuid.UUID) (solverrepo.Record, error) {
 	s, ok := m.solvers[id]
 	if !ok {
-		return repos.SolverRecord{}, sql.ErrNoRows
+		return solverrepo.Record{}, sql.ErrNoRows
 	}
 	return s, nil
 }
 
 type memSolutionRepo struct {
 	mu        sync.Mutex
-	solutions map[uuid.UUID][]repos.SolutionRecord
+	solutions map[uuid.UUID][]solutionrepo.Record
 }
 
-func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives repos.SolutionObjectives, solution core.Solution) (uuid.UUID, error) {
+func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives solutionrepo.Objectives, solution core.Solution) (uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id := uuid.New()
@@ -125,7 +136,7 @@ func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives 
 	if err != nil {
 		return uuid.Nil, err
 	}
-	m.solutions[runID] = append(m.solutions[runID], repos.SolutionRecord{
+	m.solutions[runID] = append(m.solutions[runID], solutionrepo.Record{
 		ID:         id,
 		RunID:      runID,
 		CreatedAt:  time.Now(),
@@ -161,19 +172,19 @@ func TestRunnerExecutesQueuedAndRecoveredRuns(t *testing.T) {
 	}
 
 	runRepo := &memRunRepo{
-		runs: map[uuid.UUID]repos.RunRecord{
-			staleRunningID: {ID: staleRunningID, ProblemID: probID, SolverID: solverID, Status: repos.RunStatusRunning},
-			pendingID:      {ID: pendingID, ProblemID: probID, SolverID: solverID, Status: repos.RunStatusPending},
-			enqueuedID:     {ID: enqueuedID, ProblemID: probID, SolverID: solverID, Status: repos.RunStatusPending},
+		runs: map[uuid.UUID]runrepo.Record{
+			staleRunningID: {ID: staleRunningID, ProblemID: probID, SolverID: solverID, Status: runrepo.StatusRunning},
+			pendingID:      {ID: pendingID, ProblemID: probID, SolverID: solverID, Status: runrepo.StatusPending},
+			enqueuedID:     {ID: enqueuedID, ProblemID: probID, SolverID: solverID, Status: runrepo.StatusPending},
 		},
 	}
 	problemRepo := &memProblemRepo{
-		problems: map[uuid.UUID]repos.ProblemRecord{
+		problems: map[uuid.UUID]problemrepo.Record{
 			probID: {ID: probID, Problem: problem},
 		},
 	}
 	solverRepo := &memSolverRepo{
-		solvers: map[uuid.UUID]repos.SolverRecord{
+		solvers: map[uuid.UUID]solverrepo.Record{
 			solverID: {
 				ID:      solverID,
 				Name:    "Baseline Random",
@@ -184,7 +195,7 @@ func TestRunnerExecutesQueuedAndRecoveredRuns(t *testing.T) {
 			},
 		},
 	}
-	solutionRepo := &memSolutionRepo{solutions: make(map[uuid.UUID][]repos.SolutionRecord)}
+	solutionRepo := &memSolutionRepo{solutions: make(map[uuid.UUID][]solutionrepo.Record)}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -197,12 +208,12 @@ func TestRunnerExecutesQueuedAndRecoveredRuns(t *testing.T) {
 	require.Eventually(t, func() bool {
 		r1, _ := runRepo.GetByID(ctx, pendingID)
 		r2, _ := runRepo.GetByID(ctx, enqueuedID)
-		return r1.Status == repos.RunStatusCompleted && r2.Status == repos.RunStatusCompleted
+		return r1.Status == runrepo.StatusCompleted && r2.Status == runrepo.StatusCompleted
 	}, 3*time.Second, 20*time.Millisecond)
 
 	stale, err := runRepo.GetByID(ctx, staleRunningID)
 	require.NoError(t, err)
-	assert.Equal(t, repos.RunStatusFailed, stale.Status)
+	assert.Equal(t, runrepo.StatusFailed, stale.Status)
 	require.NotNil(t, stale.ErrorMessage)
 
 	solutionRepo.mu.Lock()

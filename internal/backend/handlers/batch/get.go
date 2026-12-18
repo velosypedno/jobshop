@@ -11,15 +11,17 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
+	batchrepo "github.com/velosypedno/jobshop/internal/backend/repos/batch"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	"go.uber.org/zap"
 )
 
 type batchReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.BatchRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (batchrepo.Summary, error)
 }
 
 type batchRunsLister interface {
-	List(ctx context.Context, filter repos.RunFilter) ([]repos.RunRecord, int, error)
+	List(ctx context.Context, filter runrepo.Filter) ([]runrepo.Record, int, error)
 }
 
 func NewGetHandler(batchRepo batchReader, runRepo batchRunsLister, logger *zap.Logger) gin.HandlerFunc {
@@ -42,7 +44,7 @@ func NewGetHandler(batchRepo batchReader, runRepo batchRunsLister, logger *zap.L
 			return
 		}
 
-		runRecords, _, err := runRepo.List(ctx, repos.RunFilter{
+		runRecords, _, err := runRepo.List(ctx, runrepo.Filter{
 			BatchID: &id,
 			Limit:   repos.MaxListLimit,
 			Offset:  0,

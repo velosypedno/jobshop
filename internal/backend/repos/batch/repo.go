@@ -1,4 +1,4 @@
-package repos
+package batch
 
 import (
 	"context"
@@ -8,70 +8,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/repos"
 )
 
-type BatchStatus string
-
-const (
-	BatchStatusPending             BatchStatus = "pending"
-	BatchStatusRunning             BatchStatus = "running"
-	BatchStatusCompleted           BatchStatus = "completed"
-	BatchStatusCompletedWithErrors BatchStatus = "completed_with_errors"
-	BatchStatusFailed              BatchStatus = "failed"
-)
-
-type BatchRunCounts struct {
-	Total     int `json:"total"`
-	Pending   int `json:"pending"`
-	Running   int `json:"running"`
-	Completed int `json:"completed"`
-	Failed    int `json:"failed"`
-}
-
-func ComputeBatchStatus(c BatchRunCounts) BatchStatus {
-	if c.Total == 0 {
-		return BatchStatusCompleted
-	}
-	if c.Running > 0 || (c.Pending > 0 && (c.Completed > 0 || c.Failed > 0)) {
-		return BatchStatusRunning
-	}
-	if c.Pending == c.Total {
-		return BatchStatusPending
-	}
-	if c.Failed == c.Total {
-		return BatchStatusFailed
-	}
-	if c.Failed > 0 {
-		return BatchStatusCompletedWithErrors
-	}
-	return BatchStatusCompleted
-}
-
-type BatchRecord struct {
-	ID          uuid.UUID
-	CreatedAt   time.Time
-	Name        string
-	Description *string
-	RunsPerPair int
-	Counts      BatchRunCounts
-	Status      BatchStatus
-}
-
-type BatchFilter struct {
-	Query  string
-	Limit  int
-	Offset int
-}
-
-type BatchRepo struct {
+type Repo struct {
 	db *sql.DB
 }
 
-func NewBatchRepo(db *sql.DB) *BatchRepo {
-	return &BatchRepo{db: db}
+func New(db *sql.DB) *Repo {
+	return &Repo{db: db}
 }
 
-func (r *BatchRepo) Create(ctx context.Context, name string, description *string, runsPerPair int) (uuid.UUID, error) {
+func (r *Repo) Create(ctx context.Context, name string, description *string, runsPerPair int) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
 	if runsPerPair < 1 {
@@ -93,7 +41,7 @@ func (r *BatchRepo) Create(ctx context.Context, name string, description *string
 	return id, nil
 }
 
-func (r *BatchRepo) GetByID(ctx context.Context, id uuid.UUID) (BatchRecord, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Summary, error) {
 	query := `
 		SELECT
 			b.id,
@@ -112,33 +60,15 @@ func (r *BatchRepo) GetByID(ctx context.Context, id uuid.UUID) (BatchRecord, err
 		GROUP BY b.id
 	`
 
-	var rec BatchRecord
-	var descNull sql.NullString
-
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&rec.ID,
-		&rec.CreatedAt,
-		&rec.Name,
-		&descNull,
-		&rec.RunsPerPair,
-		&rec.Counts.Total,
-		&rec.Counts.Pending,
-		&rec.Counts.Running,
-		&rec.Counts.Completed,
-		&rec.Counts.Failed,
-	)
+	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return BatchRecord{}, err
+		return Summary{}, err
 	}
-	if descNull.Valid {
-		rec.Description = &descNull.String
-	}
-	rec.Status = ComputeBatchStatus(rec.Counts)
-	return rec, nil
+	return row.toSummary(), nil
 }
 
-func (r *BatchRepo) List(ctx context.Context, filter BatchFilter) ([]BatchRecord, int, error) {
-	limit, offset := NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter Filter) ([]Summary, int, error) {
+	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
 
 	var args []any
 	whereClause := ""
@@ -187,38 +117,22 @@ func (r *BatchRepo) List(ctx context.Context, filter BatchFilter) ([]BatchRecord
 	}
 	defer rows.Close()
 
-	var records []BatchRecord
+	var summaries []Summary
 	for rows.Next() {
-		var rec BatchRecord
-		var descNull sql.NullString
-		if err := rows.Scan(
-			&rec.ID,
-			&rec.CreatedAt,
-			&rec.Name,
-			&descNull,
-			&rec.RunsPerPair,
-			&rec.Counts.Total,
-			&rec.Counts.Pending,
-			&rec.Counts.Running,
-			&rec.Counts.Completed,
-			&rec.Counts.Failed,
-		); err != nil {
+		row, err := scanRow(rows)
+		if err != nil {
 			return nil, 0, err
 		}
-		if descNull.Valid {
-			rec.Description = &descNull.String
-		}
-		rec.Status = ComputeBatchStatus(rec.Counts)
-		records = append(records, rec)
+		summaries = append(summaries, row.toSummary())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
 
-	return records, total, nil
+	return summaries, total, nil
 }
 
-func (r *BatchRepo) UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error {
+func (r *Repo) UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error {
 	query := `UPDATE batches SET name = $1, description = $2 WHERE id = $3`
 	var descVal any
 	if description != nil {
@@ -238,7 +152,7 @@ func (r *BatchRepo) UpdateMetadata(ctx context.Context, id uuid.UUID, name strin
 	return nil
 }
 
-func (r *BatchRepo) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM batches WHERE id = $1`, id)
 	return err
 }

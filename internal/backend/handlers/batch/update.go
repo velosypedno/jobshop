@@ -10,12 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	batchrepo "github.com/velosypedno/jobshop/internal/backend/repos/batch"
 	"go.uber.org/zap"
 )
 
 type batchMetadataUpdater interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.BatchRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (batchrepo.Summary, error)
 	UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error
 }
 

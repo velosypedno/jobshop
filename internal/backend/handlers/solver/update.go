@@ -10,12 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"go.uber.org/zap"
 )
 
 type solverMetadataUpdater interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.SolverRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
 	UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error
 }
 

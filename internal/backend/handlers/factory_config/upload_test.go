@@ -16,19 +16,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type mockCreateFactoryConfigRepo struct {
 	called     bool
-	lastParams repos.CreateFactoryConfigParams
+	lastParams factoryconfigrepo.CreateParams
 	id         uuid.UUID
 	err        error
 }
 
-func (m *mockCreateFactoryConfigRepo) Create(_ context.Context, params repos.CreateFactoryConfigParams) (uuid.UUID, error) {
+func (m *mockCreateFactoryConfigRepo) Create(_ context.Context, params factoryconfigrepo.CreateParams) (uuid.UUID, error) {
 	m.called = true
 	m.lastParams = params
 	if m.err != nil {
@@ -223,7 +223,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	})
 
 	t.Run("UnknownParentIDReturns404", func(t *testing.T) {
-		repo := &mockCreateFactoryConfigRepo{err: repos.ErrParentFactoryConfigNotFound}
+		repo := &mockCreateFactoryConfigRepo{err: factoryconfigrepo.ErrParentNotFound}
 		router := gin.New()
 		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
 

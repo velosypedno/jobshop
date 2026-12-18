@@ -16,62 +16,65 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type mockProblemRepo struct {
-	items map[uuid.UUID]repos.ProblemRecord
+	items map[uuid.UUID]problemrepo.Record
 }
 
-func (m *mockProblemRepo) GetByID(_ context.Context, id uuid.UUID) (repos.ProblemRecord, error) {
+func (m *mockProblemRepo) GetByID(_ context.Context, id uuid.UUID) (problemrepo.Record, error) {
 	p, ok := m.items[id]
 	if !ok {
-		return repos.ProblemRecord{}, sql.ErrNoRows
+		return problemrepo.Record{}, sql.ErrNoRows
 	}
 	return p, nil
 }
 
 type mockSolverRepo struct {
-	items map[uuid.UUID]repos.SolverRecord
+	items map[uuid.UUID]solverrepo.Record
 }
 
-func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (repos.SolverRecord, error) {
+func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (solverrepo.Record, error) {
 	s, ok := m.items[id]
 	if !ok {
-		return repos.SolverRecord{}, sql.ErrNoRows
+		return solverrepo.Record{}, sql.ErrNoRows
 	}
 	return s, nil
 }
 
 type mockRunRepo struct {
-	items map[uuid.UUID]repos.RunRecord
+	items map[uuid.UUID]runrepo.Record
 }
 
-func (m *mockRunRepo) Create(_ context.Context, spec repos.CreateRunSpec) (uuid.UUID, error) {
+func (m *mockRunRepo) Create(_ context.Context, spec runrepo.CreateSpec) (uuid.UUID, error) {
 	id := uuid.New()
-	m.items[id] = repos.RunRecord{
+	m.items[id] = runrepo.Record{
 		ID:        id,
 		BatchID:   spec.BatchID,
 		ProblemID: spec.ProblemID,
 		SolverID:  spec.SolverID,
-		Status:    repos.RunStatusPending,
+		Status:    runrepo.StatusPending,
 		CreatedAt: time.Now().UTC(),
 	}
 	return id, nil
 }
 
-func (m *mockRunRepo) GetByID(_ context.Context, id uuid.UUID) (repos.RunRecord, error) {
+func (m *mockRunRepo) GetByID(_ context.Context, id uuid.UUID) (runrepo.Record, error) {
 	r, ok := m.items[id]
 	if !ok {
-		return repos.RunRecord{}, sql.ErrNoRows
+		return runrepo.Record{}, sql.ErrNoRows
 	}
 	return r, nil
 }
 
-func (m *mockRunRepo) List(_ context.Context, _ repos.RunFilter) ([]repos.RunRecord, int, error) {
-	out := make([]repos.RunRecord, 0, len(m.items))
+func (m *mockRunRepo) List(_ context.Context, _ runrepo.Filter) ([]runrepo.Record, int, error) {
+	out := make([]runrepo.Record, 0, len(m.items))
 	for _, r := range m.items {
 		out = append(out, r)
 	}
@@ -84,10 +87,10 @@ func (m *mockRunRepo) Delete(_ context.Context, id uuid.UUID) error {
 }
 
 type mockSolutionRepo struct {
-	byRun map[uuid.UUID][]repos.SolutionRecord
+	byRun map[uuid.UUID][]solutionrepo.Record
 }
 
-func (m *mockSolutionRepo) ListByRunID(_ context.Context, runID uuid.UUID) ([]repos.SolutionRecord, error) {
+func (m *mockSolutionRepo) ListByRunID(_ context.Context, runID uuid.UUID) ([]solutionrepo.Record, error) {
 	return m.byRun[runID], nil
 }
 
@@ -109,9 +112,9 @@ func TestRunHandlersLifecycle(t *testing.T) {
 	solverID := uuid.New()
 	orphanSolverID := uuid.New()
 
-	probRepo := &mockProblemRepo{items: map[uuid.UUID]repos.ProblemRecord{probID: {ID: probID}}}
+	probRepo := &mockProblemRepo{items: map[uuid.UUID]problemrepo.Record{probID: {ID: probID}}}
 	solverRepo := &mockSolverRepo{
-		items: map[uuid.UUID]repos.SolverRecord{
+		items: map[uuid.UUID]solverrepo.Record{
 			solverID: {
 				ID:      solverID,
 				Name:    "Random",
@@ -128,8 +131,8 @@ func TestRunHandlersLifecycle(t *testing.T) {
 			},
 		},
 	}
-	runRepo := &mockRunRepo{items: make(map[uuid.UUID]repos.RunRecord)}
-	solRepo := &mockSolutionRepo{byRun: make(map[uuid.UUID][]repos.SolutionRecord)}
+	runRepo := &mockRunRepo{items: make(map[uuid.UUID]runrepo.Record)}
+	solRepo := &mockSolutionRepo{byRun: make(map[uuid.UUID][]solutionrepo.Record)}
 	enqueuer := &mockEnqueuer{}
 	logger := zap.NewNop()
 
@@ -168,7 +171,7 @@ func TestRunHandlersLifecycle(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		createdID = resp.ID
-		assert.Equal(t, string(repos.RunStatusPending), resp.Status)
+		assert.Equal(t, string(runrepo.StatusPending), resp.Status)
 		require.Len(t, enqueuer.queued, 1)
 		assert.Equal(t, createdID, enqueuer.queued[0].String())
 	})

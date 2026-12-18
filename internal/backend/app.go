@@ -21,7 +21,12 @@ import (
 	solverhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver"
 	solverbuilderhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver_builder"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	batchrepo "github.com/velosypedno/jobshop/internal/backend/repos/batch"
+	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -132,12 +137,12 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	// repos
-	factoryConfigRepo := repos.NewFactoryConfigRepo(a.DB)
-	problemRepo := repos.NewProblemRepo(a.DB)
-	solverRepo := repos.NewSolverRepo(a.DB)
-	batchRepo := repos.NewBatchRepo(a.DB)
-	runRepo := repos.NewRunRepo(a.DB)
-	solutionRepo := repos.NewSolutionRepo(a.DB)
+	factoryConfigRepo := factoryconfigrepo.New(a.DB)
+	problemRepo := problemrepo.New(a.DB)
+	solverRepo := solverrepo.New(a.DB)
+	batchRepo := batchrepo.New(a.DB)
+	runRepo := runrepo.New(a.DB)
+	solutionRepo := solutionrepo.New(a.DB)
 
 	// background worker queue
 	a.Runner = runner.New(
@@ -227,12 +232,12 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 
 func (a *App) setupRouter(
 	solverRegistry *registry.Registry,
-	factoryConfigRepo *repos.FactoryConfigRepo,
-	problemRepo *repos.ProblemRepo,
-	solverRepo *repos.SolverRepo,
-	batchRepo *repos.BatchRepo,
-	runRepo *repos.RunRepo,
-	solutionRepo *repos.SolutionRepo,
+	factoryConfigRepo *factoryconfigrepo.Repo,
+	problemRepo *problemrepo.Repo,
+	solverRepo *solverrepo.Repo,
+	batchRepo *batchrepo.Repo,
+	runRepo *runrepo.Repo,
+	solutionRepo *solutionrepo.Repo,
 ) *gin.Engine {
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{

@@ -11,23 +11,23 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	"go.uber.org/zap"
 )
 
 type solutionReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.SolutionRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (solutionrepo.Record, error)
 }
 
 type SolutionResponse struct {
-	ID         uuid.UUID                `json:"id"`
-	RunID      uuid.UUID                `json:"run_id"`
-	CreatedAt  string                   `json:"created_at"`
-	Objectives repos.SolutionObjectives `json:"objectives"`
-	Schedule   json.RawMessage          `json:"schedule"`
+	ID         uuid.UUID               `json:"id"`
+	RunID      uuid.UUID               `json:"run_id"`
+	CreatedAt  string                  `json:"created_at"`
+	Objectives solutionrepo.Objectives `json:"objectives"`
+	Schedule   json.RawMessage         `json:"schedule"`
 }
 
-func ToResponse(rec repos.SolutionRecord) SolutionResponse {
+func ToResponse(rec solutionrepo.Record) SolutionResponse {
 	return SolutionResponse{
 		ID:         rec.ID,
 		RunID:      rec.RunID,

@@ -9,14 +9,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type createFactoryConfigRepo interface {
-	Create(ctx context.Context, params repos.CreateFactoryConfigParams) (uuid.UUID, error)
+	Create(ctx context.Context, params factoryconfigrepo.CreateParams) (uuid.UUID, error)
 }
 
 type createFactoryConfigResponse struct {
@@ -68,14 +68,14 @@ func NewUploadHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.Hand
 			name = &nameParam
 		}
 
-		id, err := repo.Create(c.Request.Context(), repos.CreateFactoryConfigParams{
+		id, err := repo.Create(c.Request.Context(), factoryconfigrepo.CreateParams{
 			Name:            name,
 			ParentID:        parentID,
 			Config:          config,
 			IsValid:         isValid,
 			ValidationError: cfgErr,
 		})
-		if errors.Is(err, repos.ErrParentFactoryConfigNotFound) {
+		if errors.Is(err, factoryconfigrepo.ErrParentNotFound) {
 			logger.Warn("parent factory config not found", zap.Any("parent_id", parentID))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "parent factory config not found", nil)
 			return

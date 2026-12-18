@@ -12,13 +12,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type factoryConfigReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.FactoryConfigRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (factoryconfigrepo.Record, error)
 }
 
 type problemCreator interface {

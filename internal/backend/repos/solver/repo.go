@@ -1,4 +1,4 @@
-package repos
+package solver
 
 import (
 	"bytes"
@@ -10,25 +10,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/repos"
 )
 
-type SolverRecord struct {
-	ID          uuid.UUID
-	CreatedAt   time.Time
-	Name        string
-	Description *string
-	Family      string
-	Subtype     string
-	Version     string
-	Params      json.RawMessage
-}
-
-type SolverRepo struct {
+type Repo struct {
 	db *sql.DB
 }
 
-func NewSolverRepo(db *sql.DB) *SolverRepo {
-	return &SolverRepo{db: db}
+func New(db *sql.DB) *Repo {
+	return &Repo{db: db}
 }
 
 func normalizeParamsJSON(raw json.RawMessage) []byte {
@@ -39,7 +29,7 @@ func normalizeParamsJSON(raw json.RawMessage) []byte {
 	return trimmed
 }
 
-func (r *SolverRepo) Create(
+func (r *Repo) Create(
 	ctx context.Context,
 	name string,
 	description *string,
@@ -65,52 +55,25 @@ func (r *SolverRepo) Create(
 	if err != nil {
 		return uuid.Nil, err
 	}
-
 	return id, nil
 }
 
-func (r *SolverRepo) GetByID(ctx context.Context, id uuid.UUID) (SolverRecord, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 	query := `
 		SELECT id, created_at, name, description, family, subtype, version, params
 		FROM solvers
 		WHERE id = $1
 	`
 
-	var rec SolverRecord
-	var descNull sql.NullString
-	var paramsBytes []byte
-
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&rec.ID,
-		&rec.CreatedAt,
-		&rec.Name,
-		&descNull,
-		&rec.Family,
-		&rec.Subtype,
-		&rec.Version,
-		&paramsBytes,
-	)
+	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return SolverRecord{}, err
+		return Record{}, err
 	}
-
-	if descNull.Valid {
-		rec.Description = &descNull.String
-	}
-	rec.Params = json.RawMessage(paramsBytes)
-
-	return rec, nil
+	return row.toRecord(), nil
 }
 
-type SolverFilter struct {
-	Query  string
-	Family string
-	Limit  int
-	Offset int
-}
-
-func (r *SolverRepo) List(ctx context.Context, filter SolverFilter) ([]SolverRecord, int, error) {
-	limit, offset := NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
+	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
 
 	var conditions []string
 	var args []any
@@ -160,41 +123,21 @@ func (r *SolverRepo) List(ctx context.Context, filter SolverFilter) ([]SolverRec
 	}
 	defer rows.Close()
 
-	var records []SolverRecord
+	var records []Record
 	for rows.Next() {
-		var rec SolverRecord
-		var descNull sql.NullString
-		var paramsBytes []byte
-
-		if err := rows.Scan(
-			&rec.ID,
-			&rec.CreatedAt,
-			&rec.Name,
-			&descNull,
-			&rec.Family,
-			&rec.Subtype,
-			&rec.Version,
-			&paramsBytes,
-		); err != nil {
+		row, err := scanRow(rows)
+		if err != nil {
 			return nil, 0, err
 		}
-
-		if descNull.Valid {
-			rec.Description = &descNull.String
-		}
-		rec.Params = json.RawMessage(paramsBytes)
-
-		records = append(records, rec)
+		records = append(records, row.toRecord())
 	}
-
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
-
 	return records, total, nil
 }
 
-func (r *SolverRepo) UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error {
+func (r *Repo) UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error {
 	query := `
 		UPDATE solvers
 		SET name = $1, description = $2
@@ -218,15 +161,13 @@ func (r *SolverRepo) UpdateMetadata(ctx context.Context, id uuid.UUID, name stri
 	if rowsAffected == 0 {
 		return sql.ErrNoRows
 	}
-
 	return nil
 }
 
-func (r *SolverRepo) Delete(ctx context.Context, id uuid.UUID) error {
-	query := `DELETE FROM solvers WHERE id = $1`
-	_, err := r.db.ExecContext(ctx, query, id)
-	if isForeignKeyViolation(err) {
-		return ErrResourceInUse
+func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM solvers WHERE id = $1`, id)
+	if repos.IsForeignKeyViolation(err) {
+		return repos.ErrResourceInUse
 	}
 	return err
 }

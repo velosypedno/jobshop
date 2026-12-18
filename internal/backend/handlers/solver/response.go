@@ -13,7 +13,7 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -39,7 +39,7 @@ type solverResponse struct {
 	IsDeprecated bool            `json:"is_deprecated"`
 }
 
-func toSolverResponse(rec repos.SolverRecord, reg builderLookup) solverResponse {
+func toSolverResponse(rec solverrepo.Record, reg builderLookup) solverResponse {
 	params := rec.Params
 	if len(bytes.TrimSpace(params)) == 0 {
 		params = json.RawMessage(`{}`)

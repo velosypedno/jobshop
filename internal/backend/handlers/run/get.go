@@ -10,16 +10,17 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/handlers/solution"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	"go.uber.org/zap"
 )
 
 type runReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.RunRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (runrepo.Record, error)
 }
 
 type solutionByRunLister interface {
-	ListByRunID(ctx context.Context, runID uuid.UUID) ([]repos.SolutionRecord, error)
+	ListByRunID(ctx context.Context, runID uuid.UUID) ([]solutionrepo.Record, error)
 }
 
 func NewGetHandler(runRepo runReader, solutionRepo solutionByRunLister, logger *zap.Logger) gin.HandlerFunc {

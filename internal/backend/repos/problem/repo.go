@@ -1,4 +1,4 @@
-package repos
+package problem
 
 import (
 	"context"
@@ -8,30 +8,19 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
+	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-type ProblemRecord struct {
-	ID              uuid.UUID
-	FactoryConfigID uuid.UUID
-	CreatedAt       time.Time
-	Name            *string
-	Order           core.Order
-	Problem         core.Problem
-}
-
-type ProblemRepo struct {
+type Repo struct {
 	db *sql.DB
 }
 
-func NewProblemRepo(db *sql.DB) *ProblemRepo {
-	return &ProblemRepo{
-		db: db,
-	}
+func New(db *sql.DB) *Repo {
+	return &Repo{db: db}
 }
 
-func (r *ProblemRepo) Create(ctx context.Context, factoryConfigID uuid.UUID, name *string, order core.Order, problem core.Problem) (uuid.UUID, error) {
+func (r *Repo) Create(ctx context.Context, factoryConfigID uuid.UUID, name *string, order core.Order, prob core.Problem) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
 
@@ -39,8 +28,7 @@ func (r *ProblemRepo) Create(ctx context.Context, factoryConfigID uuid.UUID, nam
 	if err != nil {
 		return uuid.Nil, err
 	}
-
-	problemJSON, err := problem.ToJSON()
+	problemJSON, err := prob.ToJSON()
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -59,97 +47,44 @@ func (r *ProblemRepo) Create(ctx context.Context, factoryConfigID uuid.UUID, nam
 	if err != nil {
 		return uuid.Nil, err
 	}
-
 	return id, nil
 }
 
-func (r *ProblemRepo) GetByID(ctx context.Context, id uuid.UUID) (ProblemRecord, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 	query := `
 		SELECT id, factory_config_id, created_at, name, "order", problem
 		FROM problems
 		WHERE id = $1
 	`
 
-	var rec ProblemRecord
-	var nameNull sql.NullString
-	var orderJSON, problemJSON []byte
-
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&rec.ID,
-		&rec.FactoryConfigID,
-		&rec.CreatedAt,
-		&nameNull,
-		&orderJSON,
-		&problemJSON,
-	)
+	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return ProblemRecord{}, err
+		return Record{}, err
 	}
-
-	if nameNull.Valid {
-		rec.Name = &nameNull.String
-	}
-
-	order, err := core.OrderFromJSON(orderJSON)
-	if err != nil {
-		return ProblemRecord{}, err
-	}
-	rec.Order = order
-
-	prob, err := core.ProblemFromJSON(problemJSON)
-	if err != nil {
-		return ProblemRecord{}, err
-	}
-	rec.Problem = prob
-
-	return rec, nil
+	return row.toRecord()
 }
 
-func scanProblemRows(rows *sql.Rows) ([]ProblemRecord, error) {
-	var records []ProblemRecord
+func scanRows(rows *sql.Rows) ([]Record, error) {
+	var records []Record
 	for rows.Next() {
-		var rec ProblemRecord
-		var nameNull sql.NullString
-		var orderJSON, problemJSON []byte
-
-		if err := rows.Scan(&rec.ID, &rec.FactoryConfigID, &rec.CreatedAt, &nameNull, &orderJSON, &problemJSON); err != nil {
-			return nil, err
-		}
-
-		if nameNull.Valid {
-			rec.Name = &nameNull.String
-		}
-
-		order, err := core.OrderFromJSON(orderJSON)
+		row, err := scanRow(rows)
 		if err != nil {
 			return nil, err
 		}
-		rec.Order = order
-
-		prob, err := core.ProblemFromJSON(problemJSON)
+		rec, err := row.toRecord()
 		if err != nil {
 			return nil, err
 		}
-		rec.Problem = prob
-
 		records = append(records, rec)
 	}
-
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-
 	return records, nil
 }
 
-type ProblemFilter struct {
-	Query  string
-	Limit  int
-	Offset int
-}
-
-func (r *ProblemRepo) List(ctx context.Context, filter ProblemFilter) ([]ProblemRecord, int, error) {
-	limit, offset := NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
+	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
 
 	var args []any
 	whereClause := ""
@@ -193,14 +128,14 @@ func (r *ProblemRepo) List(ctx context.Context, filter ProblemFilter) ([]Problem
 	}
 	defer rows.Close()
 
-	records, err := scanProblemRows(rows)
+	records, err := scanRows(rows)
 	if err != nil {
 		return nil, 0, err
 	}
 	return records, total, nil
 }
 
-func (r *ProblemRepo) ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]ProblemRecord, error) {
+func (r *Repo) ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]Record, error) {
 	query := `
 		SELECT id, factory_config_id, created_at, name, "order", problem
 		FROM problems
@@ -214,10 +149,10 @@ func (r *ProblemRepo) ListByFactoryConfigID(ctx context.Context, factoryConfigID
 	}
 	defer rows.Close()
 
-	return scanProblemRows(rows)
+	return scanRows(rows)
 }
 
-func (r *ProblemRepo) UpdateName(ctx context.Context, id uuid.UUID, name *string) error {
+func (r *Repo) UpdateName(ctx context.Context, id uuid.UUID, name *string) error {
 	query := `
 		UPDATE problems
 		SET name = $1
@@ -238,19 +173,16 @@ func (r *ProblemRepo) UpdateName(ctx context.Context, id uuid.UUID, name *string
 	if err != nil {
 		return err
 	}
-
 	if rowsAffected == 0 {
 		return sql.ErrNoRows
 	}
-
 	return nil
 }
 
-func (r *ProblemRepo) Delete(ctx context.Context, id uuid.UUID) error {
-	query := `DELETE FROM problems WHERE id = $1`
-	_, err := r.db.ExecContext(ctx, query, id)
-	if isForeignKeyViolation(err) {
-		return ErrResourceInUse
+func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.ExecContext(ctx, `DELETE FROM problems WHERE id = $1`, id)
+	if repos.IsForeignKeyViolation(err) {
+		return repos.ErrResourceInUse
 	}
 	return err
 }

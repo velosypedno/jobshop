@@ -15,39 +15,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	batchrepo "github.com/velosypedno/jobshop/internal/backend/repos/batch"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
-type mockProblemRepo struct{ items map[uuid.UUID]repos.ProblemRecord }
+type mockProblemRepo struct{ items map[uuid.UUID]problemrepo.Record }
 
-func (m *mockProblemRepo) GetByID(_ context.Context, id uuid.UUID) (repos.ProblemRecord, error) {
+func (m *mockProblemRepo) GetByID(_ context.Context, id uuid.UUID) (problemrepo.Record, error) {
 	p, ok := m.items[id]
 	if !ok {
-		return repos.ProblemRecord{}, sql.ErrNoRows
+		return problemrepo.Record{}, sql.ErrNoRows
 	}
 	return p, nil
 }
 
-type mockSolverRepo struct{ items map[uuid.UUID]repos.SolverRecord }
+type mockSolverRepo struct{ items map[uuid.UUID]solverrepo.Record }
 
-func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (repos.SolverRecord, error) {
+func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (solverrepo.Record, error) {
 	s, ok := m.items[id]
 	if !ok {
-		return repos.SolverRecord{}, sql.ErrNoRows
+		return solverrepo.Record{}, sql.ErrNoRows
 	}
 	return s, nil
 }
 
 type mockBatchRepo struct {
-	batches map[uuid.UUID]repos.BatchRecord
+	batches map[uuid.UUID]batchrepo.Record
 	runs    *mockRunRepo
 }
 
 func (m *mockBatchRepo) Create(_ context.Context, name string, description *string, runsPerPair int) (uuid.UUID, error) {
 	id := uuid.New()
-	m.batches[id] = repos.BatchRecord{
+	m.batches[id] = batchrepo.Record{
 		ID:          id,
 		CreatedAt:   time.Now().UTC(),
 		Name:        name,
@@ -57,19 +60,19 @@ func (m *mockBatchRepo) Create(_ context.Context, name string, description *stri
 	return id, nil
 }
 
-func (m *mockBatchRepo) computeCounts(id uuid.UUID) repos.BatchRunCounts {
-	var c repos.BatchRunCounts
+func (m *mockBatchRepo) computeCounts(id uuid.UUID) batchrepo.RunCounts {
+	var c batchrepo.RunCounts
 	for _, r := range m.runs.items {
 		if r.BatchID != nil && *r.BatchID == id {
 			c.Total++
 			switch r.Status {
-			case repos.RunStatusPending:
+			case runrepo.StatusPending:
 				c.Pending++
-			case repos.RunStatusRunning:
+			case runrepo.StatusRunning:
 				c.Running++
-			case repos.RunStatusCompleted:
+			case runrepo.StatusCompleted:
 				c.Completed++
-			case repos.RunStatusFailed:
+			case runrepo.StatusFailed:
 				c.Failed++
 			}
 		}
@@ -77,22 +80,24 @@ func (m *mockBatchRepo) computeCounts(id uuid.UUID) repos.BatchRunCounts {
 	return c
 }
 
-func (m *mockBatchRepo) GetByID(_ context.Context, id uuid.UUID) (repos.BatchRecord, error) {
+func (m *mockBatchRepo) GetByID(_ context.Context, id uuid.UUID) (batchrepo.Summary, error) {
 	b, ok := m.batches[id]
 	if !ok {
-		return repos.BatchRecord{}, sql.ErrNoRows
+		return batchrepo.Summary{}, sql.ErrNoRows
 	}
-	b.Counts = m.computeCounts(id)
-	b.Status = repos.ComputeBatchStatus(b.Counts)
-	return b, nil
+	return batchrepo.Summary{
+		Record: b,
+		Counts: m.computeCounts(id),
+	}, nil
 }
 
-func (m *mockBatchRepo) List(_ context.Context, _ repos.BatchFilter) ([]repos.BatchRecord, int, error) {
-	out := make([]repos.BatchRecord, 0, len(m.batches))
+func (m *mockBatchRepo) List(_ context.Context, _ batchrepo.Filter) ([]batchrepo.Summary, int, error) {
+	out := make([]batchrepo.Summary, 0, len(m.batches))
 	for id, b := range m.batches {
-		b.Counts = m.computeCounts(id)
-		b.Status = repos.ComputeBatchStatus(b.Counts)
-		out = append(out, b)
+		out = append(out, batchrepo.Summary{
+			Record: b,
+			Counts: m.computeCounts(id),
+		})
 	}
 	return out, len(out), nil
 }
@@ -113,19 +118,19 @@ func (m *mockBatchRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-type mockRunRepo struct{ items map[uuid.UUID]repos.RunRecord }
+type mockRunRepo struct{ items map[uuid.UUID]runrepo.Record }
 
-func (m *mockRunRepo) CreateMany(_ context.Context, specs []repos.CreateRunSpec) ([]uuid.UUID, error) {
+func (m *mockRunRepo) CreateMany(_ context.Context, specs []runrepo.CreateSpec) ([]uuid.UUID, error) {
 	ids := make([]uuid.UUID, 0, len(specs))
 	now := time.Now().UTC()
 	for _, spec := range specs {
 		id := uuid.New()
-		m.items[id] = repos.RunRecord{
+		m.items[id] = runrepo.Record{
 			ID:        id,
 			BatchID:   spec.BatchID,
 			ProblemID: spec.ProblemID,
 			SolverID:  spec.SolverID,
-			Status:    repos.RunStatusPending,
+			Status:    runrepo.StatusPending,
 			CreatedAt: now,
 		}
 		ids = append(ids, id)
@@ -133,8 +138,8 @@ func (m *mockRunRepo) CreateMany(_ context.Context, specs []repos.CreateRunSpec)
 	return ids, nil
 }
 
-func (m *mockRunRepo) List(_ context.Context, filter repos.RunFilter) ([]repos.RunRecord, int, error) {
-	var out []repos.RunRecord
+func (m *mockRunRepo) List(_ context.Context, filter runrepo.Filter) ([]runrepo.Record, int, error) {
+	var out []runrepo.Record
 	for _, r := range m.items {
 		if filter.BatchID != nil && (r.BatchID == nil || *r.BatchID != *filter.BatchID) {
 			continue
@@ -156,16 +161,16 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 	p1, p2 := uuid.New(), uuid.New()
 	s1, s2 := uuid.New(), uuid.New()
 
-	probRepo := &mockProblemRepo{items: map[uuid.UUID]repos.ProblemRecord{
+	probRepo := &mockProblemRepo{items: map[uuid.UUID]problemrepo.Record{
 		p1: {ID: p1},
 		p2: {ID: p2},
 	}}
-	solverRepo := &mockSolverRepo{items: map[uuid.UUID]repos.SolverRecord{
+	solverRepo := &mockSolverRepo{items: map[uuid.UUID]solverrepo.Record{
 		s1: {ID: s1, Name: "Random", Family: string(core.SolverFamilyRandom), Subtype: "default", Version: "2026.12.17.1"},
 		s2: {ID: s2, Name: "SA", Family: string(core.SolverFamilySimulatedAnnealing), Subtype: "default", Version: "2026.12.17.1"},
 	}}
-	runRepo := &mockRunRepo{items: make(map[uuid.UUID]repos.RunRecord)}
-	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]repos.BatchRecord), runs: runRepo}
+	runRepo := &mockRunRepo{items: make(map[uuid.UUID]runrepo.Record)}
+	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]batchrepo.Record), runs: runRepo}
 	enqueuer := &mockEnqueuer{}
 	logger := zap.NewNop()
 
@@ -201,7 +206,7 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		batchID = resp.ID
 		assert.Equal(t, 8, resp.RunsCount)
-		assert.Equal(t, string(repos.BatchStatusPending), resp.Status)
+		assert.Equal(t, string(BatchStatusPending), resp.Status)
 		assert.Len(t, enqueuer.queued, 8)
 	})
 
@@ -214,7 +219,7 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		var resp BatchDetailResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "Benchmark 1", resp.Name)
-		assert.Equal(t, repos.BatchStatusPending, resp.Status)
+		assert.Equal(t, BatchStatusPending, resp.Status)
 		assert.Equal(t, 8, resp.Counts.Total)
 		assert.Equal(t, 8, resp.Counts.Pending)
 		assert.Len(t, resp.Runs, 8)

@@ -12,17 +12,19 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
+	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type problemReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.ProblemRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
 }
 
 type solverReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (repos.SolverRecord, error)
+	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
 }
 
 type batchCreator interface {
@@ -30,7 +32,7 @@ type batchCreator interface {
 }
 
 type batchRunsCreator interface {
-	CreateMany(ctx context.Context, specs []repos.CreateRunSpec) ([]uuid.UUID, error)
+	CreateMany(ctx context.Context, specs []runrepo.CreateSpec) ([]uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -178,12 +180,12 @@ func NewCreateHandler(
 			return
 		}
 
-		specs := make([]repos.CreateRunSpec, 0, totalRuns)
+		specs := make([]runrepo.CreateSpec, 0, totalRuns)
 		for _, pid := range problemIDs {
 			for _, sid := range solverIDs {
 				for k := 0; k < runsPerPair; k++ {
 					bid := batchID
-					specs = append(specs, repos.CreateRunSpec{
+					specs = append(specs, runrepo.CreateSpec{
 						BatchID:   &bid,
 						ProblemID: pid,
 						SolverID:  sid,
@@ -206,7 +208,7 @@ func NewCreateHandler(
 		c.JSON(http.StatusCreated, gin.H{
 			"id":         batchID,
 			"runs_count": len(runIDs),
-			"status":     repos.BatchStatusPending,
+			"status":     BatchStatusPending,
 		})
 	}
 }
