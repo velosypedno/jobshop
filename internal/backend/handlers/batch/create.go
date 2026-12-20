@@ -15,6 +15,7 @@ import (
 	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
+	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -39,8 +40,8 @@ type builderLookup interface {
 	Get(key core.SolverMeta) (builders.Builder, bool)
 }
 
-type runEnqueuer interface {
-	Enqueue(runID uuid.UUID)
+type runDispatcher interface {
+	Submit(task runner.Task)
 }
 
 type createBatchRequest struct {
@@ -76,7 +77,7 @@ func NewCreateHandler(
 	batchRepo batchCreator,
 	runRepo batchRunsCreator,
 	reg builderLookup,
-	enqueuer runEnqueuer,
+	dispatcher runDispatcher,
 	logger *zap.Logger,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -132,8 +133,10 @@ func NewCreateHandler(
 
 		ctx := c.Request.Context()
 
+		problemsByID := make(map[uuid.UUID]*core.Problem, len(problemIDs))
 		for _, pid := range problemIDs {
-			if _, err := problemRepo.GetByID(ctx, pid); err != nil {
+			probRec, err := problemRepo.GetByID(ctx, pid)
+			if err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, fmt.Sprintf("problem %s not found", pid), nil)
 					return
@@ -142,8 +145,11 @@ func NewCreateHandler(
 				handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to verify problems", nil)
 				return
 			}
+			p := probRec.Problem
+			problemsByID[pid] = &p
 		}
 
+		solversByID := make(map[uuid.UUID]runner.SolverSpec, len(solverIDs))
 		for _, sid := range solverIDs {
 			solverRec, err := solverRepo.GetByID(ctx, sid)
 			if err != nil {
@@ -169,6 +175,11 @@ func NewCreateHandler(
 					nil,
 				)
 				return
+			}
+			solversByID[sid] = runner.SolverSpec{
+				Meta:   key,
+				Name:   solverRec.Name,
+				Params: solverRec.Params,
 			}
 		}
 
@@ -201,8 +212,13 @@ func NewCreateHandler(
 			return
 		}
 
-		for _, rid := range runIDs {
-			enqueuer.Enqueue(rid)
+		for i, rid := range runIDs {
+			spec := specs[i]
+			dispatcher.Submit(runner.Task{
+				ID:      rid,
+				Problem: problemsByID[spec.ProblemID],
+				Solver:  solversByID[spec.SolverID],
+			})
 		}
 
 		c.JSON(http.StatusCreated, gin.H{

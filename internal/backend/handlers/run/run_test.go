@@ -20,6 +20,7 @@ import (
 	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
+	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -94,12 +95,12 @@ func (m *mockSolutionRepo) ListByRunID(_ context.Context, runID uuid.UUID) ([]so
 	return m.byRun[runID], nil
 }
 
-type mockEnqueuer struct {
-	queued []uuid.UUID
+type mockDispatcher struct {
+	submitted []runner.Task
 }
 
-func (m *mockEnqueuer) Enqueue(id uuid.UUID) {
-	m.queued = append(m.queued, id)
+func (m *mockDispatcher) Submit(task runner.Task) {
+	m.submitted = append(m.submitted, task)
 }
 
 func TestRunHandlersLifecycle(t *testing.T) {
@@ -133,12 +134,12 @@ func TestRunHandlersLifecycle(t *testing.T) {
 	}
 	runRepo := &mockRunRepo{items: make(map[uuid.UUID]runrepo.Record)}
 	solRepo := &mockSolutionRepo{byRun: make(map[uuid.UUID][]solutionrepo.Record)}
-	enqueuer := &mockEnqueuer{}
+	dispatcher := &mockDispatcher{}
 	logger := zap.NewNop()
 
 	router := gin.New()
 	g := router.Group("/api/v1/runs")
-	g.POST("", NewCreateHandler(probRepo, solverRepo, runRepo, reg, enqueuer, logger))
+	g.POST("", NewCreateHandler(probRepo, solverRepo, runRepo, reg, dispatcher, logger))
 	g.GET("", NewListHandler(runRepo, logger))
 	g.GET("/:id", NewGetHandler(runRepo, solRepo, logger))
 	g.DELETE("/:id", NewDeleteHandler(runRepo, logger))
@@ -172,8 +173,8 @@ func TestRunHandlersLifecycle(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		createdID = resp.ID
 		assert.Equal(t, string(runrepo.StatusPending), resp.Status)
-		require.Len(t, enqueuer.queued, 1)
-		assert.Equal(t, createdID, enqueuer.queued[0].String())
+		require.Len(t, dispatcher.submitted, 1)
+		assert.Equal(t, createdID, dispatcher.submitted[0].ID.String())
 	})
 
 	t.Run("get returns run and solutions", func(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
+	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -33,8 +34,8 @@ type builderLookup interface {
 	Get(key core.SolverMeta) (builders.Builder, bool)
 }
 
-type runEnqueuer interface {
-	Enqueue(runID uuid.UUID)
+type runDispatcher interface {
+	Submit(task runner.Task)
 }
 
 type createRunRequest struct {
@@ -47,7 +48,7 @@ func NewCreateHandler(
 	solverRepo solverReader,
 	runRepo runCreator,
 	reg builderLookup,
-	enqueuer runEnqueuer,
+	dispatcher runDispatcher,
 	logger *zap.Logger,
 ) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -71,7 +72,8 @@ func NewCreateHandler(
 
 		ctx := c.Request.Context()
 
-		if _, err := problemRepo.GetByID(ctx, problemID); err != nil {
+		probRec, err := problemRepo.GetByID(ctx, problemID)
+		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "problem not found", nil)
 				return
@@ -112,7 +114,16 @@ func NewCreateHandler(
 			return
 		}
 
-		enqueuer.Enqueue(runID)
+		p := probRec.Problem
+		dispatcher.Submit(runner.Task{
+			ID:      runID,
+			Problem: &p,
+			Solver: runner.SolverSpec{
+				Meta:   key,
+				Name:   solverRec.Name,
+				Params: solverRec.Params,
+			},
+		})
 
 		c.JSON(http.StatusCreated, gin.H{
 			"id":     runID,

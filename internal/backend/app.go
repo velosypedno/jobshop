@@ -27,7 +27,7 @@ import (
 	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
-	"github.com/velosypedno/jobshop/internal/backend/runner"
+	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -100,11 +100,11 @@ const (
 )
 
 type App struct {
-	cfg    *Config
-	DB     *sql.DB
-	API    *http.Server
-	Runner *runner.Runner
-	l      *zap.Logger
+	cfg        *Config
+	DB         *sql.DB
+	API        *http.Server
+	RunService *runservice.Service
+	l          *zap.Logger
 }
 
 func New(cfg *Config, l *zap.Logger) *App {
@@ -116,12 +116,6 @@ func New(cfg *Config, l *zap.Logger) *App {
 
 func (a *App) Run(ctx context.Context) error {
 	var err error
-
-	// runner (wait for in-flight workers before closing DB)
-	if a.Runner != nil {
-		a.Runner.Wait()
-		a.l.Info("Solver runner shutdown successfully")
-	}
 
 	// db
 	a.DB, err = sql.Open(a.cfg.DB.Driver, a.cfg.DB.DSN())
@@ -144,8 +138,8 @@ func (a *App) Run(ctx context.Context) error {
 	runRepo := runrepo.New(a.DB)
 	solutionRepo := solutionrepo.New(a.DB)
 
-	// background worker queue
-	a.Runner = runner.New(
+	// background run coordinator & worker pool
+	a.RunService = runservice.New(
 		a.cfg.Runner.Workers,
 		runRepo,
 		problemRepo,
@@ -154,8 +148,8 @@ func (a *App) Run(ctx context.Context) error {
 		solverRegistry,
 		a.l,
 	)
-	if err := a.Runner.Start(ctx); err != nil {
-		return fmt.Errorf("start solver runner: %w", err)
+	if err := a.RunService.Start(ctx); err != nil {
+		return fmt.Errorf("start run service: %w", err)
 	}
 
 	// api
@@ -209,10 +203,10 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 		}
 	}
 
-	// runner (wait for in-flight workers before closing DB)
-	if a.Runner != nil {
-		a.Runner.Wait()
-		a.l.Info("Solver runner shutdown successfully")
+	// run service (wait for in-flight workers before closing DB)
+	if a.RunService != nil {
+		a.RunService.Wait()
+		a.l.Info("Run service shutdown successfully")
 	}
 
 	// db
@@ -295,7 +289,7 @@ func (a *App) setupRouter(
 
 		batches := v1.Group("/batches")
 		{
-			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runRepo, solverRegistry, a.Runner, a.l))
+			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runRepo, solverRegistry, a.RunService, a.l))
 			batches.GET("", batchhandlers.NewListHandler(batchRepo, a.l))
 			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, runRepo, a.l))
 			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchRepo, a.l))
@@ -304,7 +298,7 @@ func (a *App) setupRouter(
 
 		runs := v1.Group("/runs")
 		{
-			runs.POST("", runhandlers.NewCreateHandler(problemRepo, solverRepo, runRepo, solverRegistry, a.Runner, a.l))
+			runs.POST("", runhandlers.NewCreateHandler(problemRepo, solverRepo, runRepo, solverRegistry, a.RunService, a.l))
 			runs.GET("", runhandlers.NewListHandler(runRepo, a.l))
 			runs.GET("/:id", runhandlers.NewGetHandler(runRepo, solutionRepo, a.l))
 			runs.DELETE("/:id", runhandlers.NewDeleteHandler(runRepo, a.l))

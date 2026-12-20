@@ -19,6 +19,7 @@ import (
 	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
+	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -149,9 +150,9 @@ func (m *mockRunRepo) List(_ context.Context, filter runrepo.Filter) ([]runrepo.
 	return out, len(out), nil
 }
 
-type mockEnqueuer struct{ queued []uuid.UUID }
+type mockDispatcher struct{ submitted []runner.Task }
 
-func (m *mockEnqueuer) Enqueue(id uuid.UUID) { m.queued = append(m.queued, id) }
+func (m *mockDispatcher) Submit(task runner.Task) { m.submitted = append(m.submitted, task) }
 
 func TestBatchHandlersLifecycle(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -171,12 +172,12 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 	}}
 	runRepo := &mockRunRepo{items: make(map[uuid.UUID]runrepo.Record)}
 	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]batchrepo.Record), runs: runRepo}
-	enqueuer := &mockEnqueuer{}
+	dispatcher := &mockDispatcher{}
 	logger := zap.NewNop()
 
 	router := gin.New()
 	g := router.Group("/api/v1/batches")
-	g.POST("", NewCreateHandler(probRepo, solverRepo, batchRepo, runRepo, reg, enqueuer, logger))
+	g.POST("", NewCreateHandler(probRepo, solverRepo, batchRepo, runRepo, reg, dispatcher, logger))
 	g.GET("", NewListHandler(batchRepo, logger))
 	g.GET("/:id", NewGetHandler(batchRepo, runRepo, logger))
 	g.PATCH("/:id", NewUpdateMetadataHandler(batchRepo, logger))
@@ -207,7 +208,7 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		batchID = resp.ID
 		assert.Equal(t, 8, resp.RunsCount)
 		assert.Equal(t, string(BatchStatusPending), resp.Status)
-		assert.Len(t, enqueuer.queued, 8)
+		assert.Len(t, dispatcher.submitted, 8)
 	})
 
 	t.Run("get batch returns counts and runs", func(t *testing.T) {
