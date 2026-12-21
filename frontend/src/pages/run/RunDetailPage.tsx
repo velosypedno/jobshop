@@ -276,6 +276,12 @@ export function RunDetailPage() {
                   solution={run.solutions[Math.min(selectedSolIdx, run.solutions.length - 1)]}
                   runtimeMs={run.runtime_ms}
                   problemData={problem?.problem ?? null}
+                  chartTitle={
+                    problem?.name && solver?.name
+                      ? `${problem.name} — ${solver.name}`
+                      : `Run ${run.id.slice(0, 8)} — Solution Gantt`
+                  }
+                  chartFileNameBase={`gantt-${problem?.name || run.id.slice(0, 8)}-${solver?.name || 'solver'}`}
                 />
               </Box>
             )}

@@ -19,15 +19,19 @@ import {
 import CodeIcon from '@mui/icons-material/Code'
 import SearchIcon from '@mui/icons-material/Search'
 import TableRowsIcon from '@mui/icons-material/TableRows'
+import ViewTimelineIcon from '@mui/icons-material/ViewTimeline'
 import type { ProblemData, SolutionItem } from '../../types'
 import { getMachineBackgroundColor, getMachineColor } from '../../utils/colorUtils'
 import { CopyButton } from '../common/CommonComponents'
+import { GanttChart } from './gantt/GanttChart'
 import { formatRuntimeMs, formatSecondsDisplay } from './StatusChips'
 
 interface SolutionViewerProps {
   solution: SolutionItem
   runtimeMs?: number | null
   problemData?: ProblemData | null
+  chartTitle?: string
+  chartFileNameBase?: string
 }
 
 interface ScheduleRow {
@@ -71,8 +75,14 @@ function MetricCard({ label, value, color }: { label: string; value: string | nu
   )
 }
 
-export function SolutionViewer({ solution, runtimeMs, problemData }: SolutionViewerProps) {
-  const [viewMode, setViewMode] = useState<'table' | 'json'>('table')
+export function SolutionViewer({
+  solution,
+  runtimeMs,
+  problemData,
+  chartTitle,
+  chartFileNameBase,
+}: SolutionViewerProps) {
+  const [viewMode, setViewMode] = useState<'gantt' | 'table' | 'json'>('gantt')
   const [search, setSearch] = useState('')
   const [machineFilter, setMachineFilter] = useState<string>('all')
 
@@ -159,7 +169,9 @@ export function SolutionViewer({ solution, runtimeMs, problemData }: SolutionVie
       {/* Toolbar */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
         <Typography sx={{ fontSize: '15px', fontWeight: 600, color: '#202124' }}>
-          Schedule ({filteredRows.length} / {rows.length} operations)
+          {viewMode === 'table'
+            ? `Schedule (${filteredRows.length} / ${rows.length} operations)`
+            : `Schedule (${rows.length} operations)`}
         </Typography>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -170,6 +182,10 @@ export function SolutionViewer({ solution, runtimeMs, problemData }: SolutionVie
             value={viewMode}
             onChange={(_, val) => val && setViewMode(val)}
           >
+            <ToggleButton value="gantt" sx={{ textTransform: 'none', px: '10px', py: '4px', fontSize: '12px', gap: '4px' }}>
+              <ViewTimelineIcon sx={{ fontSize: '15px' }} />
+              Gantt Chart
+            </ToggleButton>
             <ToggleButton value="table" sx={{ textTransform: 'none', px: '10px', py: '4px', fontSize: '12px', gap: '4px' }}>
               <TableRowsIcon sx={{ fontSize: '15px' }} />
               Schedule Table
@@ -182,7 +198,15 @@ export function SolutionViewer({ solution, runtimeMs, problemData }: SolutionVie
         </Box>
       </Box>
 
-      {viewMode === 'json' ? (
+      {viewMode === 'gantt' ? (
+        <GanttChart
+          key={solution.id}
+          solution={solution}
+          problemData={problemData}
+          title={chartTitle}
+          fileNameBase={chartFileNameBase}
+        />
+      ) : viewMode === 'json' ? (
         <Box
           component="pre"
           sx={{
