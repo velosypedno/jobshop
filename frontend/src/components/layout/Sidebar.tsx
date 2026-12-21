@@ -77,7 +77,11 @@ function isRouteActive(pathname: string, item: NavItem): boolean {
     return pathname === '/configs' || (pathname.startsWith('/configs/') && pathname !== '/configs/new')
   }
   if (item.to === '/runs') {
-    return pathname.startsWith('/runs') || pathname.startsWith('/batches')
+    return (
+      pathname.startsWith('/runs') ||
+      pathname.startsWith('/run-sets') ||
+      pathname.startsWith('/batches')
+    )
   }
   return pathname.startsWith(item.to)
 }

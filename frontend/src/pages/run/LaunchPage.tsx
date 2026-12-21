@@ -16,8 +16,9 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material'
-import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import LayersIcon from '@mui/icons-material/Layers'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SearchIcon from '@mui/icons-material/Search'
 import { PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
@@ -25,12 +26,13 @@ import { useToast } from '../../components/common/ToastContext'
 import { getFamilyStyle } from '../../components/solver/familyMeta'
 import { fetchProblems } from '../../api/problems'
 import { fetchSolvers } from '../../api/solvers'
-import { createRun } from '../../api/runs'
+import { createRunSet } from '../../api/runSets'
 import { createBatch } from '../../api/batches'
 import { ApiError, toApiError } from '../../api/errors'
 import type { ProblemItem, SolverItem } from '../../types'
 
-const MAX_BATCH_RUNS = 1000
+const MAX_RUNS = 1000
+const RUNS_COUNT_PRESETS = [1, 5, 10, 30, 50]
 
 export function LaunchPage() {
   const navigate = useNavigate()
@@ -39,9 +41,9 @@ export function LaunchPage() {
 
   const preselectedProblem = searchParams.get('problem') || ''
   const preselectedSolver = searchParams.get('solver') || ''
-  const initialMode = searchParams.get('mode') === 'batch' ? 'batch' : 'single'
+  const initialMode = searchParams.get('mode') === 'batch' ? 'batch' : 'run-set'
 
-  const [mode, setMode] = useState<'single' | 'batch'>(initialMode)
+  const [mode, setMode] = useState<'run-set' | 'batch'>(initialMode)
   const [problems, setProblems] = useState<ProblemItem[]>([])
   const [solvers, setSolvers] = useState<SolverItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -49,9 +51,12 @@ export function LaunchPage() {
   const [submitError, setSubmitError] = useState<ApiError | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // Single Run state
+  // Run Set state
   const [singleProblemId, setSingleProblemId] = useState(preselectedProblem)
   const [singleSolverId, setSingleSolverId] = useState(preselectedSolver)
+  const [runSetCount, setRunSetCount] = useState(1)
+  const [runSetName, setRunSetName] = useState('')
+  const [runSetDescription, setRunSetDescription] = useState('')
 
   // Batch Matrix state
   const [batchName, setBatchName] = useState('')
@@ -134,21 +139,29 @@ export function LaunchPage() {
     })
   }
 
-  const totalBatchRuns = selectedProblemIds.size * selectedSolverIds.size * Math.max(1, runsPerPair)
+  const totalRunSetsInBatch = selectedProblemIds.size * selectedSolverIds.size
+  const totalBatchRuns = totalRunSetsInBatch * Math.max(1, runsPerPair)
 
-  const handleLaunchSingle = async () => {
+  const handleLaunchRunSet = async () => {
     if (!singleProblemId || !singleSolverId) {
       setSubmitError(new ApiError(400, null, 'Select both a problem and a solver.'))
       return
     }
+    const count = Math.max(1, Math.min(MAX_RUNS, runSetCount))
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const res = await createRun({ problem_id: singleProblemId, solver_id: singleSolverId })
-      showToast('Run queued for execution', 'success')
-      navigate(`/runs/${res.id}`)
+      const res = await createRunSet({
+        problem_id: singleProblemId,
+        solver_id: singleSolverId,
+        runs_count: count,
+        name: runSetName.trim() || null,
+        description: runSetDescription.trim() || null,
+      })
+      showToast(`Run set queued (${res.runs_count} ${res.runs_count === 1 ? 'run' : 'runs'})`, 'success')
+      navigate(`/run-sets/${res.id}`)
     } catch (err) {
-      setSubmitError(toApiError(err, 'Failed to launch run'))
+      setSubmitError(toApiError(err, 'Failed to launch run set'))
     } finally {
       setSubmitting(false)
     }
@@ -164,8 +177,8 @@ export function LaunchPage() {
       setSubmitError(new ApiError(400, null, 'Select at least one problem and one solver.'))
       return
     }
-    if (totalBatchRuns > MAX_BATCH_RUNS) {
-      setSubmitError(new ApiError(400, null, `Batch exceeds maximum of ${MAX_BATCH_RUNS} runs.`))
+    if (totalBatchRuns > MAX_RUNS) {
+      setSubmitError(new ApiError(400, null, `Batch exceeds maximum of ${MAX_RUNS} runs.`))
       return
     }
 
@@ -179,7 +192,7 @@ export function LaunchPage() {
         solver_ids: Array.from(selectedSolverIds),
         runs_per_pair: Math.max(1, runsPerPair),
       })
-      showToast(`Batch queued (${res.runs_count} runs)`, 'success')
+      showToast(`Batch queued (${res.run_sets_count} run sets, ${res.runs_count} runs)`, 'success')
       navigate(`/batches/${res.id}`)
     } catch (err) {
       setSubmitError(toApiError(err, 'Failed to launch batch'))
@@ -191,8 +204,8 @@ export function LaunchPage() {
   return (
     <PageShell>
       <PageHeader
-        title={mode === 'batch' ? 'Launch Experiment Batch' : 'Launch Single Run'}
-        subtitle="Queue scheduling runs asynchronously on the backend worker pool."
+        title={mode === 'batch' ? 'Launch Experiment Batch' : 'Launch Run Set'}
+        subtitle="Queue single or repeated stochastic runs asynchronously on the backend worker pool."
         onBack={() => navigate('/runs')}
         backLabel="← Back to Runs & Solutions"
         action={
@@ -208,9 +221,9 @@ export function LaunchPage() {
             }}
             sx={{ backgroundColor: '#ffffff' }}
           >
-            <ToggleButton value="single" sx={{ textTransform: 'none', px: '14px', gap: '6px', fontWeight: 600 }}>
-              <PlayArrowIcon sx={{ fontSize: '17px' }} />
-              Single Run (1×1)
+            <ToggleButton value="run-set" sx={{ textTransform: 'none', px: '14px', gap: '6px', fontWeight: 600 }}>
+              <AssessmentOutlinedIcon sx={{ fontSize: '17px' }} />
+              Run Set (1×1 × K)
             </ToggleButton>
             <ToggleButton value="batch" sx={{ textTransform: 'none', px: '14px', gap: '6px', fontWeight: 600 }}>
               <LayersIcon sx={{ fontSize: '17px' }} />
@@ -231,10 +244,13 @@ export function LaunchPage() {
         </SectionCard>
       ) : problems.length === 0 || runnableSolvers.length === 0 ? (
         <Alert severity="warning" sx={{ borderRadius: '10px' }}>
-          You need at least one <strong>Problem</strong> and one available <strong>Solver</strong> before launching a run.
+          You need at least one <strong>Problem</strong> and one available <strong>Solver</strong> before launching runs.
         </Alert>
-      ) : mode === 'single' ? (
-        <SectionCard title="Single Run Configuration" subtitle="Run one solver on one problem and inspect the resulting schedule.">
+      ) : mode === 'run-set' ? (
+        <SectionCard
+          title="Run Set Configuration"
+          subtitle="Run one solver on one problem 1 or more times to collect statistical makespan metrics (best, median, mean, worst)."
+        >
           <Box
             sx={{
               display: 'grid',
@@ -306,12 +322,72 @@ export function LaunchPage() {
             </Box>
           </Box>
 
+          {/* Repetitions & optional metadata */}
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '220px 1fr 1.2fr' },
+              gap: '14px',
+              alignItems: 'start',
+            }}
+          >
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <TextField
+                size="small"
+                type="number"
+                label="Runs Count"
+                value={runSetCount}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value, 10)
+                  setRunSetCount(Number.isNaN(v) ? 1 : Math.max(1, Math.min(MAX_RUNS, v)))
+                }}
+                slotProps={{ htmlInput: { min: 1, max: MAX_RUNS } }}
+              />
+              <Box sx={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                {RUNS_COUNT_PRESETS.map((preset) => (
+                  <Chip
+                    key={preset}
+                    label={`×${preset}`}
+                    size="small"
+                    clickable
+                    onClick={() => setRunSetCount(preset)}
+                    sx={{
+                      height: '20px',
+                      fontSize: '11px',
+                      fontFamily: 'monospace',
+                      fontWeight: 600,
+                      borderRadius: '4px',
+                      backgroundColor: runSetCount === preset ? '#e8f5e9' : '#f1f3f4',
+                      color: runSetCount === preset ? '#2e7d32' : '#5f6368',
+                      border: runSetCount === preset ? '1px solid #a8dab5' : '1px solid transparent',
+                    }}
+                  />
+                ))}
+              </Box>
+            </Box>
+
+            <TextField
+              size="small"
+              label="Name (optional)"
+              placeholder="e.g. SA 30-run variance test"
+              value={runSetName}
+              onChange={(e) => setRunSetName(e.target.value)}
+            />
+            <TextField
+              size="small"
+              label="Description (optional)"
+              placeholder="Optional notes..."
+              value={runSetDescription}
+              onChange={(e) => setRunSetDescription(e.target.value)}
+            />
+          </Box>
+
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: '8px' }}>
             <Button
               variant="contained"
               disabled={submitting || !singleProblemId || !singleSolverId}
               startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />}
-              onClick={handleLaunchSingle}
+              onClick={handleLaunchRunSet}
               sx={{
                 backgroundColor: '#2e7d32',
                 '&:hover': { backgroundColor: '#1b5e20' },
@@ -322,7 +398,7 @@ export function LaunchPage() {
                 boxShadow: 'none',
               }}
             >
-              Launch Run
+              Launch Run Set ({runSetCount} {runSetCount === 1 ? 'run' : 'runs'})
             </Button>
           </Box>
         </SectionCard>
@@ -360,9 +436,9 @@ export function LaunchPage() {
                 value={runsPerPair}
                 onChange={(e) => {
                   const v = parseInt(e.target.value, 10)
-                  setRunsPerPair(Number.isNaN(v) ? 1 : Math.max(1, Math.min(50, v)))
+                  setRunsPerPair(Number.isNaN(v) ? 1 : Math.max(1, Math.min(100, v)))
                 }}
-                slotProps={{ htmlInput: { min: 1, max: 50 } }}
+                slotProps={{ htmlInput: { min: 1, max: 100 } }}
               />
             </Box>
           </SectionCard>
@@ -582,9 +658,10 @@ export function LaunchPage() {
                   Cartesian Matrix Preview
                 </Typography>
                 <Typography sx={{ fontSize: '13px', color: '#5f6368', fontFamily: 'monospace' }}>
-                  {selectedProblemIds.size} problems × {selectedSolverIds.size} solvers × {runsPerPair}{' '}
-                  {runsPerPair === 1 ? 'run' : 'runs'}/pair ={' '}
-                  <strong style={{ color: totalBatchRuns > MAX_BATCH_RUNS ? '#d93025' : '#2e7d32' }}>
+                  {selectedProblemIds.size} problems × {selectedSolverIds.size} solvers ={' '}
+                  <strong>{totalRunSetsInBatch} run sets</strong> × {runsPerPair}{' '}
+                  {runsPerPair === 1 ? 'run' : 'runs'} ={' '}
+                  <strong style={{ color: totalBatchRuns > MAX_RUNS ? '#d93025' : '#2e7d32' }}>
                     {totalBatchRuns} total runs
                   </strong>
                 </Typography>
@@ -598,7 +675,7 @@ export function LaunchPage() {
                   submitting ||
                   !batchName.trim() ||
                   totalBatchRuns === 0 ||
-                  totalBatchRuns > MAX_BATCH_RUNS
+                  totalBatchRuns > MAX_RUNS
                 }
                 startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />}
                 onClick={handleLaunchBatch}
@@ -613,7 +690,7 @@ export function LaunchPage() {
                   boxShadow: 'none',
                 }}
               >
-                Launch Batch ({totalBatchRuns} runs)
+                Launch Batch ({totalRunSetsInBatch} sets / {totalBatchRuns} runs)
               </Button>
             </Box>
           </SectionCard>

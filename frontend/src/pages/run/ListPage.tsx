@@ -12,22 +12,26 @@ import {
   Tabs,
   TextField,
 } from '@mui/material'
+import AccountTreeIcon from '@mui/icons-material/AccountTree'
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
+import LayersIcon from '@mui/icons-material/Layers'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import SearchIcon from '@mui/icons-material/Search'
-import LayersIcon from '@mui/icons-material/Layers'
-import AccountTreeIcon from '@mui/icons-material/AccountTree'
 import { ConfirmModal, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
-import { RunsTable } from '../../components/run/RunsTable'
 import { BatchesTable } from '../../components/run/BatchesTable'
+import { RunSetsTable } from '../../components/run/RunSetsTable'
+import { RunsTable } from '../../components/run/RunsTable'
 import {
   LivePollingIndicator,
+  isAggregateActive,
   isBatchActive,
   isRunActive,
 } from '../../components/run/StatusChips'
-import { deleteRun, fetchRunsPage } from '../../api/runs'
 import { deleteBatch, fetchBatchesPage } from '../../api/batches'
+import { deleteRunSet, fetchRunSetsPage } from '../../api/runSets'
+import { deleteRun, fetchRunsPage } from '../../api/runs'
 import { fetchProblems } from '../../api/problems'
 import { fetchSolvers } from '../../api/solvers'
 import { ApiError, toApiError } from '../../api/errors'
@@ -36,22 +40,29 @@ import {
   type BatchItem,
   type ProblemItem,
   type RunItem,
+  type RunSetItem,
   type SolverItem,
 } from '../../types'
+
+type ListTab = 'run-sets' | 'batches' | 'runs'
 
 export function ListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { showToast } = useToast()
 
-  const activeTab = searchParams.get('tab') === 'batches' ? 'batches' : 'runs'
+  const rawTab = searchParams.get('tab')
+  const activeTab: ListTab =
+    rawTab === 'batches' ? 'batches' : rawTab === 'runs' ? 'runs' : 'run-sets'
 
-  // Runs state
-  const [runs, setRuns] = useState<RunItem[]>([])
-  const [runsTotal, setRunsTotal] = useState(0)
-  const [runsPage, setRunsPage] = useState(0)
-  const [runsPerPage, setRunsPerPage] = useState(20)
-  const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [loadingRuns, setLoadingRuns] = useState(true)
+  // Run Sets state
+  const [runSets, setRunSets] = useState<RunSetItem[]>([])
+  const [runSetsTotal, setRunSetsTotal] = useState(0)
+  const [runSetsPage, setRunSetsPage] = useState(0)
+  const [runSetsPerPage, setRunSetsPerPage] = useState(20)
+  const [runSetQuery, setRunSetQuery] = useState('')
+  const [debouncedRunSetQuery, setDebouncedRunSetQuery] = useState('')
+  const [runSetScope, setRunSetScope] = useState<'all' | 'standalone' | 'batched'>('all')
+  const [loadingRunSets, setLoadingRunSets] = useState(true)
 
   // Batches state
   const [batches, setBatches] = useState<BatchItem[]>([])
@@ -62,13 +73,30 @@ export function ListPage() {
   const [debouncedBatchQuery, setDebouncedBatchQuery] = useState('')
   const [loadingBatches, setLoadingBatches] = useState(true)
 
-  // Lookup maps for human-readable names
+  // All Runs state
+  const [runs, setRuns] = useState<RunItem[]>([])
+  const [runsTotal, setRunsTotal] = useState(0)
+  const [runsPage, setRunsPage] = useState(0)
+  const [runsPerPage, setRunsPerPage] = useState(20)
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [loadingRuns, setLoadingRuns] = useState(true)
+
+  // Lookup maps
   const [problems, setProblems] = useState<ProblemItem[]>([])
   const [solvers, setSolvers] = useState<SolverItem[]>([])
 
   const [error, setError] = useState<ApiError | null>(null)
-  const [deleteRunTarget, setDeleteRunTarget] = useState<RunItem | null>(null)
+  const [deleteRunSetTarget, setDeleteRunSetTarget] = useState<RunSetItem | null>(null)
   const [deleteBatchTarget, setDeleteBatchTarget] = useState<BatchItem | null>(null)
+  const [deleteRunTarget, setDeleteRunTarget] = useState<RunItem | null>(null)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedRunSetQuery(runSetQuery)
+      setRunSetsPage(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [runSetQuery])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -88,25 +116,31 @@ export function ListPage() {
     })
   }, [])
 
-  const loadRuns = useCallback(
+  const loadRunSets = useCallback(
     async (silent = false) => {
-      if (!silent) setLoadingRuns(true)
+      if (!silent) setLoadingRunSets(true)
       try {
-        const res = await fetchRunsPage({
-          status: statusFilter,
-          limit: runsPerPage,
-          offset: runsPage * runsPerPage,
+        const res = await fetchRunSetsPage({
+          q: debouncedRunSetQuery,
+          standalone:
+            runSetScope === 'standalone'
+              ? true
+              : runSetScope === 'batched'
+                ? false
+                : undefined,
+          limit: runSetsPerPage,
+          offset: runSetsPage * runSetsPerPage,
         })
-        setRuns(res.items)
-        setRunsTotal(res.total)
+        setRunSets(res.items)
+        setRunSetsTotal(res.total)
         setError(null)
       } catch (err) {
-        if (!silent) setError(toApiError(err, 'Failed to load runs'))
+        if (!silent) setError(toApiError(err, 'Failed to load run sets'))
       } finally {
-        if (!silent) setLoadingRuns(false)
+        if (!silent) setLoadingRunSets(false)
       }
     },
-    [statusFilter, runsPerPage, runsPage],
+    [debouncedRunSetQuery, runSetScope, runSetsPerPage, runSetsPage],
   )
 
   const loadBatches = useCallback(
@@ -130,33 +164,54 @@ export function ListPage() {
     [debouncedBatchQuery, batchesPerPage, batchesPage],
   )
 
+  const loadRuns = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoadingRuns(true)
+      try {
+        const res = await fetchRunsPage({
+          status: statusFilter,
+          limit: runsPerPage,
+          offset: runsPage * runsPerPage,
+        })
+        setRuns(res.items)
+        setRunsTotal(res.total)
+        setError(null)
+      } catch (err) {
+        if (!silent) setError(toApiError(err, 'Failed to load runs'))
+      } finally {
+        if (!silent) setLoadingRuns(false)
+      }
+    },
+    [statusFilter, runsPerPage, runsPage],
+  )
+
   useEffect(() => {
-    loadRuns()
-  }, [loadRuns])
+    loadRunSets()
+  }, [loadRunSets])
 
   useEffect(() => {
     loadBatches()
   }, [loadBatches])
 
-  const hasActiveItems = useMemo(() => {
-    if (activeTab === 'runs') {
-      return runs.some((r) => isRunActive(r.status))
-    }
-    return batches.some((b) => isBatchActive(b.status))
-  }, [activeTab, runs, batches])
+  useEffect(() => {
+    loadRuns()
+  }, [loadRuns])
 
-  // Smart 5-second polling while any item is pending or running
+  const hasActiveItems = useMemo(() => {
+    if (activeTab === 'run-sets') return runSets.some((rs) => isAggregateActive(rs.status))
+    if (activeTab === 'batches') return batches.some((b) => isBatchActive(b.status))
+    return runs.some((r) => isRunActive(r.status))
+  }, [activeTab, runSets, batches, runs])
+
   useEffect(() => {
     if (!hasActiveItems) return
     const timer = window.setInterval(() => {
-      if (activeTab === 'runs') {
-        loadRuns(true)
-      } else {
-        loadBatches(true)
-      }
+      if (activeTab === 'run-sets') loadRunSets(true)
+      else if (activeTab === 'batches') loadBatches(true)
+      else loadRuns(true)
     }, 5000)
     return () => window.clearInterval(timer)
-  }, [hasActiveItems, activeTab, loadRuns, loadBatches])
+  }, [hasActiveItems, activeTab, loadRunSets, loadBatches, loadRuns])
 
   const problemNameById = useMemo(() => {
     const map: Record<string, string> = {}
@@ -178,25 +233,24 @@ export function ListPage() {
     return map
   }, [batches])
 
-  const handleTabChange = (_: React.SyntheticEvent, next: 'runs' | 'batches') => {
-    if (next === 'batches') {
-      setSearchParams({ tab: 'batches' }, { replace: true })
-    } else {
+  const handleTabChange = (_: React.SyntheticEvent, next: ListTab) => {
+    if (next === 'run-sets') {
       setSearchParams({}, { replace: true })
+    } else {
+      setSearchParams({ tab: next }, { replace: true })
     }
   }
 
-  const handleDeleteRun = async () => {
-    if (!deleteRunTarget) return
-    const target = deleteRunTarget
-    setDeleteRunTarget(null)
+  const handleDeleteRunSet = async () => {
+    if (!deleteRunSetTarget) return
+    const target = deleteRunSetTarget
+    setDeleteRunSetTarget(null)
     try {
-      await deleteRun(target.id)
-      await loadRuns()
-      await loadBatches(true)
-      showToast('Run deleted', 'success')
+      await deleteRunSet(target.id)
+      await Promise.all([loadRunSets(), loadBatches(true), loadRuns(true)])
+      showToast('Run set deleted', 'success')
     } catch (err) {
-      setError(toApiError(err, 'Failed to delete run'))
+      setError(toApiError(err, 'Failed to delete run set'))
     }
   }
 
@@ -206,11 +260,23 @@ export function ListPage() {
     setDeleteBatchTarget(null)
     try {
       await deleteBatch(target.id)
-      await loadBatches()
-      await loadRuns(true)
+      await Promise.all([loadBatches(), loadRunSets(true), loadRuns(true)])
       showToast(`Batch "${target.name}" deleted`, 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete batch'))
+    }
+  }
+
+  const handleDeleteRun = async () => {
+    if (!deleteRunTarget) return
+    const target = deleteRunTarget
+    setDeleteRunTarget(null)
+    try {
+      await deleteRun(target.id)
+      await Promise.all([loadRuns(), loadRunSets(true), loadBatches(true)])
+      showToast('Run deleted', 'success')
+    } catch (err) {
+      setError(toApiError(err, 'Failed to delete run'))
     }
   }
 
@@ -218,14 +284,15 @@ export function ListPage() {
     <PageShell>
       <PageHeader
         title="Runs & Solutions"
-        subtitle="Launch single runs or N×M experiment batches and inspect generated schedules."
+        subtitle="Launch single/repeated Run Sets or N×M experiment Batches and inspect statistical results."
         action={
           <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <LivePollingIndicator
               active={hasActiveItems}
               onRefresh={() => {
-                loadRuns()
+                loadRunSets()
                 loadBatches()
+                loadRuns()
               }}
             />
             <Button
@@ -244,7 +311,7 @@ export function ListPage() {
                 boxShadow: 'none',
               }}
             >
-              Launch Run / Batch
+              Launch Run Set / Batch
             </Button>
           </Box>
         }
@@ -270,10 +337,10 @@ export function ListPage() {
             }}
           >
             <Tab
-              value="runs"
-              icon={<AccountTreeIcon sx={{ fontSize: '18px' }} />}
+              value="run-sets"
+              icon={<AssessmentOutlinedIcon sx={{ fontSize: '18px' }} />}
               iconPosition="start"
-              label={`Runs (${runsTotal})`}
+              label={`Run Sets (${runSetsTotal})`}
             />
             <Tab
               value="batches"
@@ -281,64 +348,84 @@ export function ListPage() {
               iconPosition="start"
               label={`Batches (${batchesTotal})`}
             />
+            <Tab
+              value="runs"
+              icon={<AccountTreeIcon sx={{ fontSize: '18px' }} />}
+              iconPosition="start"
+              label={`All Runs (${runsTotal})`}
+            />
           </Tabs>
         </Box>
 
-        {activeTab === 'runs' ? (
+        {activeTab === 'run-sets' ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <TextField
+                size="small"
+                placeholder="Search run sets by name, description, or ID..."
+                value={runSetQuery}
+                onChange={(e) => setRunSetQuery(e.target.value)}
+                sx={{ flex: 1, minWidth: '240px', maxWidth: '420px', backgroundColor: '#ffffff' }}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon sx={{ fontSize: '18px', color: '#80868b' }} />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
               <Select
                 size="small"
-                value={statusFilter}
+                value={runSetScope}
                 onChange={(e) => {
-                  setStatusFilter(e.target.value)
-                  setRunsPage(0)
+                  setRunSetScope(e.target.value as 'all' | 'standalone' | 'batched')
+                  setRunSetsPage(0)
                 }}
                 sx={{ minWidth: '180px', backgroundColor: '#ffffff', fontSize: '13px' }}
               >
-                <MenuItem value="all">All Statuses</MenuItem>
-                <MenuItem value={RunStatus.PENDING}>Pending</MenuItem>
-                <MenuItem value={RunStatus.RUNNING}>Running</MenuItem>
-                <MenuItem value={RunStatus.COMPLETED}>Completed</MenuItem>
-                <MenuItem value={RunStatus.FAILED}>Failed</MenuItem>
+                <MenuItem value="all">All Run Sets</MenuItem>
+                <MenuItem value="standalone">Standalone Only</MenuItem>
+                <MenuItem value="batched">Inside Batches</MenuItem>
               </Select>
             </Box>
 
-            {loadingRuns ? (
+            {loadingRunSets ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
                 <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
               </Box>
             ) : (
-              <RunsTable
-                runs={runs}
+              <RunSetsTable
+                runSets={runSets}
                 problemNameById={problemNameById}
                 solverById={solverById}
                 batchNameById={batchNameById}
                 emptyMessage={
-                  statusFilter !== 'all'
-                    ? `No runs with status "${statusFilter}".`
-                    : 'No runs executed yet. Click "Launch Run / Batch" to start solving a problem.'
+                  debouncedRunSetQuery || runSetScope !== 'all'
+                    ? 'No run sets match your filters.'
+                    : 'No run sets launched yet. Click "Launch Run Set / Batch" to start solving.'
                 }
-                onDelete={setDeleteRunTarget}
+                onDelete={setDeleteRunSetTarget}
               />
             )}
 
-            {runsTotal > 0 && (
+            {runSetsTotal > 0 && (
               <TablePagination
                 component="div"
-                count={runsTotal}
-                page={runsPage}
-                onPageChange={(_, next) => setRunsPage(next)}
-                rowsPerPage={runsPerPage}
+                count={runSetsTotal}
+                page={runSetsPage}
+                onPageChange={(_, next) => setRunSetsPage(next)}
+                rowsPerPage={runSetsPerPage}
                 onRowsPerPageChange={(e) => {
-                  setRunsPerPage(parseInt(e.target.value, 10))
-                  setRunsPage(0)
+                  setRunSetsPerPage(parseInt(e.target.value, 10))
+                  setRunSetsPage(0)
                 }}
                 rowsPerPageOptions={[10, 20, 50]}
               />
             )}
           </Box>
-        ) : (
+        ) : activeTab === 'batches' ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <TextField
               size="small"
@@ -388,26 +475,90 @@ export function ListPage() {
               />
             )}
           </Box>
+        ) : (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Select
+                size="small"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value)
+                  setRunsPage(0)
+                }}
+                sx={{ minWidth: '180px', backgroundColor: '#ffffff', fontSize: '13px' }}
+              >
+                <MenuItem value="all">All Statuses</MenuItem>
+                <MenuItem value={RunStatus.PENDING}>Pending</MenuItem>
+                <MenuItem value={RunStatus.RUNNING}>Running</MenuItem>
+                <MenuItem value={RunStatus.COMPLETED}>Completed</MenuItem>
+                <MenuItem value={RunStatus.FAILED}>Failed</MenuItem>
+              </Select>
+            </Box>
+
+            {loadingRuns ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
+                <CircularProgress size={32} sx={{ color: '#2e7d32' }} />
+              </Box>
+            ) : (
+              <RunsTable
+                runs={runs}
+                problemNameById={problemNameById}
+                solverById={solverById}
+                batchNameById={batchNameById}
+                emptyMessage={
+                  statusFilter !== 'all'
+                    ? `No runs with status "${statusFilter}".`
+                    : 'No runs executed yet.'
+                }
+                onDelete={setDeleteRunTarget}
+              />
+            )}
+
+            {runsTotal > 0 && (
+              <TablePagination
+                component="div"
+                count={runsTotal}
+                page={runsPage}
+                onPageChange={(_, next) => setRunsPage(next)}
+                rowsPerPage={runsPerPage}
+                onRowsPerPageChange={(e) => {
+                  setRunsPerPage(parseInt(e.target.value, 10))
+                  setRunsPage(0)
+                }}
+                rowsPerPageOptions={[10, 20, 50]}
+              />
+            )}
+          </Box>
         )}
       </SectionCard>
 
-      {deleteRunTarget && (
+      {deleteRunSetTarget && (
         <ConfirmModal
-          title="Delete Run"
-          message={`Delete run ${deleteRunTarget.id.slice(0, 8)}… and its solutions? This cannot be undone.`}
+          title="Delete Run Set"
+          message={`Delete run set "${deleteRunSetTarget.name || deleteRunSetTarget.id.slice(0, 8)}" along with all ${deleteRunSetTarget.counts.total} runs and solutions? This cannot be undone.`}
           confirmLabel="Delete"
-          onConfirm={handleDeleteRun}
-          onCancel={() => setDeleteRunTarget(null)}
+          onConfirm={handleDeleteRunSet}
+          onCancel={() => setDeleteRunSetTarget(null)}
         />
       )}
 
       {deleteBatchTarget && (
         <ConfirmModal
           title="Delete Batch"
-          message={`Delete batch "${deleteBatchTarget.name}" along with all ${deleteBatchTarget.counts.total} runs and solutions? This cannot be undone.`}
+          message={`Delete batch "${deleteBatchTarget.name}" along with all ${deleteBatchTarget.run_sets_count} run sets (${deleteBatchTarget.counts.total} runs) and solutions? This cannot be undone.`}
           confirmLabel="Delete"
           onConfirm={handleDeleteBatch}
           onCancel={() => setDeleteBatchTarget(null)}
+        />
+      )}
+
+      {deleteRunTarget && (
+        <ConfirmModal
+          title="Delete Run"
+          message={`Delete run #${deleteRunTarget.run_index} (${deleteRunTarget.id.slice(0, 8)}…) and its solution? This cannot be undone.`}
+          confirmLabel="Delete"
+          onConfirm={handleDeleteRun}
+          onCancel={() => setDeleteRunTarget(null)}
         />
       )}
     </PageShell>

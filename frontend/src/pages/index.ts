@@ -17,6 +17,7 @@ export {
 export {
   ListPage as RunListPage,
   LaunchPage as RunLaunchPage,
+  RunSetDetailPage,
   RunDetailPage,
   BatchDetailPage,
 } from './run'

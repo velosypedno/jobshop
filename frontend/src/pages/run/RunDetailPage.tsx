@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Alert, Box, Button, Chip, CircularProgress, Tab, Tabs, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, CircularProgress, Typography } from '@mui/material'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import {
   ConfirmModal,
@@ -36,16 +36,19 @@ export function RunDetailPage() {
   const [solver, setSolver] = useState<SolverItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<ApiError | null>(null)
-  const [selectedSolIdx, setSelectedSolIdx] = useState(0)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
 
   const breadcrumbs = useMemo(() => {
     if (!run) return null
-    return [
+    const items = [
       { label: 'Home', to: '/' },
       { label: 'Runs & Solutions', to: '/runs' },
-      { label: `Run ${run.id.slice(0, 8)}…` },
     ]
+    if (run.batch_id) {
+      items.push({ label: `Batch ${run.batch_id.slice(0, 8)}…`, to: `/batches/${run.batch_id}` })
+    }
+    items.push({ label: `Run Set ${run.run_set_id.slice(0, 8)}…`, to: `/run-sets/${run.run_set_id}` })
+    return [...items, { label: `Run #${run.run_index}` }]
   }, [run])
 
   useBreadcrumbs(breadcrumbs)
@@ -71,11 +74,14 @@ export function RunDetailPage() {
     loadRun()
   }, [loadRun])
 
+  const runProblemId = run?.problem_id
+  const runSolverId = run?.solver_id
+
   useEffect(() => {
-    if (!run) return
-    fetchProblemById(run.problem_id).then(setProblem).catch(() => setProblem(null))
-    fetchSolverById(run.solver_id).then(setSolver).catch(() => setSolver(null))
-  }, [run?.problem_id, run?.solver_id])
+    if (!runProblemId || !runSolverId) return
+    fetchProblemById(runProblemId).then(setProblem).catch(() => setProblem(null))
+    fetchSolverById(runSolverId).then(setSolver).catch(() => setSolver(null))
+  }, [runProblemId, runSolverId])
 
   const active = Boolean(run && isRunActive(run.status))
 
@@ -93,7 +99,7 @@ export function RunDetailPage() {
     try {
       await deleteRun(run.id)
       showToast('Run deleted', 'success')
-      navigate(run.batch_id ? `/batches/${run.batch_id}` : '/runs')
+      navigate(`/run-sets/${run.run_set_id}`)
     } catch (err) {
       setError(toApiError(err, 'Failed to delete run'))
     }
@@ -102,9 +108,9 @@ export function RunDetailPage() {
   return (
     <PageShell>
       <PageHeader
-        title={run ? `Run ${run.id.slice(0, 8)}…` : 'Run Details'}
-        onBack={() => navigate(run?.batch_id ? `/batches/${run.batch_id}` : '/runs')}
-        backLabel={run?.batch_id ? '← Back to Batch' : '← Back to Runs & Solutions'}
+        title={run ? `Run #${run.run_index} (${run.id.slice(0, 8)}…)` : 'Run Details'}
+        onBack={() => navigate(run ? `/run-sets/${run.run_set_id}` : '/runs')}
+        backLabel={run ? '← Back to Run Set' : '← Back to Runs & Solutions'}
         action={
           run ? (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -155,6 +161,27 @@ export function RunDetailPage() {
             items={[
               { label: 'Run ID', value: <code>{run.id}</code>, copyValue: run.id },
               { label: 'Status', value: <RunStatusChip status={run.status} /> },
+              {
+                label: 'Run Set',
+                value: (
+                  <Chip
+                    component={Link}
+                    to={`/run-sets/${run.run_set_id}`}
+                    clickable
+                    size="small"
+                    label={`Run Set ${run.run_set_id.slice(0, 8)}… (#${run.run_index})`}
+                    sx={{
+                      height: '22px',
+                      fontSize: '12px',
+                      fontWeight: 500,
+                      backgroundColor: '#e8f0fe',
+                      color: '#1967d2',
+                      borderRadius: '4px',
+                      textDecoration: 'none',
+                    }}
+                  />
+                ),
+              },
               {
                 label: 'Problem',
                 value: (
@@ -248,42 +275,25 @@ export function RunDetailPage() {
             ]}
           />
 
-          <SectionCard title={`Solutions (${run.solutions.length})`}>
-            {run.solutions.length === 0 ? (
+          <SectionCard title="Solution">
+            {!run.solution ? (
               <Typography sx={{ fontSize: '14px', color: '#5f6368', textAlign: 'center', py: '24px' }}>
                 {active
                   ? 'Waiting for solver to produce a schedule…'
-                  : 'No solutions stored for this run.'}
+                  : 'No solution stored for this run.'}
               </Typography>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {run.solutions.length > 1 && (
-                  <Tabs
-                    value={Math.min(selectedSolIdx, run.solutions.length - 1)}
-                    onChange={(_, idx) => setSelectedSolIdx(idx)}
-                  >
-                    {run.solutions.map((s, idx) => (
-                      <Tab
-                        key={s.id}
-                        label={`Solution #${idx + 1} (${s.objectives.makespan_display})`}
-                        sx={{ textTransform: 'none', fontWeight: 600 }}
-                      />
-                    ))}
-                  </Tabs>
-                )}
-
-                <SolutionViewer
-                  solution={run.solutions[Math.min(selectedSolIdx, run.solutions.length - 1)]}
-                  runtimeMs={run.runtime_ms}
-                  problemData={problem?.problem ?? null}
-                  chartTitle={
-                    problem?.name && solver?.name
-                      ? `${problem.name} — ${solver.name}`
-                      : `Run ${run.id.slice(0, 8)} — Solution Gantt`
-                  }
-                  chartFileNameBase={`gantt-${problem?.name || run.id.slice(0, 8)}-${solver?.name || 'solver'}`}
-                />
-              </Box>
+              <SolutionViewer
+                solution={run.solution}
+                runtimeMs={run.runtime_ms}
+                problemData={problem?.problem ?? null}
+                chartTitle={
+                  problem?.name && solver?.name
+                    ? `${problem.name} — ${solver.name} (Run #${run.run_index})`
+                    : `Run #${run.run_index} — Solution Gantt`
+                }
+                chartFileNameBase={`gantt-${problem?.name || run.id.slice(0, 8)}-${solver?.name || 'solver'}-run-${run.run_index}`}
+              />
             )}
           </SectionCard>
         </>
@@ -292,7 +302,7 @@ export function RunDetailPage() {
       {showDeleteModal && run && (
         <ConfirmModal
           title="Delete Run"
-          message={`Delete run ${run.id.slice(0, 8)}… and its solutions? This cannot be undone.`}
+          message={`Delete run #${run.run_index} (${run.id.slice(0, 8)}…) and its solution? This cannot be undone.`}
           confirmLabel="Delete"
           onConfirm={handleDelete}
           onCancel={() => setShowDeleteModal(false)}

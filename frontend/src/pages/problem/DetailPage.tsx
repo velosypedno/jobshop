@@ -8,14 +8,14 @@ import { useToast } from '../../components/common/ToastContext'
 import { ProblemSummaryViewer } from '../../components/problem/ProblemSummaryViewer'
 import type { FactoryConfigData } from '../../components/factory-config/FactoryConfigViewer'
 import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
-import { RunsTable } from '../../components/run/RunsTable'
-import { LivePollingIndicator, isRunActive } from '../../components/run/StatusChips'
+import { RunSetsTable } from '../../components/run/RunSetsTable'
+import { LivePollingIndicator, isAggregateActive } from '../../components/run/StatusChips'
 import { deleteProblem, fetchProblemById, updateProblemName } from '../../api/problems'
 import { fetchFactoryConfigById } from '../../api/factoryConfigs'
-import { deleteRun, fetchRunsPage } from '../../api/runs'
+import { deleteRunSet, fetchRunSetsPage } from '../../api/runSets'
 import { fetchSolvers } from '../../api/solvers'
 import { ApiError, toApiError } from '../../api/errors'
-import type { FactoryConfigItem, ProblemItem, RunItem, SolverItem } from '../../types'
+import type { FactoryConfigItem, ProblemItem, RunSetItem, SolverItem } from '../../types'
 
 export function DetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -30,34 +30,37 @@ export function DetailPage() {
   const [loadError, setLoadError] = useState<ApiError | null>(null)
   const [actionError, setActionError] = useState<ApiError | null>(null)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
-  const [runs, setRuns] = useState<RunItem[]>([])
+  const [runSets, setRunSets] = useState<RunSetItem[]>([])
   const [solvers, setSolvers] = useState<SolverItem[]>([])
-  const [deleteRunTarget, setDeleteRunTarget] = useState<RunItem | null>(null)
+  const [deleteRunSetTarget, setDeleteRunSetTarget] = useState<RunSetItem | null>(null)
 
-  const loadRuns = useCallback(async () => {
+  const loadRunSets = useCallback(async () => {
     if (!id) return
     try {
-      const res = await fetchRunsPage({ problem_id: id, limit: 50, offset: 0 })
-      setRuns(res.items)
+      const res = await fetchRunSetsPage({ problem_id: id, limit: 50, offset: 0 })
+      setRunSets(res.items)
     } catch {
       // keep existing state
     }
   }, [id])
 
   useEffect(() => {
-    loadRuns()
+    loadRunSets()
     fetchSolvers().then(setSolvers).catch(() => setSolvers([]))
-  }, [loadRuns])
+  }, [loadRunSets])
 
-  const hasActiveRuns = useMemo(() => runs.some((r) => isRunActive(r.status)), [runs])
+  const hasActiveRunSets = useMemo(
+    () => runSets.some((rs) => isAggregateActive(rs.status)),
+    [runSets],
+  )
 
   useEffect(() => {
-    if (!hasActiveRuns) return
+    if (!hasActiveRunSets) return
     const timer = window.setInterval(() => {
-      loadRuns()
+      loadRunSets()
     }, 5000)
     return () => window.clearInterval(timer)
-  }, [hasActiveRuns, loadRuns])
+  }, [hasActiveRunSets, loadRunSets])
 
   const solverById = useMemo(() => {
     const map: Record<string, SolverItem> = {}
@@ -65,16 +68,16 @@ export function DetailPage() {
     return map
   }, [solvers])
 
-  const handleDeleteRun = async () => {
-    if (!deleteRunTarget) return
-    const target = deleteRunTarget
-    setDeleteRunTarget(null)
+  const handleDeleteRunSet = async () => {
+    if (!deleteRunSetTarget) return
+    const target = deleteRunSetTarget
+    setDeleteRunSetTarget(null)
     try {
-      await deleteRun(target.id)
-      await loadRuns()
-      showToast('Run deleted', 'success')
+      await deleteRunSet(target.id)
+      await loadRunSets()
+      showToast('Run set deleted', 'success')
     } catch (err) {
-      setActionError(toApiError(err, 'Failed to delete run'))
+      setActionError(toApiError(err, 'Failed to delete run set'))
     }
   }
 
@@ -286,11 +289,11 @@ export function DetailPage() {
       </SectionCard>
 
       <SectionCard
-        title={`Runs & Solutions (${runs.length})`}
-        subtitle="Execution history and generated schedules for this problem."
+        title={`Run Sets (${runSets.length})`}
+        subtitle="Statistical execution sets (best / median makespan) for this problem."
         action={
           <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <LivePollingIndicator active={hasActiveRuns} onRefresh={loadRuns} />
+            <LivePollingIndicator active={hasActiveRunSets} onRefresh={loadRunSets} />
             <Button
               component={Link}
               to={`/runs/new?problem=${encodeURIComponent(problem.id)}`}
@@ -305,27 +308,27 @@ export function DetailPage() {
                 boxShadow: 'none',
               }}
             >
-              Run Solver
+              Launch Run Set
             </Button>
           </Box>
         }
       >
-        <RunsTable
-          runs={runs}
+        <RunSetsTable
+          runSets={runSets}
           solverById={solverById}
           hideProblemColumn
-          emptyMessage='No runs executed on this problem yet. Click "Run Solver" to start one.'
-          onDelete={setDeleteRunTarget}
+          emptyMessage='No run sets executed on this problem yet. Click "Launch Run Set" to start one.'
+          onDelete={setDeleteRunSetTarget}
         />
       </SectionCard>
 
-      {deleteRunTarget && (
+      {deleteRunSetTarget && (
         <ConfirmModal
-          title="Delete Run"
-          message={`Delete run ${deleteRunTarget.id.slice(0, 8)}… and its solutions?`}
+          title="Delete Run Set"
+          message={`Delete run set "${deleteRunSetTarget.name || `${deleteRunSetTarget.id.slice(0, 8)}…`}" and all ${deleteRunSetTarget.planned_runs} of its runs & solutions?`}
           confirmLabel="Delete"
-          onConfirm={handleDeleteRun}
-          onCancel={() => setDeleteRunTarget(null)}
+          onConfirm={handleDeleteRunSet}
+          onCancel={() => setDeleteRunSetTarget(null)}
         />
       )}
 

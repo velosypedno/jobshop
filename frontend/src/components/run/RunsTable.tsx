@@ -23,9 +23,11 @@ interface RunsTableProps {
   problemNameById?: Record<string, string>
   solverById?: Record<string, SolverItem>
   batchNameById?: Record<string, string>
+  bestRunId?: string | null
   hideProblemColumn?: boolean
   hideSolverColumn?: boolean
   hideBatchColumn?: boolean
+  hideRunSetColumn?: boolean
   emptyMessage?: string
   onDelete?: (run: RunItem) => void
 }
@@ -35,9 +37,11 @@ export function RunsTable({
   problemNameById = {},
   solverById = {},
   batchNameById = {},
+  bestRunId = null,
   hideProblemColumn = false,
   hideSolverColumn = false,
   hideBatchColumn = false,
+  hideRunSetColumn = false,
   emptyMessage = 'No runs found.',
   onDelete,
 }: RunsTableProps) {
@@ -66,6 +70,9 @@ export function RunsTable({
           <TableRow sx={{ backgroundColor: '#f8f9fa' }}>
             <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Run</TableCell>
             <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Status</TableCell>
+            {!hideRunSetColumn && (
+              <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Run Set</TableCell>
+            )}
             {!hideProblemColumn && (
               <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Problem</TableCell>
             )}
@@ -75,6 +82,8 @@ export function RunsTable({
             {!hideBatchColumn && (
               <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Batch</TableCell>
             )}
+            <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Makespan</TableCell>
+            <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Util</TableCell>
             <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Runtime</TableCell>
             <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Created</TableCell>
             <TableCell align="right" sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
@@ -88,24 +97,49 @@ export function RunsTable({
             const solverObj = solverById[run.solver_id]
             const solverLabel = solverObj?.name || `Solver ${run.solver_id.slice(0, 8)}…`
             const famStyle = solverObj ? getFamilyStyle(solverObj.family) : null
+            const isBest = bestRunId !== null && run.id === bestRunId
 
             return (
-              <TableRow key={run.id} hover sx={{ '&:last-child td': { borderBottom: 0 } }}>
+              <TableRow
+                key={run.id}
+                hover
+                sx={{
+                  backgroundColor: isBest ? '#f1f8f2' : undefined,
+                  '&:last-child td': { borderBottom: 0 },
+                }}
+              >
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                  <Typography
-                    component={Link}
-                    to={`/runs/${run.id}`}
-                    sx={{
-                      fontSize: '13px',
-                      fontFamily: 'monospace',
-                      fontWeight: 600,
-                      color: '#1a73e8',
-                      textDecoration: 'none',
-                      '&:hover': { textDecoration: 'underline' },
-                    }}
-                  >
-                    {run.id.slice(0, 8)}…
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Typography
+                      component={Link}
+                      to={`/runs/${run.id}`}
+                      sx={{
+                        fontSize: '13px',
+                        fontFamily: 'monospace',
+                        fontWeight: 600,
+                        color: '#1a73e8',
+                        textDecoration: 'none',
+                        '&:hover': { textDecoration: 'underline' },
+                      }}
+                    >
+                      #{run.run_index} · {run.id.slice(0, 8)}…
+                    </Typography>
+                    {isBest && (
+                      <Chip
+                        label="Best"
+                        size="small"
+                        sx={{
+                          height: '18px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          backgroundColor: '#e8f5e9',
+                          color: '#2e7d32',
+                          border: '1px solid #a8dab5',
+                          borderRadius: '4px',
+                        }}
+                      />
+                    )}
+                  </Box>
                 </TableCell>
 
                 <TableCell>
@@ -115,6 +149,27 @@ export function RunsTable({
                     </span>
                   </Tooltip>
                 </TableCell>
+
+                {!hideRunSetColumn && (
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    <Chip
+                      component={Link}
+                      to={`/run-sets/${run.run_set_id}`}
+                      clickable
+                      size="small"
+                      label={`Set ${run.run_set_id.slice(0, 8)}…`}
+                      sx={{
+                        height: '20px',
+                        fontSize: '11px',
+                        fontFamily: 'monospace',
+                        backgroundColor: '#e8f0fe',
+                        color: '#1967d2',
+                        borderRadius: '4px',
+                        textDecoration: 'none',
+                      }}
+                    />
+                  </TableCell>
+                )}
 
                 {!hideProblemColumn && (
                   <TableCell>
@@ -192,6 +247,14 @@ export function RunsTable({
                     )}
                   </TableCell>
                 )}
+
+                <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: 600, color: '#2e7d32', whiteSpace: 'nowrap' }}>
+                  {run.solution_summary ? run.solution_summary.makespan_display : '—'}
+                </TableCell>
+
+                <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px', color: '#3c4043', whiteSpace: 'nowrap' }}>
+                  {run.solution_summary ? `${(run.solution_summary.utilization * 100).toFixed(1)}%` : '—'}
+                </TableCell>
 
                 <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px', color: '#5f6368', whiteSpace: 'nowrap' }}>
                   {formatRuntimeMs(run.runtime_ms)}

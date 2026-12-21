@@ -177,7 +177,7 @@ export const RunStatus = {
 
 export type RunStatus = (typeof RunStatus)[keyof typeof RunStatus]
 
-export const BatchStatus = {
+export const AggregateStatus = {
   PENDING: 'pending',
   RUNNING: 'running',
   COMPLETED: 'completed',
@@ -185,9 +185,13 @@ export const BatchStatus = {
   FAILED: 'failed',
 } as const
 
-export type BatchStatus = (typeof BatchStatus)[keyof typeof BatchStatus]
+export type AggregateStatus = (typeof AggregateStatus)[keyof typeof AggregateStatus]
 
-export interface BatchRunCounts {
+// Backward-compatible alias used in batch UI components
+export const BatchStatus = AggregateStatus
+export type BatchStatus = AggregateStatus
+
+export interface RunCounts {
   total: number
   pending: number
   running: number
@@ -195,14 +199,44 @@ export interface BatchRunCounts {
   failed: number
 }
 
+export type BatchRunCounts = RunCounts
+
 export interface BatchItem {
   id: string
   created_at: string
   name: string
   description?: string | null
-  runs_per_pair: number
-  status: BatchStatus
-  counts: BatchRunCounts
+  run_sets_count: number
+  status: AggregateStatus
+  counts: RunCounts
+}
+
+export interface RunSetStats {
+  best_makespan_seconds: number
+  best_makespan_display: string
+  median_makespan_seconds: number
+  median_makespan_display: string
+  mean_makespan_seconds: number
+  mean_makespan_display: string
+  worst_makespan_seconds: number
+  worst_makespan_display: string
+  mean_utilization: number
+  mean_runtime_ms: number
+  best_run_id?: string | null
+}
+
+export interface RunSetItem {
+  id: string
+  batch_id?: string | null
+  problem_id: string
+  solver_id: string
+  created_at: string
+  name?: string | null
+  description?: string | null
+  planned_runs: number
+  status: AggregateStatus
+  counts: RunCounts
+  stats?: RunSetStats | null
 }
 
 export interface SolutionObjectives {
@@ -229,8 +263,17 @@ export interface SolutionItem {
   schedule: SolutionSchedule
 }
 
+export interface RunSolutionSummary {
+  solution_id: string
+  makespan_seconds: number
+  makespan_display: string
+  utilization: number
+}
+
 export interface RunItem {
   id: string
+  run_set_id: string
+  run_index: number
   batch_id?: string | null
   problem_id: string
   solver_id: string
@@ -240,14 +283,19 @@ export interface RunItem {
   finished_at?: string | null
   runtime_ms?: number | null
   error_message?: string | null
+  solution_summary?: RunSolutionSummary | null
 }
 
 export interface RunDetailItem extends RunItem {
-  solutions: SolutionItem[]
+  solution: SolutionItem | null
+}
+
+export interface RunSetDetailItem extends RunSetItem {
+  runs: RunItem[]
 }
 
 export interface BatchDetailItem extends BatchItem {
-  runs: RunItem[]
+  run_sets: RunSetItem[]
 }
 
 export type Page = 'home' | 'list' | 'detail' | 'create'

@@ -4,6 +4,7 @@ import { parseApiError } from './errors'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
 
 export interface ListRunsParams {
+  run_set_id?: string
   batch_id?: string
   problem_id?: string
   solver_id?: string
@@ -16,6 +17,7 @@ export async function fetchRunsPage(
   params: ListRunsParams = {},
 ): Promise<PaginatedResponse<RunItem>> {
   const qs = new URLSearchParams()
+  if (params.run_set_id) qs.set('run_set_id', params.run_set_id)
   if (params.batch_id) qs.set('batch_id', params.batch_id)
   if (params.problem_id) qs.set('problem_id', params.problem_id)
   if (params.solver_id) qs.set('solver_id', params.solver_id)
@@ -37,21 +39,6 @@ export async function fetchRunsPage(
 
 export async function fetchRunById(id: string): Promise<RunDetailItem> {
   const res = await fetch(`${apiBaseUrl}/api/v1/runs/${id}`)
-  if (!res.ok) throw await parseApiError(res)
-  return await res.json()
-}
-
-export interface CreateRunPayload {
-  problem_id: string
-  solver_id: string
-}
-
-export async function createRun(payload: CreateRunPayload): Promise<{ id: string; status: string }> {
-  const res = await fetch(`${apiBaseUrl}/api/v1/runs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
   if (!res.ok) throw await parseApiError(res)
   return await res.json()
 }

@@ -26,13 +26,13 @@ import {
   LivePollingIndicator,
   isBatchActive,
 } from '../../components/run/StatusChips'
-import { RunsTable } from '../../components/run/RunsTable'
+import { RunSetsTable } from '../../components/run/RunSetsTable'
 import { deleteBatch, fetchBatchById, updateBatchMetadata } from '../../api/batches'
-import { deleteRun } from '../../api/runs'
+import { deleteRunSet } from '../../api/runSets'
 import { fetchProblems } from '../../api/problems'
 import { fetchSolvers } from '../../api/solvers'
 import { ApiError, toApiError } from '../../api/errors'
-import type { BatchDetailItem, ProblemItem, RunItem, SolverItem } from '../../types'
+import type { BatchDetailItem, ProblemItem, RunSetItem, SolverItem } from '../../types'
 
 export function BatchDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -49,7 +49,7 @@ export function BatchDetailPage() {
   const [editDescription, setEditDescription] = useState('')
   const [savingMeta, setSavingMeta] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
-  const [deleteRunTarget, setDeleteRunTarget] = useState<RunItem | null>(null)
+  const [deleteRunSetTarget, setDeleteRunSetTarget] = useState<RunSetItem | null>(null)
 
   const breadcrumbs = useMemo(() => {
     if (!batch) return null
@@ -158,16 +158,16 @@ export function BatchDetailPage() {
     }
   }
 
-  const handleDeleteRun = async () => {
-    if (!deleteRunTarget) return
-    const target = deleteRunTarget
-    setDeleteRunTarget(null)
+  const handleDeleteRunSet = async () => {
+    if (!deleteRunSetTarget) return
+    const target = deleteRunSetTarget
+    setDeleteRunSetTarget(null)
     try {
-      await deleteRun(target.id)
+      await deleteRunSet(target.id)
       await loadBatch(true)
-      showToast('Run deleted', 'success')
+      showToast('Run set deleted', 'success')
     } catch (err) {
-      setError(toApiError(err, 'Failed to delete run'))
+      setError(toApiError(err, 'Failed to delete run set'))
     }
   }
 
@@ -220,7 +220,8 @@ export function BatchDetailPage() {
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <BatchStatusChip status={batch.status} />
-                <Chip label={`Total: ${batch.counts.total}`} size="small" sx={{ fontFamily: 'monospace', fontSize: '12px' }} />
+                <Chip label={`Run Sets: ${batch.run_sets_count}`} size="small" sx={{ fontFamily: 'monospace', fontSize: '12px' }} />
+                <Chip label={`Total Runs: ${batch.counts.total}`} size="small" sx={{ fontFamily: 'monospace', fontSize: '12px' }} />
                 <Chip label={`Completed: ${batch.counts.completed}`} size="small" sx={{ backgroundColor: '#e8f5e9', color: '#2e7d32', fontFamily: 'monospace', fontSize: '12px' }} />
                 {batch.counts.running > 0 && (
                   <Chip label={`Running: ${batch.counts.running}`} size="small" sx={{ backgroundColor: '#e8f0fe', color: '#1967d2', fontFamily: 'monospace', fontSize: '12px' }} />
@@ -255,7 +256,8 @@ export function BatchDetailPage() {
           <MetaInfoBox
             items={[
               { label: 'Batch ID', value: <code>{batch.id}</code>, copyValue: batch.id },
-              { label: 'Runs per Pair', value: `×${batch.runs_per_pair}` },
+              { label: 'Run Sets', value: String(batch.run_sets_count) },
+              { label: 'Total Runs', value: String(batch.counts.total) },
               { label: 'Created At', value: new Date(batch.created_at).toLocaleString() },
             ]}
           />
@@ -305,13 +307,16 @@ export function BatchDetailPage() {
             </Box>
           </SectionCard>
 
-          <SectionCard title={`Runs (${batch.runs.length})`}>
-            <RunsTable
-              runs={batch.runs}
+          <SectionCard
+            title={`Run Sets (${batch.run_sets.length})`}
+            subtitle="Each row aggregates repeated runs for one (Problem, Solver) pair."
+          >
+            <RunSetsTable
+              runSets={batch.run_sets}
               problemNameById={problemNameById}
               solverById={solverById}
               hideBatchColumn
-              onDelete={setDeleteRunTarget}
+              onDelete={setDeleteRunSetTarget}
             />
           </SectionCard>
         </>
@@ -320,20 +325,20 @@ export function BatchDetailPage() {
       {showDeleteModal && batch && (
         <ConfirmModal
           title="Delete Batch"
-          message={`Delete batch "${batch.name}" along with all ${batch.counts.total} runs and solutions? This cannot be undone.`}
+          message={`Delete batch "${batch.name}" along with all ${batch.run_sets_count} run sets (${batch.counts.total} runs) and solutions? This cannot be undone.`}
           confirmLabel="Delete"
           onConfirm={handleDeleteBatch}
           onCancel={() => setShowDeleteModal(false)}
         />
       )}
 
-      {deleteRunTarget && (
+      {deleteRunSetTarget && (
         <ConfirmModal
-          title="Delete Run"
-          message={`Delete run ${deleteRunTarget.id.slice(0, 8)}… and its solutions?`}
+          title="Delete Run Set"
+          message={`Delete run set ${deleteRunSetTarget.name || deleteRunSetTarget.id.slice(0, 8)} along with its ${deleteRunSetTarget.counts.total} runs?`}
           confirmLabel="Delete"
-          onConfirm={handleDeleteRun}
-          onCancel={() => setDeleteRunTarget(null)}
+          onConfirm={handleDeleteRunSet}
+          onCancel={() => setDeleteRunSetTarget(null)}
         />
       )}
     </PageShell>

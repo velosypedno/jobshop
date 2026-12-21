@@ -13,6 +13,7 @@ import {
   SolverCreatePage,
   RunListPage,
   RunLaunchPage,
+  RunSetDetailPage,
   RunDetailPage,
   BatchDetailPage,
 } from './pages'
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/runs" element={<RunListPage />} />
           <Route path="/runs/new" element={<RunLaunchPage />} />
           <Route path="/runs/:id" element={<RunDetailPage />} />
+          <Route path="/run-sets/:id" element={<RunSetDetailPage />} />
           <Route path="/batches/:id" element={<BatchDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -45,7 +45,7 @@ export interface CreateBatchPayload {
 
 export async function createBatch(
   payload: CreateBatchPayload,
-): Promise<{ id: string; runs_count: number; status: string }> {
+): Promise<{ id: string; run_sets_count: number; runs_count: number; status: string }> {
   const res = await fetch(`${apiBaseUrl}/api/v1/batches`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

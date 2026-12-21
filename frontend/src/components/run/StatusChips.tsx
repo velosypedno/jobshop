@@ -63,6 +63,8 @@ export function BatchStatusChip({ status }: { status: BatchStatus }) {
   )
 }
 
+export const AggregateStatusChip = BatchStatusChip
+
 export function isRunActive(status: RunStatus): boolean {
   return status === RunStatus.PENDING || status === RunStatus.RUNNING
 }
@@ -70,6 +72,8 @@ export function isRunActive(status: RunStatus): boolean {
 export function isBatchActive(status: BatchStatus): boolean {
   return status === BatchStatus.PENDING || status === BatchStatus.RUNNING
 }
+
+export const isAggregateActive = isBatchActive
 
 export function formatRuntimeMs(ms?: number | null): string {
   if (ms === null || ms === undefined) return '—'

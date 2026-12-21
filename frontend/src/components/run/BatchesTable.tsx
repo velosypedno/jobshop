@@ -56,7 +56,7 @@ export function BatchesTable({
             <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043', minWidth: '180px' }}>
               Progress
             </TableCell>
-            <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Runs / Pair</TableCell>
+            <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Run Sets</TableCell>
             <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>Created</TableCell>
             <TableCell align="right" sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
               Actions
@@ -131,7 +131,7 @@ export function BatchesTable({
                 </TableCell>
 
                 <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px', color: '#5f6368' }}>
-                  ×{batch.runs_per_pair}
+                  {batch.run_sets_count}
                 </TableCell>
 
                 <TableCell sx={{ fontSize: '12px', color: '#5f6368', whiteSpace: 'nowrap' }}>

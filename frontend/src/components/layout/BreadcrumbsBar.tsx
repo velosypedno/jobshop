@@ -91,7 +91,16 @@ function resolveDefaultBreadcrumbs(pathname: string): BreadcrumbItem[] {
     return [
       { label: 'Home', to: '/' },
       { label: 'Runs & Solutions', to: '/runs' },
-      { label: 'Launch Run / Batch' },
+      { label: 'Launch Run Set / Batch' },
+    ]
+  }
+
+  if (pathname.startsWith('/run-sets/')) {
+    const id = pathname.slice('/run-sets/'.length)
+    return [
+      { label: 'Home', to: '/' },
+      { label: 'Runs & Solutions', to: '/runs' },
+      { label: id.length > 12 ? `${id.slice(0, 8)}…` : id },
     ]
   }
 
@@ -99,7 +108,7 @@ function resolveDefaultBreadcrumbs(pathname: string): BreadcrumbItem[] {
     const id = pathname.slice('/runs/'.length)
     return [
       { label: 'Home', to: '/' },
-      { label: 'Runs & Solutions', to: '/runs' },
+      { label: 'Runs & Solutions', to: '/runs?tab=runs' },
       { label: id.length > 12 ? `${id.slice(0, 8)}…` : id },
     ]
   }
