@@ -67,7 +67,7 @@ type mockSolutionRepo struct {
 	byRun map[uuid.UUID]domain.Solution
 }
 
-func (m *mockSolutionRepo) Create(_ context.Context, _ uuid.UUID, _ domain.SolutionObjectives, _ core.Solution, _ json.RawMessage) (uuid.UUID, error) {
+func (m *mockSolutionRepo) Create(_ context.Context, _ uuid.UUID, _ domain.SolutionObjectives, _ core.Solution, _ core.Telemetry) (uuid.UUID, error) {
 	return uuid.Nil, nil
 }
 func (m *mockSolutionRepo) GetByID(_ context.Context, _ uuid.UUID) (domain.Solution, error) {

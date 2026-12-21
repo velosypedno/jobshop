@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 type SolutionObjectives struct {
@@ -18,5 +19,5 @@ type Solution struct {
 	CreatedAt  time.Time
 	Objectives SolutionObjectives
 	Schedule   json.RawMessage
-	Telemetry  json.RawMessage
+	Telemetry  core.Telemetry
 }

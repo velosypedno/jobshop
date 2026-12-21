@@ -10,20 +10,20 @@ import (
 )
 
 type IterationTelemetry struct {
-	Iteration              int     `json:"iteration"`
-	CurrentMakespanSeconds float64 `json:"current_makespan_seconds"`
-	BestMakespanSeconds    float64 `json:"best_makespan_seconds"`
-	ActiveTabuCount        int     `json:"active_tabu_count"`
-	AspirationUsed         bool    `json:"aspiration_used"`
+	Iteration              int
+	CurrentMakespanSeconds float64
+	BestMakespanSeconds    float64
+	ActiveTabuCount        int
+	AspirationUsed         bool
 }
 
 type Telemetry struct {
-	TotalIterations     int                  `json:"total_iterations"`
-	TotalEvaluations    int                  `json:"total_evaluations"`
-	AspirationOverrides int                  `json:"aspiration_overrides"`
-	TabuBlockedMoves    int                  `json:"tabu_blocked_moves"`
-	Downsampled         bool                 `json:"downsampled"`
-	Iterations          []IterationTelemetry `json:"iterations"`
+	TotalIterations     int
+	TotalEvaluations    int
+	AspirationOverrides int
+	TabuBlockedMoves    int
+	Downsampled         bool
+	Iterations          []IterationTelemetry
 }
 
 var _ core.Telemetry = Telemetry{}

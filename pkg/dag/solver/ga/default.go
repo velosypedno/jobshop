@@ -11,18 +11,18 @@ import (
 )
 
 type GenerationTelemetry struct {
-	Generation                int     `json:"generation"`
-	BestMakespanSeconds       float64 `json:"best_makespan_seconds"`
-	MeanMakespanSeconds       float64 `json:"mean_makespan_seconds"`
-	WorstMakespanSeconds      float64 `json:"worst_makespan_seconds"`
-	GlobalBestMakespanSeconds float64 `json:"global_best_makespan_seconds"`
+	Generation                int
+	BestMakespanSeconds       float64
+	MeanMakespanSeconds       float64
+	WorstMakespanSeconds      float64
+	GlobalBestMakespanSeconds float64
 }
 
 type Telemetry struct {
-	TotalGenerations int                   `json:"total_generations"`
-	TotalEvaluations int                   `json:"total_evaluations"`
-	Downsampled      bool                  `json:"downsampled"`
-	Generations      []GenerationTelemetry `json:"generations"`
+	TotalGenerations int
+	TotalEvaluations int
+	Downsampled      bool
+	Generations      []GenerationTelemetry
 }
 
 func (Telemetry) TelemetryMeta() core.SolverMeta {

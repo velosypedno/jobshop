@@ -3,7 +3,6 @@ package run
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -38,7 +37,7 @@ type solverStore interface {
 }
 
 type solutionStore interface {
-	Create(ctx context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution, telemetry json.RawMessage) (uuid.UUID, error)
+	Create(ctx context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution, telemetry core.Telemetry) (uuid.UUID, error)
 	GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, error)
 	GetByRunID(ctx context.Context, runID uuid.UUID) (domain.Solution, error)
 }
@@ -172,17 +171,7 @@ func (s *Service) OnComplete(ctx context.Context, res runner.Result) {
 		Utilization:     res.Utilization,
 	}
 
-	var telemetryBytes json.RawMessage
-	if res.Telemetry != nil {
-		encoded, err := json.Marshal(res.Telemetry)
-		if err != nil {
-			s.logger.Warn("failed to marshal solver telemetry", zap.String("run_id", res.TaskID.String()), zap.Error(err))
-		} else {
-			telemetryBytes = json.RawMessage(encoded)
-		}
-	}
-
-	if _, err := s.solutionRepo.Create(ctx, res.TaskID, objectives, res.Solution, telemetryBytes); err != nil {
+	if _, err := s.solutionRepo.Create(ctx, res.TaskID, objectives, res.Solution, res.Telemetry); err != nil {
 		s.OnFail(ctx, res.TaskID, time.Now(), fmt.Errorf("failed to save solution: %w", err))
 		return
 	}

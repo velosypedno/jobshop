@@ -3,7 +3,6 @@ package solution
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,7 +23,7 @@ func (r *Repo) Create(
 	runID uuid.UUID,
 	objectives domain.SolutionObjectives,
 	sol core.Solution,
-	telemetry json.RawMessage,
+	telemetry core.Telemetry,
 ) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
@@ -34,9 +33,14 @@ func (r *Repo) Create(
 		return uuid.Nil, err
 	}
 
+	telemetryBytes, err := encodeTelemetry(telemetry)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
 	var telemetryArg any
-	if len(telemetry) > 0 {
-		telemetryArg = []byte(telemetry)
+	if len(telemetryBytes) > 0 {
+		telemetryArg = telemetryBytes
 	}
 
 	query := `
@@ -49,28 +53,36 @@ func (r *Repo) Create(
 	return id, nil
 }
 
+const selectSolutionWithSolverMeta = `
+	SELECT
+		s.id,
+		s.run_id,
+		s.created_at,
+		s.makespan_seconds,
+		s.utilization,
+		s.schedule,
+		s.telemetry,
+		slv.family,
+		slv.subtype,
+		slv.version
+	FROM solutions s
+	INNER JOIN runs r ON r.id = s.run_id
+	INNER JOIN run_sets rs ON rs.id = r.run_set_id
+	INNER JOIN solvers slv ON slv.id = rs.solver_id
+`
+
 func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, error) {
-	query := `
-		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule, telemetry
-		FROM solutions
-		WHERE id = $1
-	`
-	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
+	row, err := scanRow(r.db.QueryRowContext(ctx, selectSolutionWithSolverMeta+" WHERE s.id = $1", id))
 	if err != nil {
 		return domain.Solution{}, err
 	}
-	return row.toDomain(), nil
+	return row.toDomain()
 }
 
 func (r *Repo) GetByRunID(ctx context.Context, runID uuid.UUID) (domain.Solution, error) {
-	query := `
-		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule, telemetry
-		FROM solutions
-		WHERE run_id = $1
-	`
-	row, err := scanRow(r.db.QueryRowContext(ctx, query, runID))
+	row, err := scanRow(r.db.QueryRowContext(ctx, selectSolutionWithSolverMeta+" WHERE s.run_id = $1", runID))
 	if err != nil {
 		return domain.Solution{}, err
 	}
-	return row.toDomain(), nil
+	return row.toDomain()
 }

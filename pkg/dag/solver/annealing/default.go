@@ -11,22 +11,22 @@ import (
 )
 
 type StepTelemetry struct {
-	Step                   int     `json:"step"`
-	Temperature            float64 `json:"temperature"`
-	CurrentMakespanSeconds float64 `json:"current_makespan_seconds"`
-	BestMakespanSeconds    float64 `json:"best_makespan_seconds"`
-	AcceptanceRate         float64 `json:"acceptance_rate"`
+	Step                   int
+	Temperature            float64
+	CurrentMakespanSeconds float64
+	BestMakespanSeconds    float64
+	AcceptanceRate         float64
 }
 
 type Telemetry struct {
-	TotalSteps             int             `json:"total_steps"`
-	TotalEvaluations       int             `json:"total_evaluations"`
-	AcceptedMoves          int             `json:"accepted_moves"`
-	ImprovingMoves         int             `json:"improving_moves"`
-	WorseningAcceptedMoves int             `json:"worsening_accepted_moves"`
-	RejectedMoves          int             `json:"rejected_moves"`
-	Downsampled            bool            `json:"downsampled"`
-	Steps                  []StepTelemetry `json:"steps"`
+	TotalSteps             int
+	TotalEvaluations       int
+	AcceptedMoves          int
+	ImprovingMoves         int
+	WorseningAcceptedMoves int
+	RejectedMoves          int
+	Downsampled            bool
+	Steps                  []StepTelemetry
 }
 
 var _ core.Telemetry = Telemetry{}
