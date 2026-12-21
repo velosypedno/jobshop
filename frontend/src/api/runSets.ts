@@ -1,4 +1,4 @@
-import type { PaginatedResponse, RunSetDetailItem, RunSetItem } from '../types'
+import type { PaginatedResponse, RunMetricPoint, RunSetItem } from '../types'
 import { parseApiError } from './errors'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -37,10 +37,17 @@ export async function fetchRunSetsPage(
   }
 }
 
-export async function fetchRunSetById(id: string): Promise<RunSetDetailItem> {
+export async function fetchRunSetById(id: string): Promise<RunSetItem> {
   const res = await fetch(`${apiBaseUrl}/api/v1/run-sets/${id}`)
   if (!res.ok) throw await parseApiError(res)
   return await res.json()
+}
+
+export async function fetchRunSetMetrics(id: string): Promise<RunMetricPoint[]> {
+  const res = await fetch(`${apiBaseUrl}/api/v1/run-sets/${id}/metrics`)
+  if (!res.ok) throw await parseApiError(res)
+  const data = await res.json()
+  return data.items || []
 }
 
 export interface CreateRunSetPayload {

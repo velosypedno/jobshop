@@ -239,6 +239,14 @@ export interface RunSetItem {
   stats?: RunSetStats | null
 }
 
+export interface RunMetricPoint {
+  run_id: string
+  run_index: number
+  makespan_seconds: number
+  utilization: number
+  runtime_ms: number
+}
+
 export interface SolutionObjectives {
   makespan_seconds: number
   makespan_display: string
@@ -288,14 +296,6 @@ export interface RunItem {
 
 export interface RunDetailItem extends RunItem {
   solution: SolutionItem | null
-}
-
-export interface RunSetDetailItem extends RunSetItem {
-  runs: RunItem[]
-}
-
-export interface BatchDetailItem extends BatchItem {
-  run_sets: RunSetItem[]
 }
 
 export type Page = 'home' | 'list' | 'detail' | 'create'

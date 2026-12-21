@@ -79,6 +79,14 @@ type RunSetSummary struct {
 	Stats  *RunSetStats
 }
 
+type RunMetricPoint struct {
+	RunID           uuid.UUID
+	RunIndex        int
+	MakespanSeconds float64
+	Utilization     float64
+	RuntimeMs       int64
+}
+
 type RunSetFilter struct {
 	BatchID    *uuid.UUID
 	ProblemID  *uuid.UUID

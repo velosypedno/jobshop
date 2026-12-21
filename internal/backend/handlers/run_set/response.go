@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
-	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
 	"github.com/velosypedno/jobshop/internal/backend/handlers/solution"
 )
 
@@ -44,11 +43,6 @@ type RunSetResponse struct {
 	Status      domain.AggregateStatus `json:"status"`
 	Counts      RunCountsResponse      `json:"counts"`
 	Stats       *RunSetStatsResponse   `json:"stats,omitempty"`
-}
-
-type RunSetDetailResponse struct {
-	RunSetResponse
-	Runs []runhandlers.RunResponse `json:"runs"`
 }
 
 func ToRunCountsResponse(c domain.RunCounts) RunCountsResponse {

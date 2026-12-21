@@ -1,4 +1,4 @@
-import type { BatchDetailItem, BatchItem, PaginatedResponse } from '../types'
+import type { BatchItem, PaginatedResponse } from '../types'
 import { parseApiError } from './errors'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -29,7 +29,7 @@ export async function fetchBatchesPage(
   }
 }
 
-export async function fetchBatchById(id: string): Promise<BatchDetailItem> {
+export async function fetchBatchById(id: string): Promise<BatchItem> {
   const res = await fetch(`${apiBaseUrl}/api/v1/batches/${id}`)
   if (!res.ok) throw await parseApiError(res)
   return await res.json()

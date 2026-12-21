@@ -6,6 +6,7 @@ import {
   Chip,
   CircularProgress,
   LinearProgress,
+  TablePagination,
   TextField,
   Typography,
 } from '@mui/material'
@@ -28,18 +29,23 @@ import {
 } from '../../components/run/StatusChips'
 import { RunSetsTable } from '../../components/run/RunSetsTable'
 import { deleteBatch, fetchBatchById, updateBatchMetadata } from '../../api/batches'
-import { deleteRunSet } from '../../api/runSets'
+import { deleteRunSet, fetchRunSetsPage } from '../../api/runSets'
 import { fetchProblems } from '../../api/problems'
 import { fetchSolvers } from '../../api/solvers'
 import { ApiError, toApiError } from '../../api/errors'
-import type { BatchDetailItem, ProblemItem, RunSetItem, SolverItem } from '../../types'
+import type { BatchItem, ProblemItem, RunSetItem, SolverItem } from '../../types'
 
 export function BatchDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { showToast } = useToast()
 
-  const [batch, setBatch] = useState<BatchDetailItem | null>(null)
+  const [batch, setBatch] = useState<BatchItem | null>(null)
+  const [runSets, setRunSets] = useState<RunSetItem[]>([])
+  const [runSetsTotal, setRunSetsTotal] = useState(0)
+  const [runSetsPage, setRunSetsPage] = useState(0)
+  const [runSetsPerPage, setRunSetsPerPage] = useState(20)
+  const [loadingRunSets, setLoadingRunSets] = useState(true)
   const [problems, setProblems] = useState<ProblemItem[]>([])
   const [solvers, setSolvers] = useState<SolverItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -83,9 +89,34 @@ export function BatchDetailPage() {
     [id],
   )
 
+  const loadRunSets = useCallback(
+    async (silent = false) => {
+      if (!id) return
+      if (!silent) setLoadingRunSets(true)
+      try {
+        const res = await fetchRunSetsPage({
+          batch_id: id,
+          limit: runSetsPerPage,
+          offset: runSetsPage * runSetsPerPage,
+        })
+        setRunSets(res.items)
+        setRunSetsTotal(res.total)
+      } catch (err) {
+        if (!silent) setError(toApiError(err, 'Failed to load batch run sets'))
+      } finally {
+        if (!silent) setLoadingRunSets(false)
+      }
+    },
+    [id, runSetsPerPage, runSetsPage],
+  )
+
   useEffect(() => {
     loadBatch()
   }, [loadBatch])
+
+  useEffect(() => {
+    loadRunSets()
+  }, [loadRunSets])
 
   useEffect(() => {
     Promise.all([
@@ -103,9 +134,10 @@ export function BatchDetailPage() {
     if (!active) return
     const timer = window.setInterval(() => {
       loadBatch(true)
+      loadRunSets(true)
     }, 5000)
     return () => window.clearInterval(timer)
-  }, [active, loadBatch])
+  }, [active, loadBatch, loadRunSets])
 
   const problemNameById = useMemo(() => {
     const map: Record<string, string> = {}
@@ -164,7 +196,7 @@ export function BatchDetailPage() {
     setDeleteRunSetTarget(null)
     try {
       await deleteRunSet(target.id)
-      await loadBatch(true)
+      await Promise.all([loadBatch(true), loadRunSets(true)])
       showToast('Run set deleted', 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete run set'))
@@ -184,7 +216,13 @@ export function BatchDetailPage() {
         action={
           batch ? (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <LivePollingIndicator active={active} onRefresh={() => loadBatch()} />
+              <LivePollingIndicator
+                active={active}
+                onRefresh={() => {
+                  loadBatch()
+                  loadRunSets()
+                }}
+              />
               <Button
                 variant="outlined"
                 size="small"
@@ -308,16 +346,37 @@ export function BatchDetailPage() {
           </SectionCard>
 
           <SectionCard
-            title={`Run Sets (${batch.run_sets.length})`}
+            title={`Run Sets (${runSetsTotal})`}
             subtitle="Each row aggregates repeated runs for one (Problem, Solver) pair."
           >
-            <RunSetsTable
-              runSets={batch.run_sets}
-              problemNameById={problemNameById}
-              solverById={solverById}
-              hideBatchColumn
-              onDelete={setDeleteRunSetTarget}
-            />
+            {loadingRunSets ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: '36px' }}>
+                <CircularProgress size={28} sx={{ color: '#2e7d32' }} />
+              </Box>
+            ) : (
+              <RunSetsTable
+                runSets={runSets}
+                problemNameById={problemNameById}
+                solverById={solverById}
+                hideBatchColumn
+                onDelete={setDeleteRunSetTarget}
+              />
+            )}
+
+            {runSetsTotal > 0 && (
+              <TablePagination
+                component="div"
+                count={runSetsTotal}
+                page={runSetsPage}
+                onPageChange={(_, next) => setRunSetsPage(next)}
+                rowsPerPage={runSetsPerPage}
+                onRowsPerPageChange={(e) => {
+                  setRunSetsPerPage(parseInt(e.target.value, 10))
+                  setRunSetsPage(0)
+                }}
+                rowsPerPageOptions={[10, 20, 50]}
+              />
+            )}
           </SectionCard>
         </>
       ) : null}

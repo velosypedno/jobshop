@@ -296,7 +296,7 @@ func (a *App) setupRouter(
 		{
 			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runSetRepo, runRepo, solverRegistry, a.RunService, a.l))
 			batches.GET("", batchhandlers.NewListHandler(batchRepo, a.l))
-			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, runSetRepo, a.l))
+			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, a.l))
 			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchRepo, a.l))
 			batches.DELETE("/:id", batchhandlers.NewDeleteHandler(batchRepo, a.l))
 		}
@@ -305,7 +305,8 @@ func (a *App) setupRouter(
 		{
 			runSets.POST("", runsethandlers.NewCreateHandler(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.RunService, a.l))
 			runSets.GET("", runsethandlers.NewListHandler(runSetRepo, a.l))
-			runSets.GET("/:id", runsethandlers.NewGetHandler(runSetRepo, runRepo, a.l))
+			runSets.GET("/:id", runsethandlers.NewGetHandler(runSetRepo, a.l))
+			runSets.GET("/:id/metrics", runsethandlers.NewMetricsHandler(runSetRepo, a.l))
 			runSets.PATCH("/:id", runsethandlers.NewUpdateMetadataHandler(runSetRepo, a.l))
 			runSets.DELETE("/:id", runsethandlers.NewDeleteHandler(runSetRepo, a.l))
 		}

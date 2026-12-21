@@ -56,30 +56,30 @@ export function ListPage() {
 
   // Run Sets state
   const [runSets, setRunSets] = useState<RunSetItem[]>([])
-  const [runSetsTotal, setRunSetsTotal] = useState(0)
+  const [runSetsTotal, setRunSetsTotal] = useState<number | null>(null)
   const [runSetsPage, setRunSetsPage] = useState(0)
   const [runSetsPerPage, setRunSetsPerPage] = useState(20)
   const [runSetQuery, setRunSetQuery] = useState('')
   const [debouncedRunSetQuery, setDebouncedRunSetQuery] = useState('')
   const [runSetScope, setRunSetScope] = useState<'all' | 'standalone' | 'batched'>('all')
-  const [loadingRunSets, setLoadingRunSets] = useState(true)
+  const [loadingRunSets, setLoadingRunSets] = useState(false)
 
   // Batches state
   const [batches, setBatches] = useState<BatchItem[]>([])
-  const [batchesTotal, setBatchesTotal] = useState(0)
+  const [batchesTotal, setBatchesTotal] = useState<number | null>(null)
   const [batchesPage, setBatchesPage] = useState(0)
   const [batchesPerPage, setBatchesPerPage] = useState(20)
   const [batchQuery, setBatchQuery] = useState('')
   const [debouncedBatchQuery, setDebouncedBatchQuery] = useState('')
-  const [loadingBatches, setLoadingBatches] = useState(true)
+  const [loadingBatches, setLoadingBatches] = useState(false)
 
   // All Runs state
   const [runs, setRuns] = useState<RunItem[]>([])
-  const [runsTotal, setRunsTotal] = useState(0)
+  const [runsTotal, setRunsTotal] = useState<number | null>(null)
   const [runsPage, setRunsPage] = useState(0)
   const [runsPerPage, setRunsPerPage] = useState(20)
   const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [loadingRuns, setLoadingRuns] = useState(true)
+  const [loadingRuns, setLoadingRuns] = useState(false)
 
   // Lookup maps
   const [problems, setProblems] = useState<ProblemItem[]>([])
@@ -186,16 +186,22 @@ export function ListPage() {
   )
 
   useEffect(() => {
-    loadRunSets()
-  }, [loadRunSets])
+    if (activeTab === 'run-sets') {
+      loadRunSets()
+    }
+  }, [activeTab, loadRunSets])
 
   useEffect(() => {
-    loadBatches()
-  }, [loadBatches])
+    if (activeTab === 'batches') {
+      loadBatches()
+    }
+  }, [activeTab, loadBatches])
 
   useEffect(() => {
-    loadRuns()
-  }, [loadRuns])
+    if (activeTab === 'runs') {
+      loadRuns()
+    }
+  }, [activeTab, loadRuns])
 
   const hasActiveItems = useMemo(() => {
     if (activeTab === 'run-sets') return runSets.some((rs) => isAggregateActive(rs.status))
@@ -247,7 +253,7 @@ export function ListPage() {
     setDeleteRunSetTarget(null)
     try {
       await deleteRunSet(target.id)
-      await Promise.all([loadRunSets(), loadBatches(true), loadRuns(true)])
+      await loadRunSets()
       showToast('Run set deleted', 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete run set'))
@@ -260,7 +266,7 @@ export function ListPage() {
     setDeleteBatchTarget(null)
     try {
       await deleteBatch(target.id)
-      await Promise.all([loadBatches(), loadRunSets(true), loadRuns(true)])
+      await loadBatches()
       showToast(`Batch "${target.name}" deleted`, 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete batch'))
@@ -273,7 +279,7 @@ export function ListPage() {
     setDeleteRunTarget(null)
     try {
       await deleteRun(target.id)
-      await Promise.all([loadRuns(), loadRunSets(true), loadBatches(true)])
+      await loadRuns()
       showToast('Run deleted', 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete run'))
@@ -290,9 +296,9 @@ export function ListPage() {
             <LivePollingIndicator
               active={hasActiveItems}
               onRefresh={() => {
-                loadRunSets()
-                loadBatches()
-                loadRuns()
+                if (activeTab === 'run-sets') loadRunSets()
+                else if (activeTab === 'batches') loadBatches()
+                else loadRuns()
               }}
             />
             <Button
@@ -340,19 +346,19 @@ export function ListPage() {
               value="run-sets"
               icon={<AssessmentOutlinedIcon sx={{ fontSize: '18px' }} />}
               iconPosition="start"
-              label={`Run Sets (${runSetsTotal})`}
+              label={runSetsTotal !== null ? `Run Sets (${runSetsTotal})` : 'Run Sets'}
             />
             <Tab
               value="batches"
               icon={<LayersIcon sx={{ fontSize: '18px' }} />}
               iconPosition="start"
-              label={`Batches (${batchesTotal})`}
+              label={batchesTotal !== null ? `Batches (${batchesTotal})` : 'Batches'}
             />
             <Tab
               value="runs"
               icon={<AccountTreeIcon sx={{ fontSize: '18px' }} />}
               iconPosition="start"
-              label={`All Runs (${runsTotal})`}
+              label={runsTotal !== null ? `All Runs (${runsTotal})` : 'All Runs'}
             />
           </Tabs>
         </Box>
@@ -410,10 +416,10 @@ export function ListPage() {
               />
             )}
 
-            {runSetsTotal > 0 && (
+            {(runSetsTotal ?? 0) > 0 && (
               <TablePagination
                 component="div"
-                count={runSetsTotal}
+                count={runSetsTotal ?? 0}
                 page={runSetsPage}
                 onPageChange={(_, next) => setRunSetsPage(next)}
                 rowsPerPage={runSetsPerPage}
@@ -460,10 +466,10 @@ export function ListPage() {
               />
             )}
 
-            {batchesTotal > 0 && (
+            {(batchesTotal ?? 0) > 0 && (
               <TablePagination
                 component="div"
-                count={batchesTotal}
+                count={batchesTotal ?? 0}
                 page={batchesPage}
                 onPageChange={(_, next) => setBatchesPage(next)}
                 rowsPerPage={batchesPerPage}
@@ -514,10 +520,10 @@ export function ListPage() {
               />
             )}
 
-            {runsTotal > 0 && (
+            {(runsTotal ?? 0) > 0 && (
               <TablePagination
                 component="div"
-                count={runsTotal}
+                count={runsTotal ?? 0}
                 page={runsPage}
                 onPageChange={(_, next) => setRunsPage(next)}
                 rowsPerPage={runsPerPage}

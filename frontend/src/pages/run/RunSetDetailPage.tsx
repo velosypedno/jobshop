@@ -6,6 +6,9 @@ import {
   Chip,
   CircularProgress,
   LinearProgress,
+  MenuItem,
+  Select,
+  TablePagination,
   TextField,
   Typography,
 } from '@mui/material'
@@ -28,15 +31,22 @@ import {
   formatRuntimeMs,
   isAggregateActive,
 } from '../../components/run/StatusChips'
-import { RunSetDistributionChart } from '../../components/run/RunSetDistributionChart'
+import { RunSetAnalyticsPanel } from '../../components/run/charts/RunSetAnalyticsPanel'
 import { RunsTable } from '../../components/run/RunsTable'
 import { getFamilyStyle } from '../../components/solver/familyMeta'
-import { deleteRunSet, fetchRunSetById, updateRunSetMetadata } from '../../api/runSets'
-import { deleteRun } from '../../api/runs'
+import { deleteRunSet, fetchRunSetById, fetchRunSetMetrics, updateRunSetMetadata } from '../../api/runSets'
+import { deleteRun, fetchRunsPage } from '../../api/runs'
 import { fetchProblemById } from '../../api/problems'
 import { fetchSolverById } from '../../api/solvers'
 import { ApiError, toApiError } from '../../api/errors'
-import type { ProblemItem, RunItem, RunSetDetailItem, SolverItem } from '../../types'
+import {
+  RunStatus,
+  type ProblemItem,
+  type RunItem,
+  type RunMetricPoint,
+  type RunSetItem,
+  type SolverItem,
+} from '../../types'
 
 function StatCard({
   label,
@@ -86,7 +96,16 @@ export function RunSetDetailPage() {
   const navigate = useNavigate()
   const { showToast } = useToast()
 
-  const [runSet, setRunSet] = useState<RunSetDetailItem | null>(null)
+  const [runSet, setRunSet] = useState<RunSetItem | null>(null)
+  const [metrics, setMetrics] = useState<RunMetricPoint[]>([])
+  const [loadingMetrics, setLoadingMetrics] = useState(false)
+  const [metricsError, setMetricsError] = useState<string | null>(null)
+  const [runs, setRuns] = useState<RunItem[]>([])
+  const [runsTotal, setRunsTotal] = useState(0)
+  const [runsPage, setRunsPage] = useState(0)
+  const [runsPerPage, setRunsPerPage] = useState(20)
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [loadingRuns, setLoadingRuns] = useState(true)
   const [problem, setProblem] = useState<ProblemItem | null>(null)
   const [solver, setSolver] = useState<SolverItem | null>(null)
   const [loading, setLoading] = useState(true)
@@ -133,9 +152,56 @@ export function RunSetDetailPage() {
     [id],
   )
 
+  const loadRuns = useCallback(
+    async (silent = false) => {
+      if (!id) return
+      if (!silent) setLoadingRuns(true)
+      try {
+        const res = await fetchRunsPage({
+          run_set_id: id,
+          status: statusFilter,
+          limit: runsPerPage,
+          offset: runsPage * runsPerPage,
+        })
+        setRuns(res.items)
+        setRunsTotal(res.total)
+      } catch (err) {
+        if (!silent) setError(toApiError(err, 'Failed to load runs'))
+      } finally {
+        if (!silent) setLoadingRuns(false)
+      }
+    },
+    [id, statusFilter, runsPerPage, runsPage],
+  )
+
+  const loadMetrics = useCallback(
+    async (silent = false) => {
+      if (!id) return
+      if (!silent) setLoadingMetrics(true)
+      try {
+        const pts = await fetchRunSetMetrics(id)
+        setMetrics(pts)
+        setMetricsError(null)
+      } catch (err) {
+        if (!silent) {
+          const apiErr = toApiError(err, 'Failed to load run set metrics')
+          setMetricsError(apiErr.message)
+        }
+      } finally {
+        if (!silent) setLoadingMetrics(false)
+      }
+    },
+    [id],
+  )
+
   useEffect(() => {
     loadRunSet()
-  }, [loadRunSet])
+    loadMetrics()
+  }, [loadRunSet, loadMetrics])
+
+  useEffect(() => {
+    loadRuns()
+  }, [loadRuns])
 
   const runSetProblemId = runSet?.problem_id
   const runSetSolverId = runSet?.solver_id
@@ -152,9 +218,11 @@ export function RunSetDetailPage() {
     if (!active) return
     const timer = window.setInterval(() => {
       loadRunSet(true)
+      loadMetrics(true)
+      loadRuns(true)
     }, 5000)
     return () => window.clearInterval(timer)
-  }, [active, loadRunSet])
+  }, [active, loadRunSet, loadMetrics, loadRuns])
 
   const hasMetaChanges = Boolean(
     runSet &&
@@ -199,7 +267,7 @@ export function RunSetDetailPage() {
     setDeleteRunTarget(null)
     try {
       await deleteRun(target.id)
-      await loadRunSet(true)
+      await Promise.all([loadRunSet(true), loadMetrics(true), loadRuns(true)])
       showToast(`Run #${target.run_index} deleted`, 'success')
     } catch (err) {
       setError(toApiError(err, 'Failed to delete run'))
@@ -219,7 +287,14 @@ export function RunSetDetailPage() {
         action={
           runSet ? (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <LivePollingIndicator active={active} onRefresh={() => loadRunSet()} />
+              <LivePollingIndicator
+                active={active}
+                onRefresh={() => {
+                  loadRunSet()
+                  loadMetrics()
+                  loadRuns()
+                }}
+              />
               {runSet.stats?.best_run_id && (
                 <Button
                   component={Link}
@@ -427,7 +502,15 @@ export function RunSetDetailPage() {
                 />
               </Box>
 
-              <RunSetDistributionChart stats={runSet.stats} runs={runSet.runs} />
+              <RunSetAnalyticsPanel
+                title={runSet.name || `Run Set ${runSet.id.slice(0, 8)}`}
+                subtitle={`${problem?.name || `Problem ${runSet.problem_id.slice(0, 8)}`} · ${solver?.name || `Solver ${runSet.solver_id.slice(0, 8)}`}`}
+                stats={runSet.stats}
+                points={metrics}
+                loading={loadingMetrics}
+                error={metricsError}
+                onRetry={() => loadMetrics()}
+              />
             </SectionCard>
           )}
 
@@ -478,16 +561,61 @@ export function RunSetDetailPage() {
           </SectionCard>
 
           {/* Individual Runs */}
-          <SectionCard title={`Runs (${runSet.runs.length})`}>
-            <RunsTable
-              runs={runSet.runs}
-              bestRunId={runSet.stats?.best_run_id}
-              hideRunSetColumn
-              hideProblemColumn
-              hideSolverColumn
-              hideBatchColumn
-              onDelete={setDeleteRunTarget}
-            />
+          <SectionCard
+            title={`Runs (${runsTotal})`}
+            action={
+              <Select
+                size="small"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value)
+                  setRunsPage(0)
+                }}
+                sx={{ minWidth: '160px', backgroundColor: '#ffffff', fontSize: '13px' }}
+              >
+                <MenuItem value="all">All Statuses</MenuItem>
+                <MenuItem value={RunStatus.PENDING}>Pending</MenuItem>
+                <MenuItem value={RunStatus.RUNNING}>Running</MenuItem>
+                <MenuItem value={RunStatus.COMPLETED}>Completed</MenuItem>
+                <MenuItem value={RunStatus.FAILED}>Failed</MenuItem>
+              </Select>
+            }
+          >
+            {loadingRuns ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: '36px' }}>
+                <CircularProgress size={28} sx={{ color: '#2e7d32' }} />
+              </Box>
+            ) : (
+              <RunsTable
+                runs={runs}
+                bestRunId={runSet.stats?.best_run_id}
+                hideRunSetColumn
+                hideProblemColumn
+                hideSolverColumn
+                hideBatchColumn
+                emptyMessage={
+                  statusFilter !== 'all'
+                    ? `No runs with status "${statusFilter}".`
+                    : 'No runs in this run set yet.'
+                }
+                onDelete={setDeleteRunTarget}
+              />
+            )}
+
+            {runsTotal > 0 && (
+              <TablePagination
+                component="div"
+                count={runsTotal}
+                page={runsPage}
+                onPageChange={(_, next) => setRunsPage(next)}
+                rowsPerPage={runsPerPage}
+                onRowsPerPageChange={(e) => {
+                  setRunsPerPage(parseInt(e.target.value, 10))
+                  setRunsPage(0)
+                }}
+                rowsPerPageOptions={[10, 20, 50]}
+              />
+            )}
           </SectionCard>
         </>
       ) : null}

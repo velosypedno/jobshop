@@ -168,15 +168,20 @@ func (r *Repo) List(ctx context.Context, filter domain.RunSetFilter) ([]domain.R
 	}
 
 	query := fmt.Sprintf(`
+		WITH paged AS (
+			SELECT rs.id, rs.batch_id, rs.problem_id, rs.solver_id, rs.created_at, rs.name, rs.description, rs.planned_runs
+			FROM run_sets rs
+			%s
+			ORDER BY rs.created_at DESC, rs.id ASC
+			LIMIT $%d OFFSET $%d
+		)
 		SELECT %s
-		FROM run_sets rs
+		FROM paged rs
 		LEFT JOIN runs r ON r.run_set_id = rs.id
 		LEFT JOIN solutions s ON s.run_id = r.id
-		%s
-		GROUP BY rs.id
+		GROUP BY rs.id, rs.batch_id, rs.problem_id, rs.solver_id, rs.created_at, rs.name, rs.description, rs.planned_runs
 		ORDER BY rs.created_at DESC, rs.id ASC
-		LIMIT $%d OFFSET $%d
-	`, summarySelectColumns, whereClause, argIdx, argIdx+1)
+	`, whereClause, argIdx, argIdx+1, summarySelectColumns)
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -226,4 +231,44 @@ func (r *Repo) UpdateMetadata(ctx context.Context, id uuid.UUID, name *string, d
 func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM run_sets WHERE id = $1`, id)
 	return err
+}
+
+func (r *Repo) ListMetrics(ctx context.Context, runSetID uuid.UUID) ([]domain.RunMetricPoint, error) {
+	var exists bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM run_sets WHERE id = $1)`, runSetID).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, sql.ErrNoRows
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			r.id,
+			r.run_index,
+			s.makespan_seconds,
+			s.utilization,
+			COALESCE(r.runtime_ms, 0)
+		FROM runs r
+		INNER JOIN solutions s ON s.run_id = r.id
+		WHERE r.run_set_id = $1 AND r.status = 'completed'
+		ORDER BY r.run_index ASC
+	`, runSetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	points := make([]domain.RunMetricPoint, 0)
+	for rows.Next() {
+		var pt domain.RunMetricPoint
+		if err := rows.Scan(&pt.RunID, &pt.RunIndex, &pt.MakespanSeconds, &pt.Utilization, &pt.RuntimeMs); err != nil {
+			return nil, err
+		}
+		points = append(points, pt)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return points, nil
 }

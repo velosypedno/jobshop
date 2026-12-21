@@ -19,11 +19,6 @@ type BatchResponse struct {
 	Counts       runsethandlers.RunCountsResponse `json:"counts"`
 }
 
-type BatchDetailResponse struct {
-	BatchResponse
-	RunSets []runsethandlers.RunSetResponse `json:"run_sets"`
-}
-
 func toBatchResponse(s domain.BatchSummary) BatchResponse {
 	return BatchResponse{
 		ID:           s.ID,

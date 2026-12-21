@@ -92,15 +92,20 @@ func (r *Repo) List(ctx context.Context, filter domain.BatchFilter) ([]domain.Ba
 	}
 
 	query := fmt.Sprintf(`
+		WITH paged AS (
+			SELECT b.id, b.created_at, b.name, b.description
+			FROM batches b
+			%s
+			ORDER BY b.created_at DESC, b.id ASC
+			LIMIT $%d OFFSET $%d
+		)
 		SELECT %s
-		FROM batches b
+		FROM paged b
 		LEFT JOIN run_sets rs ON rs.batch_id = b.id
 		LEFT JOIN runs r ON r.run_set_id = rs.id
-		%s
-		GROUP BY b.id
-		ORDER BY b.created_at DESC
-		LIMIT $%d OFFSET $%d
-	`, batchSummarySelect, whereClause, argIdx, argIdx+1)
+		GROUP BY b.id, b.created_at, b.name, b.description
+		ORDER BY b.created_at DESC, b.id ASC
+	`, whereClause, argIdx, argIdx+1, batchSummarySelect)
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)

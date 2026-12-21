@@ -212,7 +212,7 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 	g := router.Group("/api/v1/batches")
 	g.POST("", NewCreateHandler(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher, logger))
 	g.GET("", NewListHandler(batchRepo, logger))
-	g.GET("/:id", NewGetHandler(batchRepo, runSetRepo, logger))
+	g.GET("/:id", NewGetHandler(batchRepo, logger))
 	g.PATCH("/:id", NewUpdateMetadataHandler(batchRepo, logger))
 	g.DELETE("/:id", NewDeleteHandler(batchRepo, logger))
 
@@ -241,20 +241,19 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		assert.Len(t, dispatcher.submitted, 8)
 	})
 
-	t.Run("get batch returns counts and 4 run sets", func(t *testing.T) {
+	t.Run("get batch returns summary counts", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/batches/"+batchID, nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusOK, w.Code)
-		var resp BatchDetailResponse
+		var resp BatchResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "Benchmark 1", resp.Name)
 		assert.Equal(t, domain.AggregateStatusPending, resp.Status)
 		assert.Equal(t, 4, resp.RunSetsCount)
 		assert.Equal(t, 8, resp.Counts.Total)
 		assert.Equal(t, 8, resp.Counts.Pending)
-		assert.Len(t, resp.RunSets, 4)
 	})
 
 	t.Run("patch updates batch metadata", func(t *testing.T) {

@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
 	"go.uber.org/zap"
 )
 
@@ -18,11 +17,7 @@ type runSetReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.RunSetSummary, error)
 }
 
-type runSetRunsLister interface {
-	List(ctx context.Context, filter domain.RunFilter) ([]domain.Run, int, error)
-}
-
-func NewGetHandler(runSetRepo runSetReader, runRepo runSetRunsLister, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(runSetRepo runSetReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -30,8 +25,7 @@ func NewGetHandler(runSetRepo runSetReader, runRepo runSetRunsLister, logger *za
 			return
 		}
 
-		ctx := c.Request.Context()
-		rec, err := runSetRepo.GetByID(ctx, id)
+		rec, err := runSetRepo.GetByID(c.Request.Context(), id)
 		if errors.Is(err, sql.ErrNoRows) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "run set not found", nil)
 			return
@@ -42,25 +36,6 @@ func NewGetHandler(runSetRepo runSetReader, runRepo runSetRunsLister, logger *za
 			return
 		}
 
-		runRecords, _, err := runRepo.List(ctx, domain.RunFilter{
-			RunSetID: &id,
-			Limit:    domain.MaxListLimit,
-			Offset:   0,
-		})
-		if err != nil {
-			logger.Error("failed to list run set runs", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to list run set runs", nil)
-			return
-		}
-
-		runs := make([]runhandlers.RunResponse, 0, len(runRecords))
-		for _, rr := range runRecords {
-			runs = append(runs, runhandlers.ToRunResponse(rr))
-		}
-
-		c.JSON(http.StatusOK, RunSetDetailResponse{
-			RunSetResponse: ToRunSetResponse(rec),
-			Runs:           runs,
-		})
+		c.JSON(http.StatusOK, ToRunSetResponse(rec))
 	}
 }

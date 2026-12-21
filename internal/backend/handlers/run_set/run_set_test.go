@@ -114,6 +114,29 @@ func (m *mockRunSetRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (m *mockRunSetRepo) ListMetrics(_ context.Context, runSetID uuid.UUID) ([]domain.RunMetricPoint, error) {
+	if _, ok := m.sets[runSetID]; !ok {
+		return nil, sql.ErrNoRows
+	}
+	out := make([]domain.RunMetricPoint, 0)
+	for _, r := range m.runs.items {
+		if r.RunSetID == runSetID && r.Status == domain.RunStatusCompleted && r.SolutionSummary != nil {
+			var rt int64
+			if r.RuntimeMs != nil {
+				rt = *r.RuntimeMs
+			}
+			out = append(out, domain.RunMetricPoint{
+				RunID:           r.ID,
+				RunIndex:        r.RunIndex,
+				MakespanSeconds: r.SolutionSummary.MakespanSeconds,
+				Utilization:     r.SolutionSummary.Utilization,
+				RuntimeMs:       rt,
+			})
+		}
+	}
+	return out, nil
+}
+
 type mockRunRepo struct{ items map[uuid.UUID]domain.Run }
 
 func (m *mockRunRepo) CreateMany(_ context.Context, specs []domain.CreateRunSpec) ([]uuid.UUID, error) {
@@ -185,7 +208,8 @@ func TestRunSetHandlersLifecycle(t *testing.T) {
 	g := router.Group("/api/v1/run-sets")
 	g.POST("", NewCreateHandler(probRepo, solverRepo, runSetRepo, runRepo, reg, dispatcher, logger))
 	g.GET("", NewListHandler(runSetRepo, logger))
-	g.GET("/:id", NewGetHandler(runSetRepo, runRepo, logger))
+	g.GET("/:id", NewGetHandler(runSetRepo, logger))
+	g.GET("/:id/metrics", NewMetricsHandler(runSetRepo, logger))
 	g.PATCH("/:id", NewUpdateMetadataHandler(runSetRepo, logger))
 	g.DELETE("/:id", NewDeleteHandler(runSetRepo, logger))
 
@@ -219,17 +243,27 @@ func TestRunSetHandlersLifecycle(t *testing.T) {
 		assert.Len(t, dispatcher.submitted, 5)
 	})
 
-	t.Run("get returns run set detail and 5 runs", func(t *testing.T) {
+	t.Run("get returns run set summary", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/run-sets/"+runSetID, nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusOK, w.Code)
-		var resp RunSetDetailResponse
+		var resp RunSetResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, 5, resp.PlannedRuns)
 		assert.Equal(t, 5, resp.Counts.Total)
-		assert.Len(t, resp.Runs, 5)
+	})
+
+	t.Run("get metrics returns empty array before completion", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/run-sets/"+runSetID+"/metrics", nil)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		var resp listRunSetMetricsResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Empty(t, resp.Items)
 	})
 
 	t.Run("patch updates metadata", func(t *testing.T) {
