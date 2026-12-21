@@ -1,7 +1,6 @@
 package batch
 
 import (
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,15 +28,4 @@ func toBatchResponse(s domain.BatchSummary) BatchResponse {
 		Status:       domain.ComputeAggregateStatus(s.Counts),
 		Counts:       runsethandlers.ToRunCountsResponse(s.Counts),
 	}
-}
-
-func normalizeOptionalDescription(desc *string) *string {
-	if desc == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*desc)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
 }

@@ -3,7 +3,6 @@ package factoryconfig
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"go.uber.org/zap"
 )
@@ -67,7 +67,7 @@ func TestUpdateFactoryConfigNameHandler(t *testing.T) {
 	})
 
 	t.Run("NotFoundReturns404", func(t *testing.T) {
-		repo := &mockNameUpdaterRepo{err: sql.ErrNoRows}
+		repo := &mockNameUpdaterRepo{err: domain.ErrNotFound}
 		router := gin.New()
 		router.PATCH("/api/v1/factory-configs/:id", NewUpdateNameHandler(repo, logger))
 

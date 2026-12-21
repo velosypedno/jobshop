@@ -2,7 +2,6 @@ package run
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 
@@ -11,18 +10,15 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/handlers/solution"
+	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
 	"go.uber.org/zap"
 )
 
-type runReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (domain.Run, error)
+type runDetailReader interface {
+	GetDetail(ctx context.Context, id uuid.UUID) (runservice.RunDetail, error)
 }
 
-type solutionByRunReader interface {
-	GetByRunID(ctx context.Context, runID uuid.UUID) (domain.Solution, error)
-}
-
-func NewGetHandler(runRepo runReader, solutionRepo solutionByRunReader, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(svc runDetailReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -30,9 +26,8 @@ func NewGetHandler(runRepo runReader, solutionRepo solutionByRunReader, logger *
 			return
 		}
 
-		ctx := c.Request.Context()
-		rec, err := runRepo.GetByID(ctx, id)
-		if errors.Is(err, sql.ErrNoRows) {
+		detail, err := svc.GetDetail(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "run not found", nil)
 			return
 		}
@@ -43,18 +38,13 @@ func NewGetHandler(runRepo runReader, solutionRepo solutionByRunReader, logger *
 		}
 
 		var solResp *solution.SolutionResponse
-		solRec, err := solutionRepo.GetByRunID(ctx, id)
-		if err == nil {
-			r := solution.ToResponse(solRec)
+		if detail.Solution != nil {
+			r := solution.ToResponse(*detail.Solution)
 			solResp = &r
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			logger.Error("failed to load run solution", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to load run solution", nil)
-			return
 		}
 
 		c.JSON(http.StatusOK, RunDetailResponse{
-			RunResponse: ToRunResponse(rec),
+			RunResponse: ToRunResponse(detail.Run),
 			Solution:    solResp,
 		})
 	}

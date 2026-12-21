@@ -1,7 +1,6 @@
 package runset
 
 import (
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -86,15 +85,4 @@ func ToRunSetResponse(s domain.RunSetSummary) RunSetResponse {
 		Counts:      ToRunCountsResponse(s.Counts),
 		Stats:       stats,
 	}
-}
-
-func normalizeOptionalText(v *string) *string {
-	if v == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*v)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
 }

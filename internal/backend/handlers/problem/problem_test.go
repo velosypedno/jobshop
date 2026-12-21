@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	probservice "github.com/velosypedno/jobshop/internal/backend/services/problem"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -69,11 +70,11 @@ func (m *mockProblemRepo) GetByID(_ context.Context, _ uuid.UUID) (domain.Proble
 	return m.record, nil
 }
 
-func (m *mockProblemRepo) List(_ context.Context) ([]domain.Problem, error) {
+func (m *mockProblemRepo) List(_ context.Context, _ domain.ProblemFilter) ([]domain.Problem, int, error) {
 	if m.listErr != nil {
-		return nil, m.listErr
+		return nil, 0, m.listErr
 	}
-	return m.listRecords, nil
+	return m.listRecords, len(m.listRecords), nil
 }
 
 func (m *mockProblemRepo) ListByFactoryConfigID(_ context.Context, _ uuid.UUID) ([]domain.Problem, error) {
@@ -122,7 +123,7 @@ func TestCreateProblemHandler(t *testing.T) {
 		probRepo := &mockProblemRepo{createID: probID}
 
 		router := gin.New()
-		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+		router.POST("/api/v1/problems", NewCreateHandler(probservice.New(cfgRepo, probRepo), logger))
 
 		body := `{"factory_config_id":"` + cfgID.String() + `","name":"Morning Shift","order":[{"job_template_id":101,"amount":2}]}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
@@ -144,7 +145,7 @@ func TestCreateProblemHandler(t *testing.T) {
 		probRepo := &mockProblemRepo{}
 
 		router := gin.New()
-		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+		router.POST("/api/v1/problems", NewCreateHandler(probservice.New(cfgRepo, probRepo), logger))
 
 		body := `{"factory_config_id":"` + uuid.New().String() + `","order":[{"job_template_id":101,"amount":1}]}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
@@ -172,7 +173,7 @@ func TestCreateProblemHandler(t *testing.T) {
 		probRepo := &mockProblemRepo{}
 
 		router := gin.New()
-		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+		router.POST("/api/v1/problems", NewCreateHandler(probservice.New(cfgRepo, probRepo), logger))
 
 		body := `{"factory_config_id":"` + cfgID.String() + `","order":[{"job_template_id":101,"amount":1}]}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
@@ -197,7 +198,7 @@ func TestCreateProblemHandler(t *testing.T) {
 		probRepo := &mockProblemRepo{}
 
 		router := gin.New()
-		router.POST("/api/v1/problems", NewCreateHandler(cfgRepo, probRepo, logger))
+		router.POST("/api/v1/problems", NewCreateHandler(probservice.New(cfgRepo, probRepo), logger))
 
 		body := `{
 			"factory_config_id":"` + cfgID.String() + `",
@@ -243,7 +244,7 @@ func TestUploadProblemHandler(t *testing.T) {
 		probRepo := &mockProblemRepo{createID: probID}
 
 		router := gin.New()
-		router.POST("/api/v1/problems/upload", NewUploadHandler(cfgRepo, probRepo, logger))
+		router.POST("/api/v1/problems/upload", NewUploadHandler(probservice.New(cfgRepo, probRepo), logger))
 
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)
@@ -269,7 +270,7 @@ func TestUploadProblemHandler(t *testing.T) {
 		probRepo := &mockProblemRepo{}
 
 		router := gin.New()
-		router.POST("/api/v1/problems/upload", NewUploadHandler(cfgRepo, probRepo, logger))
+		router.POST("/api/v1/problems/upload", NewUploadHandler(probservice.New(cfgRepo, probRepo), logger))
 
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)
@@ -306,8 +307,9 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 	t.Run("GetByIDReturns200", func(t *testing.T) {
 		repo := &mockProblemRepo{record: sampleRec}
+		svc := probservice.New(nil, repo)
 		router := gin.New()
-		router.GET("/api/v1/problems/:id", NewGetHandler(repo, logger))
+		router.GET("/api/v1/problems/:id", NewGetHandler(svc, logger))
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/problems/"+probID.String(), nil)
 		rec := httptest.NewRecorder()
@@ -322,8 +324,9 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 	t.Run("ListByFactoryConfigReturns200", func(t *testing.T) {
 		repo := &mockProblemRepo{listRecords: []domain.Problem{sampleRec}}
+		svc := probservice.New(nil, repo)
 		router := gin.New()
-		router.GET("/api/v1/factory-configs/:id/problems", NewListByFactoryConfigHandler(repo, logger))
+		router.GET("/api/v1/factory-configs/:id/problems", NewListByFactoryConfigHandler(svc, logger))
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/factory-configs/"+cfgID.String()+"/problems", nil)
 		rec := httptest.NewRecorder()
@@ -337,8 +340,9 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 	t.Run("DeleteReturns204", func(t *testing.T) {
 		repo := &mockProblemRepo{}
+		svc := probservice.New(nil, repo)
 		router := gin.New()
-		router.DELETE("/api/v1/problems/:id", NewDeleteHandler(repo, logger))
+		router.DELETE("/api/v1/problems/:id", NewDeleteHandler(svc, logger))
 
 		req := httptest.NewRequest(http.MethodDelete, "/api/v1/problems/"+probID.String(), nil)
 		rec := httptest.NewRecorder()
@@ -350,8 +354,9 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 	t.Run("PatchNameReturns204", func(t *testing.T) {
 		repo := &mockProblemRepo{}
+		svc := probservice.New(nil, repo)
 		router := gin.New()
-		router.PATCH("/api/v1/problems/:id", NewUpdateNameHandler(repo, logger))
+		router.PATCH("/api/v1/problems/:id", NewUpdateNameHandler(svc, logger))
 
 		req := httptest.NewRequest(http.MethodPatch, "/api/v1/problems/"+probID.String(), bytes.NewBufferString(`{"name":"Renamed"}`))
 		req.Header.Set("Content-Type", "application/json")
@@ -365,8 +370,9 @@ func TestGetListDeleteProblemHandlers(t *testing.T) {
 
 	t.Run("PatchNameNotFoundReturns404", func(t *testing.T) {
 		repo := &mockProblemRepo{updateErr: sql.ErrNoRows}
+		svc := probservice.New(nil, repo)
 		router := gin.New()
-		router.PATCH("/api/v1/problems/:id", NewUpdateNameHandler(repo, logger))
+		router.PATCH("/api/v1/problems/:id", NewUpdateNameHandler(svc, logger))
 
 		req := httptest.NewRequest(http.MethodPatch, "/api/v1/problems/"+probID.String(), bytes.NewBufferString(`{"name":"Renamed"}`))
 		req.Header.Set("Content-Type", "application/json")

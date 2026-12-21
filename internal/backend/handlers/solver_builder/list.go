@@ -4,22 +4,22 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 )
 
 type builderLister interface {
-	List() []builders.BuilderInfo
+	ListBuilders() []solverservice.BuilderInfo
 }
 
 type listBuildersResponse struct {
-	Builders []builders.BuilderInfo `json:"builders"`
+	Builders []solverservice.BuilderInfo `json:"builders"`
 }
 
-func NewListHandler(reg builderLister) gin.HandlerFunc {
+func NewListHandler(svc builderLister) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		items := reg.List()
+		items := svc.ListBuilders()
 		if items == nil {
-			items = []builders.BuilderInfo{}
+			items = []solverservice.BuilderInfo{}
 		}
 		c.JSON(http.StatusOK, listBuildersResponse{
 			Builders: items,

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -36,6 +37,17 @@ func (m *mockCreateFactoryConfigRepo) Create(_ context.Context, params domain.Cr
 	}
 	return m.id, nil
 }
+
+func (m *mockCreateFactoryConfigRepo) GetByID(_ context.Context, _ uuid.UUID) (domain.FactoryConfig, error) {
+	return domain.FactoryConfig{}, nil
+}
+func (m *mockCreateFactoryConfigRepo) List(_ context.Context, _ domain.FactoryConfigFilter) ([]domain.FactoryConfig, int, error) {
+	return nil, 0, nil
+}
+func (m *mockCreateFactoryConfigRepo) UpdateName(_ context.Context, _ uuid.UUID, _ *string) error {
+	return nil
+}
+func (m *mockCreateFactoryConfigRepo) Delete(_ context.Context, _ uuid.UUID) error { return nil }
 
 func newMultipartUploadRequest(t *testing.T, filename string, content []byte, name string, parentID string) *http.Request {
 	t.Helper()
@@ -75,7 +87,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		payload := `{
 			"machines": [
@@ -121,7 +133,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		payload := `{
 			"machines": [
@@ -191,7 +203,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	t.Run("MissingFileReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		req := newMultipartUploadRequest(t, "", nil, "NoFile", "")
 		rec := httptest.NewRecorder()
@@ -208,7 +220,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	t.Run("InvalidParentIDReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		req := newMultipartUploadRequest(t, "config.json", []byte(`{}`), "", "not-a-uuid")
 		rec := httptest.NewRecorder()
@@ -225,7 +237,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	t.Run("UnknownParentIDReturns404", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{err: domain.ErrParentFactoryConfigNotFound}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		req := newMultipartUploadRequest(t, "config.json", []byte(`{"machines":[],"job_templates":[]}`), "", uuid.New().String())
 		rec := httptest.NewRecorder()
@@ -242,7 +254,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	t.Run("MalformedJSONReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		req := newMultipartUploadRequest(t, "broken.json", []byte(`{not valid json`), "", "")
 		rec := httptest.NewRecorder()
@@ -259,7 +271,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 	t.Run("RepoFailureReturns500", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{err: errors.New("db down")}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(repo, logger))
+		router.POST("/api/v1/factory-configs/upload", NewUploadHandler(fcservice.New(repo), logger))
 
 		req := newMultipartUploadRequest(t, "config.json", []byte(`{"machines":[],"job_templates":[]}`), "", "")
 		rec := httptest.NewRecorder()

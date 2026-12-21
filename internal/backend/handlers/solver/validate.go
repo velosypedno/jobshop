@@ -3,13 +3,15 @@ package solver
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
+
+type solverValidator interface {
+	ValidateParams(family, subtype, version string, rawParams json.RawMessage) error
+}
 
 type validateSolverRequest struct {
 	Family  string          `json:"family"`
@@ -22,7 +24,7 @@ type validateSolverResponse struct {
 	Valid bool `json:"valid"`
 }
 
-func NewValidateHandler(reg builderValidator, logger *zap.Logger) gin.HandlerFunc {
+func NewValidateHandler(svc solverValidator, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req validateSolverRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -31,14 +33,8 @@ func NewValidateHandler(reg builderValidator, logger *zap.Logger) gin.HandlerFun
 			return
 		}
 
-		key := core.SolverMeta{
-			Family:  core.SolverFamily(strings.TrimSpace(req.Family)),
-			Subtype: strings.TrimSpace(req.Subtype),
-			Version: strings.TrimSpace(req.Version),
-		}
-
-		if err := reg.Validate(key, req.Params); err != nil {
-			respondRegistryValidationError(c, err, logger)
+		if err := svc.ValidateParams(req.Family, req.Subtype, req.Version, req.Params); err != nil {
+			respondSolverDomainError(c, err, logger)
 			return
 		}
 

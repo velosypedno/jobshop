@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -27,7 +28,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(fcservice.New(repo), logger))
 
 		body := `{
 			"name": "Derived v2",
@@ -75,7 +76,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{id: expectedID}
 
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(fcservice.New(repo), logger))
 
 		body := `{
 			"name": "WIP Draft",
@@ -121,7 +122,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 	t.Run("MissingConfigFieldReturns400", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(fcservice.New(repo), logger))
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/factory-configs", bytes.NewBufferString(`{"name":"NoConfig"}`))
 		req.Header.Set("Content-Type", "application/json")
@@ -139,7 +140,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 	t.Run("UnknownParentIDReturns404", func(t *testing.T) {
 		repo := &mockCreateFactoryConfigRepo{err: domain.ErrParentFactoryConfigNotFound}
 		router := gin.New()
-		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
+		router.POST("/api/v1/factory-configs", NewCreateHandler(fcservice.New(repo), logger))
 
 		body := `{"parent_id":"` + uuid.New().String() + `","config":{"machines":[],"job_templates":[]}}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/factory-configs", bytes.NewBufferString(body))

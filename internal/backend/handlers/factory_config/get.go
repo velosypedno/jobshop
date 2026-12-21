@@ -2,7 +2,6 @@ package factoryconfig
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,7 @@ import (
 	"go.uber.org/zap"
 )
 
-type getFactoryConfigRepo interface {
+type factoryConfigReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.FactoryConfig, error)
 }
 
@@ -32,7 +31,7 @@ type getFactoryConfigResponse struct {
 	Config          json.RawMessage          `json:"config"`
 }
 
-func NewGetHandler(repo getFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(svc factoryConfigReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		idParam := c.Param("id")
 		id, err := uuid.Parse(idParam)
@@ -43,8 +42,8 @@ func NewGetHandler(repo getFactoryConfigRepo, logger *zap.Logger) gin.HandlerFun
 			return
 		}
 
-		record, err := repo.GetByID(c.Request.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		record, err := svc.GetByID(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			logger.Warn("factory config not found", zap.String("id", idParam))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "factory config not found", nil)
 			return

@@ -2,7 +2,6 @@ package problem
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,7 +49,7 @@ func toProblemResponse(record domain.Problem) (problemResponse, error) {
 	}, nil
 }
 
-func NewGetHandler(repo problemGetter, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(svc problemGetter, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		idParam := c.Param("id")
 		id, err := uuid.Parse(idParam)
@@ -61,8 +60,8 @@ func NewGetHandler(repo problemGetter, logger *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
-		record, err := repo.GetByID(c.Request.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		record, err := svc.GetByID(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			logger.Warn("problem not found", zap.String("id", idParam))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "problem not found", nil)
 			return

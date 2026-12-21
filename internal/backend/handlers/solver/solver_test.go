@@ -18,6 +18,7 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	dagrandom "github.com/velosypedno/jobshop/pkg/dag/solver/random"
 	"go.uber.org/zap"
@@ -116,16 +117,17 @@ func setupSolverTestRouter(t *testing.T) (*gin.Engine, *registry.Registry, *mock
 	require.NoError(t, reg.Register(deprecatedStubBuilder{}))
 
 	repo := newMockSolverRepo()
+	svc := solverservice.New(reg, repo)
 	logger := zap.NewNop()
 
 	router := gin.New()
 	g := router.Group("/api/v1/solvers")
-	g.POST("", NewCreateHandler(reg, repo, logger))
-	g.POST("/validate", NewValidateHandler(reg, logger))
-	g.GET("", NewListHandler(reg, repo, logger))
-	g.GET("/:id", NewGetHandler(reg, repo, logger))
-	g.PATCH("/:id", NewUpdateMetadataHandler(reg, repo, logger))
-	g.DELETE("/:id", NewDeleteHandler(repo, logger))
+	g.POST("", NewCreateHandler(svc, logger))
+	g.POST("/validate", NewValidateHandler(svc, logger))
+	g.GET("", NewListHandler(svc, logger))
+	g.GET("/:id", NewGetHandler(svc, logger))
+	g.PATCH("/:id", NewUpdateMetadataHandler(svc, logger))
+	g.DELETE("/:id", NewDeleteHandler(svc, logger))
 
 	return router, reg, repo
 }

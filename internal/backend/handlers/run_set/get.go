@@ -2,7 +2,6 @@ package runset
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 
@@ -17,7 +16,7 @@ type runSetReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.RunSetSummary, error)
 }
 
-func NewGetHandler(runSetRepo runSetReader, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(svc runSetReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -25,8 +24,8 @@ func NewGetHandler(runSetRepo runSetReader, logger *zap.Logger) gin.HandlerFunc 
 			return
 		}
 
-		rec, err := runSetRepo.GetByID(c.Request.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		rec, err := svc.GetByID(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "run set not found", nil)
 			return
 		}

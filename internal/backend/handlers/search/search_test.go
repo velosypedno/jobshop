@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
+	searchservice "github.com/velosypedno/jobshop/internal/backend/services/search"
 	"go.uber.org/zap"
 )
 
@@ -40,14 +41,14 @@ func TestSearchHandler(t *testing.T) {
 	require.NoError(t, err)
 
 	cfgName := "Alpha Factory"
-	router := gin.New()
-	router.GET("/api/v1/search", NewSearchHandler(
+	svc := searchservice.New(
 		stubConfigSearch{items: []domain.FactoryConfig{{ID: uuid.New(), Name: &cfgName, IsValid: true}}},
 		stubProblemSearch{},
 		stubSolverSearch{},
 		reg,
-		zap.NewNop(),
-	))
+	)
+	router := gin.New()
+	router.GET("/api/v1/search", NewSearchHandler(svc, zap.NewNop()))
 
 	t.Run("empty query returns empty list", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/search?q=", nil)

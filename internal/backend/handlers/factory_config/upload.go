@@ -1,7 +1,7 @@
 package factoryconfig
 
 import (
-	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,14 +10,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
-type createFactoryConfigRepo interface {
-	Create(ctx context.Context, params domain.CreateFactoryConfigParams) (uuid.UUID, error)
-}
+type jsonRaw = json.RawMessage
 
 type createFactoryConfigResponse struct {
 	ID              uuid.UUID                `json:"id"`
@@ -26,7 +23,7 @@ type createFactoryConfigResponse struct {
 	ValidationError *core.FactoryConfigError `json:"validation_error"`
 }
 
-func NewUploadHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewUploadHandler(svc factoryConfigCreator, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		file, _, err := c.Request.FormFile("file")
 		if err != nil {
@@ -48,33 +45,17 @@ func NewUploadHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.Hand
 			parentID = &parsed
 		}
 
-		config, err := parser.ParseFactoryConfig(file)
-		if err != nil {
-			err = fmt.Errorf("upload factory config handler: failed to parse json: %w", err)
-			logger.Warn("failed to parse json", zap.Error(err))
-			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
-			return
-		}
-
-		isValid, cfgErr, err := validateFactoryConfig(config)
-		if err != nil {
-			logger.Error("failed to initialize manufactory", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to validate factory configuration", nil)
-			return
-		}
-
 		var name *string
 		if nameParam := c.PostForm("name"); nameParam != "" {
 			name = &nameParam
 		}
 
-		id, err := repo.Create(c.Request.Context(), domain.CreateFactoryConfigParams{
-			Name:            name,
-			ParentID:        parentID,
-			Config:          config,
-			IsValid:         isValid,
-			ValidationError: cfgErr,
-		})
+		res, err := svc.CreateFromReader(c.Request.Context(), name, parentID, file)
+		if errors.Is(err, domain.ErrInvalidInput) {
+			logger.Warn("failed to parse json", zap.Error(err))
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
+			return
+		}
 		if errors.Is(err, domain.ErrParentFactoryConfigNotFound) {
 			logger.Warn("parent factory config not found", zap.Any("parent_id", parentID))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "parent factory config not found", nil)
@@ -87,10 +68,10 @@ func NewUploadHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.Hand
 		}
 
 		c.JSON(http.StatusCreated, createFactoryConfigResponse{
-			ID:              id,
-			ParentID:        parentID,
-			IsValid:         isValid,
-			ValidationError: cfgErr,
+			ID:              res.ID,
+			ParentID:        res.ParentID,
+			IsValid:         res.IsValid,
+			ValidationError: res.ValidationError,
 		})
 	}
 }

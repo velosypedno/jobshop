@@ -17,7 +17,8 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/runner"
+	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
+	runsetservice "github.com/velosypedno/jobshop/internal/backend/services/run_set"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -204,14 +205,16 @@ func TestRunSetHandlersLifecycle(t *testing.T) {
 	dispatcher := &mockDispatcher{}
 	logger := zap.NewNop()
 
+	svc := runsetservice.New(probRepo, solverRepo, runSetRepo, runRepo, reg, dispatcher)
+
 	router := gin.New()
 	g := router.Group("/api/v1/run-sets")
-	g.POST("", NewCreateHandler(probRepo, solverRepo, runSetRepo, runRepo, reg, dispatcher, logger))
-	g.GET("", NewListHandler(runSetRepo, logger))
-	g.GET("/:id", NewGetHandler(runSetRepo, logger))
-	g.GET("/:id/metrics", NewMetricsHandler(runSetRepo, logger))
-	g.PATCH("/:id", NewUpdateMetadataHandler(runSetRepo, logger))
-	g.DELETE("/:id", NewDeleteHandler(runSetRepo, logger))
+	g.POST("", NewCreateHandler(svc, logger))
+	g.GET("", NewListHandler(svc, logger))
+	g.GET("/:id", NewGetHandler(svc, logger))
+	g.GET("/:id/metrics", NewMetricsHandler(svc, logger))
+	g.PATCH("/:id", NewUpdateMetadataHandler(svc, logger))
+	g.DELETE("/:id", NewDeleteHandler(svc, logger))
 
 	t.Run("create rejects unavailable builder", func(t *testing.T) {
 		body := `{"problem_id":"` + probID.String() + `","solver_id":"` + orphanSolverID.String() + `","runs_count":3}`

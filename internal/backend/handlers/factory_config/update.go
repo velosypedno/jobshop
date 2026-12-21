@@ -2,13 +2,13 @@ package factoryconfig
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"go.uber.org/zap"
 )
@@ -21,7 +21,7 @@ type updateFactoryConfigNameRequestBody struct {
 	Name *string `json:"name"`
 }
 
-func NewUpdateNameHandler(repo factoryConfigNameUpdater, logger *zap.Logger) gin.HandlerFunc {
+func NewUpdateNameHandler(svc factoryConfigNameUpdater, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		idParam := c.Param("id")
 		id, err := uuid.Parse(idParam)
@@ -40,8 +40,8 @@ func NewUpdateNameHandler(repo factoryConfigNameUpdater, logger *zap.Logger) gin
 			return
 		}
 
-		err = repo.UpdateName(c.Request.Context(), id, req.Name)
-		if errors.Is(err, sql.ErrNoRows) {
+		err = svc.UpdateName(c.Request.Context(), id, req.Name)
+		if errors.Is(err, domain.ErrNotFound) {
 			logger.Warn("factory config not found for name update", zap.String("id", idParam))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "factory config not found", nil)
 			return

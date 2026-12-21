@@ -12,6 +12,7 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -21,9 +22,10 @@ func TestListAndGetHandlers(t *testing.T) {
 	reg, err := registry.Default()
 	require.NoError(t, err)
 
+	svc := solverservice.New(reg, nil)
 	router := gin.New()
-	router.GET("/api/v1/solver-builders", NewListHandler(reg))
-	router.GET("/api/v1/solver-builders/:family/:subtype/:version", NewGetHandler(reg))
+	router.GET("/api/v1/solver-builders", NewListHandler(svc))
+	router.GET("/api/v1/solver-builders/:family/:subtype/:version", NewGetHandler(svc))
 
 	t.Run("list returns all builders", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/solver-builders", nil)

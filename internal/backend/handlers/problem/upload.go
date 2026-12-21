@@ -7,15 +7,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"go.uber.org/zap"
 )
 
-func NewUploadHandler(
-	factoryConfigRepo factoryConfigReader,
-	problemRepo problemCreator,
-	logger *zap.Logger,
-) gin.HandlerFunc {
+func NewUploadHandler(svc problemCreator, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		factoryConfigIDParam := c.PostForm("factory_config_id")
 		factoryConfigID, err := uuid.Parse(factoryConfigIDParam)
@@ -34,19 +29,17 @@ func NewUploadHandler(
 		}
 		defer file.Close()
 
-		order, err := parser.ParseOrders(file)
-		if err != nil {
-			err = fmt.Errorf("upload problem handler: failed to parse order json: %w", err)
-			logger.Warn("failed to parse order json", zap.Error(err))
-			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
-			return
-		}
-
 		var name *string
 		if nameParam := c.PostForm("name"); nameParam != "" {
 			name = &nameParam
 		}
 
-		createAndPersistProblem(c, factoryConfigID, name, order, factoryConfigRepo, problemRepo, logger)
+		id, err := svc.CreateFromOrderReader(c.Request.Context(), factoryConfigID, name, file)
+		if err != nil {
+			respondProblemCreateError(c, err, logger)
+			return
+		}
+
+		c.JSON(http.StatusCreated, createProblemResponse{ID: id})
 	}
 }

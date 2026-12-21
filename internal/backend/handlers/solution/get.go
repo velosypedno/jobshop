@@ -2,7 +2,6 @@ package solution
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +17,7 @@ import (
 )
 
 type solutionReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, error)
+	GetSolution(ctx context.Context, id uuid.UUID) (domain.Solution, error)
 }
 
 type SolutionObjectivesResponse struct {
@@ -78,7 +77,7 @@ func FormatSecondsDisplay(seconds float64) string {
 	return fmt.Sprintf("%ds", s)
 }
 
-func NewGetHandler(repo solutionReader, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(svc solutionReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -87,8 +86,8 @@ func NewGetHandler(repo solutionReader, logger *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
-		rec, err := repo.GetByID(c.Request.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		rec, err := svc.GetSolution(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "solution not found", nil)
 			return
 		}

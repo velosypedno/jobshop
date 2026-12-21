@@ -2,18 +2,24 @@ package factoryconfig
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/dag/parser"
+	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
 	"go.uber.org/zap"
 )
+
+type factoryConfigCreator interface {
+	CreateFromReader(ctx context.Context, name *string, parentID *uuid.UUID, r io.Reader) (fcservice.CreateResult, error)
+}
 
 type createFactoryConfigRequestBody struct {
 	Name     *string         `json:"name"`
@@ -21,7 +27,7 @@ type createFactoryConfigRequestBody struct {
 	Config   json.RawMessage `json:"config"`
 }
 
-func NewCreateHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.HandlerFunc {
+func NewCreateHandler(svc factoryConfigCreator, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req createFactoryConfigRequestBody
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -48,33 +54,12 @@ func NewCreateHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.Hand
 			parentID = &parsed
 		}
 
-		config, err := parser.ParseFactoryConfig(bytes.NewReader(req.Config))
-		if err != nil {
-			err = fmt.Errorf("create factory config handler: failed to parse config json: %w", err)
+		res, err := svc.CreateFromReader(c.Request.Context(), req.Name, parentID, bytes.NewReader(req.Config))
+		if errors.Is(err, domain.ErrInvalidInput) {
 			logger.Warn("failed to parse config json", zap.Error(err))
 			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidJSON, err.Error(), nil)
 			return
 		}
-
-		isValid, cfgErr, err := validateFactoryConfig(config)
-		if err != nil {
-			logger.Error("failed to initialize manufactory", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to validate factory configuration", nil)
-			return
-		}
-
-		var name *string
-		if req.Name != nil && *req.Name != "" {
-			name = req.Name
-		}
-
-		id, err := repo.Create(c.Request.Context(), domain.CreateFactoryConfigParams{
-			Name:            name,
-			ParentID:        parentID,
-			Config:          config,
-			IsValid:         isValid,
-			ValidationError: cfgErr,
-		})
 		if errors.Is(err, domain.ErrParentFactoryConfigNotFound) {
 			logger.Warn("parent factory config not found", zap.Any("parent_id", parentID))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "parent factory config not found", nil)
@@ -87,10 +72,10 @@ func NewCreateHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.Hand
 		}
 
 		c.JSON(http.StatusCreated, createFactoryConfigResponse{
-			ID:              id,
-			ParentID:        parentID,
-			IsValid:         isValid,
-			ValidationError: cfgErr,
+			ID:              res.ID,
+			ParentID:        res.ParentID,
+			IsValid:         res.IsValid,
+			ValidationError: res.ValidationError,
 		})
 	}
 }

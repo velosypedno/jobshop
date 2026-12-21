@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
+	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
@@ -45,8 +47,31 @@ func (m *mockRunRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (m *mockRunRepo) MarkRunning(_ context.Context, _ uuid.UUID, _ time.Time) (bool, error) {
+	return false, nil
+}
+func (m *mockRunRepo) MarkCompleted(_ context.Context, _ uuid.UUID, _ time.Time, _ int64) error {
+	return nil
+}
+func (m *mockRunRepo) MarkFailed(_ context.Context, _ uuid.UUID, _ time.Time, _ string) error {
+	return nil
+}
+func (m *mockRunRepo) FailByStatus(_ context.Context, _ domain.RunStatus, _ time.Time, _ string) (int64, error) {
+	return 0, nil
+}
+func (m *mockRunRepo) ListIDsByStatus(_ context.Context, _ domain.RunStatus) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
 type mockSolutionRepo struct {
 	byRun map[uuid.UUID]domain.Solution
+}
+
+func (m *mockSolutionRepo) Create(_ context.Context, _ uuid.UUID, _ domain.SolutionObjectives, _ core.Solution, _ json.RawMessage) (uuid.UUID, error) {
+	return uuid.Nil, nil
+}
+func (m *mockSolutionRepo) GetByID(_ context.Context, _ uuid.UUID) (domain.Solution, error) {
+	return domain.Solution{}, sql.ErrNoRows
 }
 
 func (m *mockSolutionRepo) GetByRunID(_ context.Context, runID uuid.UUID) (domain.Solution, error) {
@@ -99,12 +124,13 @@ func TestRunHandlersLifecycle(t *testing.T) {
 		},
 	}
 	logger := zap.NewNop()
+	svc := runservice.New(1, runRepo, nil, nil, solRepo, nil, logger)
 
 	router := gin.New()
 	g := router.Group("/api/v1/runs")
-	g.GET("", NewListHandler(runRepo, logger))
-	g.GET("/:id", NewGetHandler(runRepo, solRepo, logger))
-	g.DELETE("/:id", NewDeleteHandler(runRepo, logger))
+	g.GET("", NewListHandler(svc, logger))
+	g.GET("/:id", NewGetHandler(svc, logger))
+	g.DELETE("/:id", NewDeleteHandler(svc, logger))
 
 	t.Run("list filters by run_set_id", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/runs?run_set_id="+runSetID.String(), nil)

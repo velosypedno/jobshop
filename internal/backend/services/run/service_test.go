@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/runner"
+	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -31,6 +31,23 @@ func (m *memRunRepo) GetByID(_ context.Context, id uuid.UUID) (domain.Run, error
 		return domain.Run{}, sql.ErrNoRows
 	}
 	return r, nil
+}
+
+func (m *memRunRepo) List(_ context.Context, _ domain.RunFilter) ([]domain.Run, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]domain.Run, 0, len(m.runs))
+	for _, r := range m.runs {
+		out = append(out, r)
+	}
+	return out, len(out), nil
+}
+
+func (m *memRunRepo) Delete(_ context.Context, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.runs, id)
+	return nil
 }
 
 func (m *memRunRepo) MarkRunning(_ context.Context, id uuid.UUID, startedAt time.Time) (bool, error) {
@@ -143,6 +160,29 @@ func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives 
 		Telemetry:  telemetry,
 	})
 	return id, nil
+}
+
+func (m *memSolutionRepo) GetByID(_ context.Context, id uuid.UUID) (domain.Solution, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, list := range m.solutions {
+		for _, s := range list {
+			if s.ID == id {
+				return s, nil
+			}
+		}
+	}
+	return domain.Solution{}, sql.ErrNoRows
+}
+
+func (m *memSolutionRepo) GetByRunID(_ context.Context, runID uuid.UUID) (domain.Solution, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := m.solutions[runID]
+	if len(list) == 0 {
+		return domain.Solution{}, sql.ErrNoRows
+	}
+	return list[0], nil
 }
 
 func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {

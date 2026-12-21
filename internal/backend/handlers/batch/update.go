@@ -2,10 +2,8 @@ package batch
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -15,8 +13,7 @@ import (
 )
 
 type batchMetadataUpdater interface {
-	GetByID(ctx context.Context, id uuid.UUID) (domain.BatchSummary, error)
-	UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) error
+	UpdateMetadata(ctx context.Context, id uuid.UUID, name string, description *string) (domain.BatchSummary, error)
 }
 
 type updateBatchRequest struct {
@@ -24,7 +21,7 @@ type updateBatchRequest struct {
 	Description *string `json:"description"`
 }
 
-func NewUpdateMetadataHandler(repo batchMetadataUpdater, logger *zap.Logger) gin.HandlerFunc {
+func NewUpdateMetadataHandler(svc batchMetadataUpdater, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -38,27 +35,18 @@ func NewUpdateMetadataHandler(repo batchMetadataUpdater, logger *zap.Logger) gin
 			return
 		}
 
-		name := strings.TrimSpace(req.Name)
-		if name == "" {
-			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, "name is required and must not be empty", nil)
+		rec, err := svc.UpdateMetadata(c.Request.Context(), id, req.Name, req.Description)
+		if errors.Is(err, domain.ErrInvalidInput) {
+			handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, err.Error(), nil)
 			return
 		}
-
-		desc := normalizeOptionalDescription(req.Description)
-		if err := repo.UpdateMetadata(c.Request.Context(), id, name, desc); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "batch not found", nil)
-				return
-			}
+		if errors.Is(err, domain.ErrNotFound) {
+			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "batch not found", nil)
+			return
+		}
+		if err != nil {
 			logger.Error("failed to update batch metadata", zap.Error(err))
 			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to update batch", nil)
-			return
-		}
-
-		rec, err := repo.GetByID(c.Request.Context(), id)
-		if err != nil {
-			logger.Error("failed to load updated batch", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to load updated batch", nil)
 			return
 		}
 

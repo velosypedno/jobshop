@@ -2,7 +2,6 @@ package solver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 
@@ -10,14 +9,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"go.uber.org/zap"
 )
 
 type solverReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (domain.Solver, error)
+	GetByID(ctx context.Context, id uuid.UUID) (solverservice.EnrichedSolver, error)
 }
 
-func NewGetHandler(reg builderLookup, repo solverReader, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(svc solverReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -26,8 +26,8 @@ func NewGetHandler(reg builderLookup, repo solverReader, logger *zap.Logger) gin
 			return
 		}
 
-		rec, err := repo.GetByID(c.Request.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		rec, err := svc.GetByID(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "solver not found", nil)
 			return
 		}
@@ -37,6 +37,6 @@ func NewGetHandler(reg builderLookup, repo solverReader, logger *zap.Logger) gin
 			return
 		}
 
-		c.JSON(http.StatusOK, toSolverResponse(rec, reg))
+		c.JSON(http.StatusOK, toSolverResponse(rec))
 	}
 }

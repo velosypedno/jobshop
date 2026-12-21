@@ -29,7 +29,13 @@ import (
 	runsetrepo "github.com/velosypedno/jobshop/internal/backend/repos/run_set"
 	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
+	batchservice "github.com/velosypedno/jobshop/internal/backend/services/batch"
+	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
+	probservice "github.com/velosypedno/jobshop/internal/backend/services/problem"
 	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
+	runsetservice "github.com/velosypedno/jobshop/internal/backend/services/run_set"
+	searchservice "github.com/velosypedno/jobshop/internal/backend/services/search"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -141,7 +147,10 @@ func (a *App) Run(ctx context.Context) error {
 	runRepo := runrepo.New(a.DB)
 	solutionRepo := solutionrepo.New(a.DB)
 
-	// background run coordinator & worker pool
+	// services
+	factoryConfigService := fcservice.New(factoryConfigRepo)
+	problemService := probservice.New(factoryConfigRepo, problemRepo)
+	solverService := solverservice.New(solverRegistry, solverRepo)
 	a.RunService = runservice.New(
 		a.cfg.Runner.Workers,
 		runRepo,
@@ -154,17 +163,19 @@ func (a *App) Run(ctx context.Context) error {
 	if err := a.RunService.Start(ctx); err != nil {
 		return fmt.Errorf("start run service: %w", err)
 	}
+	runSetService := runsetservice.New(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.RunService)
+	batchService := batchservice.New(problemRepo, solverRepo, batchRepo, runSetRepo, runRepo, solverRegistry, a.RunService)
+	searchService := searchservice.New(factoryConfigRepo, problemRepo, solverRepo, solverRegistry)
 
 	// api
 	router := a.setupRouter(
-		solverRegistry,
-		factoryConfigRepo,
-		problemRepo,
-		solverRepo,
-		batchRepo,
-		runSetRepo,
-		runRepo,
-		solutionRepo,
+		factoryConfigService,
+		problemService,
+		solverService,
+		batchService,
+		runSetService,
+		a.RunService,
+		searchService,
 	)
 	a.API = &http.Server{
 		Addr:        ":" + a.cfg.Srv.Port,
@@ -229,14 +240,13 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 }
 
 func (a *App) setupRouter(
-	solverRegistry *registry.Registry,
-	factoryConfigRepo *factoryconfigrepo.Repo,
-	problemRepo *problemrepo.Repo,
-	solverRepo *solverrepo.Repo,
-	batchRepo *batchrepo.Repo,
-	runSetRepo *runsetrepo.Repo,
-	runRepo *runrepo.Repo,
-	solutionRepo *solutionrepo.Repo,
+	factoryConfigSvc *fcservice.Service,
+	problemSvc *probservice.Service,
+	solverSvc *solverservice.Service,
+	batchSvc *batchservice.Service,
+	runSetSvc *runsetservice.Service,
+	runSvc *runservice.Service,
+	searchSvc *searchservice.Service,
 ) *gin.Engine {
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{
@@ -256,74 +266,74 @@ func (a *App) setupRouter(
 	{
 		factoryConfigs := v1.Group("/factory-configs")
 		{
-			factoryConfigs.POST("", factoryconfig.NewCreateHandler(factoryConfigRepo, a.l))
-			factoryConfigs.POST("/upload", factoryconfig.NewUploadHandler(factoryConfigRepo, a.l))
-			factoryConfigs.POST("/validate", factoryconfig.NewValidateHandler(a.l))
-			factoryConfigs.GET("", factoryconfig.NewListHandler(factoryConfigRepo, a.l))
-			factoryConfigs.GET("/:id", factoryconfig.NewGetHandler(factoryConfigRepo, a.l))
-			factoryConfigs.PATCH("/:id", factoryconfig.NewUpdateNameHandler(factoryConfigRepo, a.l))
-			factoryConfigs.GET("/:id/problems", problemhandlers.NewListByFactoryConfigHandler(problemRepo, a.l))
-			factoryConfigs.DELETE("/:id", factoryconfig.NewDeleteHandler(factoryConfigRepo, a.l))
+			factoryConfigs.POST("", factoryconfig.NewCreateHandler(factoryConfigSvc, a.l))
+			factoryConfigs.POST("/upload", factoryconfig.NewUploadHandler(factoryConfigSvc, a.l))
+			factoryConfigs.POST("/validate", factoryconfig.NewValidateHandler(factoryConfigSvc, a.l))
+			factoryConfigs.GET("", factoryconfig.NewListHandler(factoryConfigSvc, a.l))
+			factoryConfigs.GET("/:id", factoryconfig.NewGetHandler(factoryConfigSvc, a.l))
+			factoryConfigs.PATCH("/:id", factoryconfig.NewUpdateNameHandler(factoryConfigSvc, a.l))
+			factoryConfigs.GET("/:id/problems", problemhandlers.NewListByFactoryConfigHandler(problemSvc, a.l))
+			factoryConfigs.DELETE("/:id", factoryconfig.NewDeleteHandler(factoryConfigSvc, a.l))
 		}
 
 		problems := v1.Group("/problems")
 		{
-			problems.POST("", problemhandlers.NewCreateHandler(factoryConfigRepo, problemRepo, a.l))
-			problems.POST("/upload", problemhandlers.NewUploadHandler(factoryConfigRepo, problemRepo, a.l))
-			problems.GET("", problemhandlers.NewListHandler(problemRepo, a.l))
-			problems.GET("/:id", problemhandlers.NewGetHandler(problemRepo, a.l))
-			problems.PATCH("/:id", problemhandlers.NewUpdateNameHandler(problemRepo, a.l))
-			problems.DELETE("/:id", problemhandlers.NewDeleteHandler(problemRepo, a.l))
+			problems.POST("", problemhandlers.NewCreateHandler(problemSvc, a.l))
+			problems.POST("/upload", problemhandlers.NewUploadHandler(problemSvc, a.l))
+			problems.GET("", problemhandlers.NewListHandler(problemSvc, a.l))
+			problems.GET("/:id", problemhandlers.NewGetHandler(problemSvc, a.l))
+			problems.PATCH("/:id", problemhandlers.NewUpdateNameHandler(problemSvc, a.l))
+			problems.DELETE("/:id", problemhandlers.NewDeleteHandler(problemSvc, a.l))
 		}
 
 		solverBuilders := v1.Group("/solver-builders")
 		{
-			solverBuilders.GET("", solverbuilderhandlers.NewListHandler(solverRegistry))
-			solverBuilders.GET("/:family/:subtype/:version", solverbuilderhandlers.NewGetHandler(solverRegistry))
+			solverBuilders.GET("", solverbuilderhandlers.NewListHandler(solverSvc))
+			solverBuilders.GET("/:family/:subtype/:version", solverbuilderhandlers.NewGetHandler(solverSvc))
 		}
 
 		solvers := v1.Group("/solvers")
 		{
-			solvers.POST("", solverhandlers.NewCreateHandler(solverRegistry, solverRepo, a.l))
-			solvers.POST("/validate", solverhandlers.NewValidateHandler(solverRegistry, a.l))
-			solvers.GET("", solverhandlers.NewListHandler(solverRegistry, solverRepo, a.l))
-			solvers.GET("/:id", solverhandlers.NewGetHandler(solverRegistry, solverRepo, a.l))
-			solvers.PATCH("/:id", solverhandlers.NewUpdateMetadataHandler(solverRegistry, solverRepo, a.l))
-			solvers.DELETE("/:id", solverhandlers.NewDeleteHandler(solverRepo, a.l))
+			solvers.POST("", solverhandlers.NewCreateHandler(solverSvc, a.l))
+			solvers.POST("/validate", solverhandlers.NewValidateHandler(solverSvc, a.l))
+			solvers.GET("", solverhandlers.NewListHandler(solverSvc, a.l))
+			solvers.GET("/:id", solverhandlers.NewGetHandler(solverSvc, a.l))
+			solvers.PATCH("/:id", solverhandlers.NewUpdateMetadataHandler(solverSvc, a.l))
+			solvers.DELETE("/:id", solverhandlers.NewDeleteHandler(solverSvc, a.l))
 		}
 
 		batches := v1.Group("/batches")
 		{
-			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runSetRepo, runRepo, solverRegistry, a.RunService, a.l))
-			batches.GET("", batchhandlers.NewListHandler(batchRepo, a.l))
-			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, a.l))
-			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchRepo, a.l))
-			batches.DELETE("/:id", batchhandlers.NewDeleteHandler(batchRepo, a.l))
+			batches.POST("", batchhandlers.NewCreateHandler(batchSvc, a.l))
+			batches.GET("", batchhandlers.NewListHandler(batchSvc, a.l))
+			batches.GET("/:id", batchhandlers.NewGetHandler(batchSvc, a.l))
+			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchSvc, a.l))
+			batches.DELETE("/:id", batchhandlers.NewDeleteHandler(batchSvc, a.l))
 		}
 
 		runSets := v1.Group("/run-sets")
 		{
-			runSets.POST("", runsethandlers.NewCreateHandler(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.RunService, a.l))
-			runSets.GET("", runsethandlers.NewListHandler(runSetRepo, a.l))
-			runSets.GET("/:id", runsethandlers.NewGetHandler(runSetRepo, a.l))
-			runSets.GET("/:id/metrics", runsethandlers.NewMetricsHandler(runSetRepo, a.l))
-			runSets.PATCH("/:id", runsethandlers.NewUpdateMetadataHandler(runSetRepo, a.l))
-			runSets.DELETE("/:id", runsethandlers.NewDeleteHandler(runSetRepo, a.l))
+			runSets.POST("", runsethandlers.NewCreateHandler(runSetSvc, a.l))
+			runSets.GET("", runsethandlers.NewListHandler(runSetSvc, a.l))
+			runSets.GET("/:id", runsethandlers.NewGetHandler(runSetSvc, a.l))
+			runSets.GET("/:id/metrics", runsethandlers.NewMetricsHandler(runSetSvc, a.l))
+			runSets.PATCH("/:id", runsethandlers.NewUpdateMetadataHandler(runSetSvc, a.l))
+			runSets.DELETE("/:id", runsethandlers.NewDeleteHandler(runSetSvc, a.l))
 		}
 
 		runs := v1.Group("/runs")
 		{
-			runs.GET("", runhandlers.NewListHandler(runRepo, a.l))
-			runs.GET("/:id", runhandlers.NewGetHandler(runRepo, solutionRepo, a.l))
-			runs.DELETE("/:id", runhandlers.NewDeleteHandler(runRepo, a.l))
+			runs.GET("", runhandlers.NewListHandler(runSvc, a.l))
+			runs.GET("/:id", runhandlers.NewGetHandler(runSvc, a.l))
+			runs.DELETE("/:id", runhandlers.NewDeleteHandler(runSvc, a.l))
 		}
 
 		solutions := v1.Group("/solutions")
 		{
-			solutions.GET("/:id", solutionhandlers.NewGetHandler(solutionRepo, a.l))
+			solutions.GET("/:id", solutionhandlers.NewGetHandler(runSvc, a.l))
 		}
 
-		v1.GET("/search", searchhandlers.NewSearchHandler(factoryConfigRepo, problemRepo, solverRepo, solverRegistry, a.l))
+		v1.GET("/search", searchhandlers.NewSearchHandler(searchSvc, a.l))
 	}
 	return router
 }

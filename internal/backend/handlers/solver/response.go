@@ -1,30 +1,18 @@
 package solver
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"go.uber.org/zap"
 )
-
-type builderLookup interface {
-	Get(key core.SolverMeta) (builders.Builder, bool)
-}
-
-type builderValidator interface {
-	Validate(key core.SolverMeta, rawParams json.RawMessage) error
-}
 
 type solverResponse struct {
 	ID           uuid.UUID       `json:"id"`
@@ -39,20 +27,7 @@ type solverResponse struct {
 	IsDeprecated bool            `json:"is_deprecated"`
 }
 
-func toSolverResponse(rec domain.Solver, reg builderLookup) solverResponse {
-	params := rec.Params
-	if len(bytes.TrimSpace(params)) == 0 {
-		params = json.RawMessage(`{}`)
-	}
-
-	var isAvailable, isDeprecated bool
-	if reg != nil {
-		if b, ok := reg.Get(rec.Meta()); ok {
-			isAvailable = true
-			isDeprecated = b.Info().Deprecated
-		}
-	}
-
+func toSolverResponse(rec solverservice.EnrichedSolver) solverResponse {
 	return solverResponse{
 		ID:           rec.ID,
 		CreatedAt:    rec.CreatedAt,
@@ -61,40 +36,32 @@ func toSolverResponse(rec domain.Solver, reg builderLookup) solverResponse {
 		Family:       rec.Family,
 		Subtype:      rec.Subtype,
 		Version:      rec.Version,
-		Params:       params,
-		IsAvailable:  isAvailable,
-		IsDeprecated: isDeprecated,
+		Params:       rec.Params,
+		IsAvailable:  rec.IsAvailable,
+		IsDeprecated: rec.IsDeprecated,
 	}
 }
 
-func normalizeOptionalDescription(desc *string) *string {
-	if desc == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*desc)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
-}
-
-func respondRegistryValidationError(c *gin.Context, err error, logger *zap.Logger) {
-	if errors.Is(err, registry.ErrBuilderNotFound) {
+func respondSolverDomainError(c *gin.Context, err error, logger *zap.Logger) {
+	var valErr *domain.ValidationError
+	switch {
+	case errors.Is(err, domain.ErrInvalidInput):
+		handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, err.Error(), nil)
+	case errors.Is(err, domain.ErrBuilderNotFound):
 		logger.Warn("solver builder not found", zap.Error(err))
 		handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeBuilderNotFound, err.Error(), nil)
-		return
-	}
-	if errors.Is(err, registry.ErrBuilderDeprecated) {
+	case errors.Is(err, domain.ErrBuilderDeprecated):
 		logger.Warn("solver builder is deprecated", zap.Error(err))
 		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeBuilderDeprecated, err.Error(), nil)
-		return
+	case errors.Is(err, domain.ErrInvalidSolverParams):
+		var details any
+		if errors.As(err, &valErr) {
+			details = valErr.Details
+		}
+		logger.Warn("invalid solver parameters", zap.Error(err))
+		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidSolverParams, err.Error(), details)
+	default:
+		logger.Error("unexpected solver error", zap.Error(err))
+		handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to process solver request", nil)
 	}
-	var paramsErr *builders.SolverParamsError
-	if errors.As(err, &paramsErr) {
-		logger.Warn("invalid solver parameters", zap.Error(paramsErr))
-		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidSolverParams, paramsErr.Error(), paramsErr)
-		return
-	}
-	logger.Error("unexpected solver validation error", zap.Error(err))
-	handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to validate solver parameters", nil)
 }

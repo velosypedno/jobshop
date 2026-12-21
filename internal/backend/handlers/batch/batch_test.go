@@ -16,7 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/runner"
+	batchservice "github.com/velosypedno/jobshop/internal/backend/services/batch"
+	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -208,13 +209,15 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 	dispatcher := &mockDispatcher{}
 	logger := zap.NewNop()
 
+	svc := batchservice.New(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher)
+
 	router := gin.New()
 	g := router.Group("/api/v1/batches")
-	g.POST("", NewCreateHandler(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher, logger))
-	g.GET("", NewListHandler(batchRepo, logger))
-	g.GET("/:id", NewGetHandler(batchRepo, logger))
-	g.PATCH("/:id", NewUpdateMetadataHandler(batchRepo, logger))
-	g.DELETE("/:id", NewDeleteHandler(batchRepo, logger))
+	g.POST("", NewCreateHandler(svc, logger))
+	g.GET("", NewListHandler(svc, logger))
+	g.GET("/:id", NewGetHandler(svc, logger))
+	g.PATCH("/:id", NewUpdateMetadataHandler(svc, logger))
+	g.DELETE("/:id", NewDeleteHandler(svc, logger))
 
 	var batchID string
 	t.Run("create cartesian batch 2x2x2 = 4 run_sets, 8 runs", func(t *testing.T) {

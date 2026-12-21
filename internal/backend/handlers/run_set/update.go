@@ -2,7 +2,6 @@ package runset
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 
@@ -14,8 +13,7 @@ import (
 )
 
 type runSetMetadataUpdater interface {
-	GetByID(ctx context.Context, id uuid.UUID) (domain.RunSetSummary, error)
-	UpdateMetadata(ctx context.Context, id uuid.UUID, name *string, description *string) error
+	UpdateMetadata(ctx context.Context, id uuid.UUID, name *string, description *string) (domain.RunSetSummary, error)
 }
 
 type updateRunSetRequest struct {
@@ -23,7 +21,7 @@ type updateRunSetRequest struct {
 	Description *string `json:"description"`
 }
 
-func NewUpdateMetadataHandler(repo runSetMetadataUpdater, logger *zap.Logger) gin.HandlerFunc {
+func NewUpdateMetadataHandler(svc runSetMetadataUpdater, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -37,23 +35,14 @@ func NewUpdateMetadataHandler(repo runSetMetadataUpdater, logger *zap.Logger) gi
 			return
 		}
 
-		name := normalizeOptionalText(req.Name)
-		desc := normalizeOptionalText(req.Description)
-
-		if err := repo.UpdateMetadata(c.Request.Context(), id, name, desc); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "run set not found", nil)
-				return
-			}
-			logger.Error("failed to update run set metadata", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to update run set", nil)
+		rec, err := svc.UpdateMetadata(c.Request.Context(), id, req.Name, req.Description)
+		if errors.Is(err, domain.ErrNotFound) {
+			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "run set not found", nil)
 			return
 		}
-
-		rec, err := repo.GetByID(c.Request.Context(), id)
 		if err != nil {
-			logger.Error("failed to load updated run set", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to load updated run set", nil)
+			logger.Error("failed to update run set metadata", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to update run set", nil)
 			return
 		}
 

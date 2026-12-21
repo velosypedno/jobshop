@@ -2,7 +2,6 @@ package runset
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"net/http"
 
@@ -29,7 +28,7 @@ type listRunSetMetricsResponse struct {
 	Items []runMetricPointResponse `json:"items"`
 }
 
-func NewMetricsHandler(repo runSetMetricsLister, logger *zap.Logger) gin.HandlerFunc {
+func NewMetricsHandler(svc runSetMetricsLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -37,8 +36,8 @@ func NewMetricsHandler(repo runSetMetricsLister, logger *zap.Logger) gin.Handler
 			return
 		}
 
-		points, err := repo.ListMetrics(c.Request.Context(), id)
-		if errors.Is(err, sql.ErrNoRows) {
+		points, err := svc.ListMetrics(c.Request.Context(), id)
+		if errors.Is(err, domain.ErrNotFound) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "run set not found", nil)
 			return
 		}

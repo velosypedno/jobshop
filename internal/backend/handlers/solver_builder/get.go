@@ -1,19 +1,21 @@
 package solverbuilder
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
+	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 type builderGetter interface {
-	Get(key core.SolverMeta) (builders.Builder, bool)
+	GetBuilder(key core.SolverMeta) (solverservice.BuilderInfo, error)
 }
 
-func NewGetHandler(reg builderGetter) gin.HandlerFunc {
+func NewGetHandler(svc builderGetter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		key := core.SolverMeta{
 			Family:  core.SolverFamily(c.Param("family")),
@@ -21,12 +23,16 @@ func NewGetHandler(reg builderGetter) gin.HandlerFunc {
 			Version: c.Param("version"),
 		}
 
-		b, ok := reg.Get(key)
-		if !ok {
+		info, err := svc.GetBuilder(key)
+		if errors.Is(err, domain.ErrBuilderNotFound) {
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeBuilderNotFound, "solver builder not found", nil)
 			return
 		}
+		if err != nil {
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to get solver builder", nil)
+			return
+		}
 
-		c.JSON(http.StatusOK, b.Info())
+		c.JSON(http.StatusOK, info)
 	}
 }
