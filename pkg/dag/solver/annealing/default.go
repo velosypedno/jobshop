@@ -29,6 +29,12 @@ type Telemetry struct {
 	Steps                  []StepTelemetry `json:"steps"`
 }
 
+var _ core.Telemetry = Telemetry{}
+
+func (Telemetry) TelemetryMeta() core.SolverMeta {
+	return DefaultMeta
+}
+
 // DefaultMeta is the immutable identity of the default Simulated Annealing solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
 var DefaultMeta = core.SolverMeta{

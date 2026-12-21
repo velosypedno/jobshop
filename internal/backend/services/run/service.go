@@ -168,13 +168,13 @@ func (s *Service) OnStart(ctx context.Context, taskID uuid.UUID, startedAt time.
 
 func (s *Service) OnComplete(ctx context.Context, res runner.Result) {
 	objectives := domain.SolutionObjectives{
-		MakespanSeconds: res.Report.SolutionMetrics.MakeSpan.Seconds(),
-		Utilization:     res.Report.SolutionMetrics.UtilizationLevel,
+		MakespanSeconds: res.Makespan.Seconds(),
+		Utilization:     res.Utilization,
 	}
 
 	var telemetryBytes json.RawMessage
-	if res.Report.Telemetry != nil {
-		encoded, err := json.Marshal(res.Report.Telemetry)
+	if res.Telemetry != nil {
+		encoded, err := json.Marshal(res.Telemetry)
 		if err != nil {
 			s.logger.Warn("failed to marshal solver telemetry", zap.String("run_id", res.TaskID.String()), zap.Error(err))
 		} else {
@@ -182,7 +182,7 @@ func (s *Service) OnComplete(ctx context.Context, res runner.Result) {
 		}
 	}
 
-	if _, err := s.solutionRepo.Create(ctx, res.TaskID, objectives, *res.Report.Solution, telemetryBytes); err != nil {
+	if _, err := s.solutionRepo.Create(ctx, res.TaskID, objectives, res.Solution, telemetryBytes); err != nil {
 		s.OnFail(ctx, res.TaskID, time.Now(), fmt.Errorf("failed to save solution: %w", err))
 		return
 	}

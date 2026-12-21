@@ -10,7 +10,6 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/telemetry"
 )
 
-// GenerationTelemetry captures population statistics for one GA generation.
 type GenerationTelemetry struct {
 	Generation                int     `json:"generation"`
 	BestMakespanSeconds       float64 `json:"best_makespan_seconds"`
@@ -19,13 +18,18 @@ type GenerationTelemetry struct {
 	GlobalBestMakespanSeconds float64 `json:"global_best_makespan_seconds"`
 }
 
-// Telemetry is the structured convergence report for genetic_algorithm/default/2026.12.17.1.
 type Telemetry struct {
 	TotalGenerations int                   `json:"total_generations"`
 	TotalEvaluations int                   `json:"total_evaluations"`
 	Downsampled      bool                  `json:"downsampled"`
 	Generations      []GenerationTelemetry `json:"generations"`
 }
+
+func (Telemetry) TelemetryMeta() core.SolverMeta {
+	return DefaultMeta
+}
+
+var _ core.Telemetry = Telemetry{}
 
 // DefaultMeta is the immutable identity of the default Genetic Algorithm solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.

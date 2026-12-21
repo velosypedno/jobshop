@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/dag/engine"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -131,25 +130,36 @@ func (r *Runner) executeTask(ctx context.Context, workerIdx int, task Task) {
 		return
 	}
 
-	report, solveErr := runEngineSafely(concreteSolver, task.Problem)
+	solveRes, elapsed, solveErr := solveSafely(concreteSolver, task.Problem)
 	if solveErr != nil {
 		failTask(solveErr)
 		return
 	}
 
+	makespan := solveRes.Solution.GetPeriod().Duration
+	utilization := 0.0
+	if makespan > 0 {
+		utilization = solveRes.Solution.GerUtilizationLevel()
+	}
+
 	r.observer.OnComplete(context.Background(), Result{
-		TaskID:     task.ID,
-		FinishedAt: time.Now(),
-		RuntimeMs:  report.SolverMetrics.SchedulingTime.Milliseconds(),
-		Report:     report,
+		TaskID:      task.ID,
+		FinishedAt:  time.Now(),
+		RuntimeMs:   elapsed.Milliseconds(),
+		Solution:    solveRes.Solution,
+		Telemetry:   solveRes.Telemetry,
+		Makespan:    makespan,
+		Utilization: utilization,
 	})
 }
 
-func runEngineSafely(s core.Solver, p *core.Problem) (rep engine.Report, err error) {
+func solveSafely(s core.Solver, p *core.Problem) (res core.SolveResult, elapsed time.Duration, err error) {
+	start := time.Now()
 	defer func() {
+		elapsed = time.Since(start)
 		if rec := recover(); rec != nil {
 			err = fmt.Errorf("solver panicked: %v", rec)
 		}
 	}()
-	return engine.New(s).Solve(p)
+	return s.Solve(p), 0, nil
 }

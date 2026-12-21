@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
-	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -61,7 +60,7 @@ func (s *Service) CreateFromOrderReader(
 	name *string,
 	r io.Reader,
 ) (uuid.UUID, error) {
-	order, err := parser.ParseOrders(r)
+	order, err := parseOrdersFile(r)
 	if err != nil {
 		return uuid.Nil, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,

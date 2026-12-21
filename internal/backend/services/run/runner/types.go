@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/velosypedno/jobshop/internal/dag/engine"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -23,10 +22,13 @@ type Task struct {
 }
 
 type Result struct {
-	TaskID     uuid.UUID
-	FinishedAt time.Time
-	RuntimeMs  int64
-	Report     engine.Report
+	TaskID      uuid.UUID
+	FinishedAt  time.Time
+	RuntimeMs   int64
+	Solution    core.Solution
+	Telemetry   core.Telemetry
+	Makespan    time.Duration
+	Utilization float64
 }
 
 type Observer interface {

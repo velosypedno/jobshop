@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
-	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -60,7 +59,7 @@ func (s *Service) CreateFromReader(
 	parentID *uuid.UUID,
 	r io.Reader,
 ) (CreateResult, error) {
-	config, err := parser.ParseFactoryConfig(r)
+	config, err := parseFactoryConfig(r)
 	if err != nil {
 		return CreateResult{}, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,
@@ -98,7 +97,7 @@ func (s *Service) CreateFromReader(
 }
 
 func (s *Service) ValidateFromReader(r io.Reader) (ValidateResult, error) {
-	config, err := parser.ParseFactoryConfig(r)
+	config, err := parseFactoryConfig(r)
 	if err != nil {
 		return ValidateResult{}, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,

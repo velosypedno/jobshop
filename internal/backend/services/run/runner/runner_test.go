@@ -124,8 +124,8 @@ func TestRunnerExecutesTasksAndRespectsObserver(t *testing.T) {
 
 	res, ok := obs.completed[okID]
 	require.True(t, ok)
-	assert.Equal(t, 10*time.Minute, res.Report.SolutionMetrics.MakeSpan)
-	assert.InDelta(t, 1.0, res.Report.SolutionMetrics.UtilizationLevel, 1e-6)
+	assert.Equal(t, 10*time.Minute, res.Makespan)
+	assert.InDelta(t, 1.0, res.Utilization, 1e-6)
 
 	assert.Error(t, obs.failed[failID])
 	assert.NotContains(t, obs.completed, skippedID)

@@ -9,7 +9,7 @@ import (
 
 type Report struct {
 	Solution        *core.Solution
-	Telemetry       any
+	Telemetry       core.Telemetry
 	SolverMetrics   SolverMetrics
 	SolutionMetrics SolutionMetrics
 }

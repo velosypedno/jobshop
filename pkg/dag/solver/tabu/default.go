@@ -26,6 +26,12 @@ type Telemetry struct {
 	Iterations          []IterationTelemetry `json:"iterations"`
 }
 
+var _ core.Telemetry = Telemetry{}
+
+func (Telemetry) TelemetryMeta() core.SolverMeta {
+	return DefaultMeta
+}
+
 // DefaultMeta is the immutable identity of the default Tabu Search solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
 var DefaultMeta = core.SolverMeta{
