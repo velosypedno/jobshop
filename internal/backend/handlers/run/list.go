@@ -30,6 +30,14 @@ func NewListHandler(repo runLister, logger *zap.Logger) gin.HandlerFunc {
 			Offset: offset,
 		}
 
+		if rawRunSetID := c.Query("run_set_id"); rawRunSetID != "" {
+			id, err := uuid.Parse(rawRunSetID)
+			if err != nil {
+				handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidUUID, "invalid run_set_id uuid format", nil)
+				return
+			}
+			filter.RunSetID = &id
+		}
 		if rawBatchID := c.Query("batch_id"); rawBatchID != "" {
 			id, err := uuid.Parse(rawBatchID)
 			if err != nil {

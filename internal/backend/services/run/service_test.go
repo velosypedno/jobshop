@@ -150,6 +150,7 @@ func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {
 
 	probID := uuid.New()
 	solverID := uuid.New()
+	runSetID := uuid.New()
 	staleRunningID := uuid.New()
 	pendingID := uuid.New()
 	submittedID := uuid.New()
@@ -171,9 +172,9 @@ func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {
 
 	runRepo := &memRunRepo{
 		runs: map[uuid.UUID]domain.Run{
-			staleRunningID: {ID: staleRunningID, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusRunning},
-			pendingID:      {ID: pendingID, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusPending},
-			submittedID:    {ID: submittedID, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusPending},
+			staleRunningID: {ID: staleRunningID, RunSetID: runSetID, RunIndex: 1, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusRunning},
+			pendingID:      {ID: pendingID, RunSetID: runSetID, RunIndex: 2, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusPending},
+			submittedID:    {ID: submittedID, RunSetID: runSetID, RunIndex: 3, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusPending},
 		},
 	}
 	problemRepo := &memProblemRepo{

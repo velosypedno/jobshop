@@ -9,16 +9,16 @@ import (
 )
 
 type dbRow struct {
-	id          uuid.UUID
-	createdAt   time.Time
-	name        string
-	description sql.NullString
-	runsPerPair int
-	total       int
-	pending     int
-	running     int
-	completed   int
-	failed      int
+	id           uuid.UUID
+	createdAt    time.Time
+	name         string
+	description  sql.NullString
+	runSetsCount int
+	total        int
+	pending      int
+	running      int
+	completed    int
+	failed       int
 }
 
 func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
@@ -28,7 +28,7 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 		&r.createdAt,
 		&r.name,
 		&r.description,
-		&r.runsPerPair,
+		&r.runSetsCount,
 		&r.total,
 		&r.pending,
 		&r.running,
@@ -40,18 +40,18 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 
 func (r dbRow) toDomain() domain.BatchSummary {
 	rec := domain.Batch{
-		ID:          r.id,
-		CreatedAt:   r.createdAt,
-		Name:        r.name,
-		RunsPerPair: r.runsPerPair,
+		ID:        r.id,
+		CreatedAt: r.createdAt,
+		Name:      r.name,
 	}
 	if r.description.Valid {
 		desc := r.description.String
 		rec.Description = &desc
 	}
 	return domain.BatchSummary{
-		Batch: rec,
-		Counts: domain.BatchRunCounts{
+		Batch:        rec,
+		RunSetsCount: r.runSetsCount,
+		Counts: domain.RunCounts{
 			Total:     r.total,
 			Pending:   r.pending,
 			Running:   r.running,

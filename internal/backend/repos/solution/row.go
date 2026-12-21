@@ -8,45 +8,30 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
-type objectivesJSON struct {
-	MakespanSeconds float64 `json:"makespan_seconds"`
-	Utilization     float64 `json:"utilization"`
-}
-
-func marshalObjectives(obj domain.SolutionObjectives) ([]byte, error) {
-	return json.Marshal(objectivesJSON{
-		MakespanSeconds: obj.MakespanSeconds,
-		Utilization:     obj.Utilization,
-	})
-}
-
 type dbRow struct {
-	id         uuid.UUID
-	runID      uuid.UUID
-	createdAt  time.Time
-	objectives []byte
-	schedule   []byte
+	id              uuid.UUID
+	runID           uuid.UUID
+	createdAt       time.Time
+	makespanSeconds float64
+	utilization     float64
+	schedule        []byte
 }
 
 func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	var r dbRow
-	err := scanner.Scan(&r.id, &r.runID, &r.createdAt, &r.objectives, &r.schedule)
+	err := scanner.Scan(&r.id, &r.runID, &r.createdAt, &r.makespanSeconds, &r.utilization, &r.schedule)
 	return r, err
 }
 
-func (r dbRow) toDomain() (domain.Solution, error) {
-	var obj objectivesJSON
-	if err := json.Unmarshal(r.objectives, &obj); err != nil {
-		return domain.Solution{}, err
-	}
+func (r dbRow) toDomain() domain.Solution {
 	return domain.Solution{
 		ID:        r.id,
 		RunID:     r.runID,
 		CreatedAt: r.createdAt,
 		Objectives: domain.SolutionObjectives{
-			MakespanSeconds: obj.MakespanSeconds,
-			Utilization:     obj.Utilization,
+			MakespanSeconds: r.makespanSeconds,
+			Utilization:     r.utilization,
 		},
 		Schedule: json.RawMessage(r.schedule),
-	}, nil
+	}
 }

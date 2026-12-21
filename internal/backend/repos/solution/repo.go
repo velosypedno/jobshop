@@ -27,20 +27,16 @@ func (r *Repo) Create(
 	id := uuid.New()
 	createdAt := time.Now()
 
-	objBytes, err := marshalObjectives(objectives)
-	if err != nil {
-		return uuid.Nil, err
-	}
 	scheduleBytes, err := sol.ToJSON()
 	if err != nil {
 		return uuid.Nil, err
 	}
 
 	query := `
-		INSERT INTO solutions (id, run_id, created_at, objectives, schedule)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO solutions (id, run_id, created_at, makespan_seconds, utilization, schedule)
+		VALUES ($1, $2, $3, $4, $5, $6)
 	`
-	if _, err := r.db.ExecContext(ctx, query, id, runID, createdAt, objBytes, scheduleBytes); err != nil {
+	if _, err := r.db.ExecContext(ctx, query, id, runID, createdAt, objectives.MakespanSeconds, objectives.Utilization, scheduleBytes); err != nil {
 		return uuid.Nil, err
 	}
 	return id, nil
@@ -48,7 +44,7 @@ func (r *Repo) Create(
 
 func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, error) {
 	query := `
-		SELECT id, run_id, created_at, objectives, schedule
+		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule
 		FROM solutions
 		WHERE id = $1
 	`
@@ -56,36 +52,18 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, erro
 	if err != nil {
 		return domain.Solution{}, err
 	}
-	return row.toDomain()
+	return row.toDomain(), nil
 }
 
-func (r *Repo) ListByRunID(ctx context.Context, runID uuid.UUID) ([]domain.Solution, error) {
+func (r *Repo) GetByRunID(ctx context.Context, runID uuid.UUID) (domain.Solution, error) {
 	query := `
-		SELECT id, run_id, created_at, objectives, schedule
+		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule
 		FROM solutions
 		WHERE run_id = $1
-		ORDER BY created_at ASC
 	`
-	rows, err := r.db.QueryContext(ctx, query, runID)
+	row, err := scanRow(r.db.QueryRowContext(ctx, query, runID))
 	if err != nil {
-		return nil, err
+		return domain.Solution{}, err
 	}
-	defer rows.Close()
-
-	var records []domain.Solution
-	for rows.Next() {
-		row, err := scanRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		rec, err := row.toDomain()
-		if err != nil {
-			return nil, err
-		}
-		records = append(records, rec)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return records, nil
+	return row.toDomain(), nil
 }

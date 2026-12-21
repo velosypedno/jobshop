@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
+	runsethandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run_set"
 	"go.uber.org/zap"
 )
 
@@ -18,11 +18,11 @@ type batchReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.BatchSummary, error)
 }
 
-type batchRunsLister interface {
-	List(ctx context.Context, filter domain.RunFilter) ([]domain.Run, int, error)
+type batchRunSetsLister interface {
+	List(ctx context.Context, filter domain.RunSetFilter) ([]domain.RunSetSummary, int, error)
 }
 
-func NewGetHandler(batchRepo batchReader, runRepo batchRunsLister, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(batchRepo batchReader, runSetRepo batchRunSetsLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -42,25 +42,25 @@ func NewGetHandler(batchRepo batchReader, runRepo batchRunsLister, logger *zap.L
 			return
 		}
 
-		runRecords, _, err := runRepo.List(ctx, domain.RunFilter{
+		runSetRecords, _, err := runSetRepo.List(ctx, domain.RunSetFilter{
 			BatchID: &id,
 			Limit:   domain.MaxListLimit,
 			Offset:  0,
 		})
 		if err != nil {
-			logger.Error("failed to list batch runs", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to list batch runs", nil)
+			logger.Error("failed to list batch run sets", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to list batch run sets", nil)
 			return
 		}
 
-		runs := make([]runhandlers.RunResponse, 0, len(runRecords))
-		for _, rr := range runRecords {
-			runs = append(runs, runhandlers.ToRunResponse(rr))
+		runSets := make([]runsethandlers.RunSetResponse, 0, len(runSetRecords))
+		for _, rs := range runSetRecords {
+			runSets = append(runSets, runsethandlers.ToRunSetResponse(rs))
 		}
 
 		c.JSON(http.StatusOK, BatchDetailResponse{
 			BatchResponse: toBatchResponse(rec),
-			Runs:          runs,
+			RunSets:       runSets,
 		})
 	}
 }

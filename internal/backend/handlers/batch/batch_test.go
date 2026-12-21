@@ -43,39 +43,49 @@ func (m *mockSolverRepo) GetByID(_ context.Context, id uuid.UUID) (domain.Solver
 
 type mockBatchRepo struct {
 	batches map[uuid.UUID]domain.Batch
+	runSets *mockRunSetRepo
 	runs    *mockRunRepo
 }
 
-func (m *mockBatchRepo) Create(_ context.Context, name string, description *string, runsPerPair int) (uuid.UUID, error) {
+func (m *mockBatchRepo) Create(_ context.Context, name string, description *string) (uuid.UUID, error) {
 	id := uuid.New()
 	m.batches[id] = domain.Batch{
 		ID:          id,
 		CreatedAt:   time.Now().UTC(),
 		Name:        name,
 		Description: description,
-		RunsPerPair: runsPerPair,
 	}
 	return id, nil
 }
 
-func (m *mockBatchRepo) computeCounts(id uuid.UUID) domain.BatchRunCounts {
-	var c domain.BatchRunCounts
-	for _, r := range m.runs.items {
-		if r.BatchID != nil && *r.BatchID == id {
-			c.Total++
-			switch r.Status {
-			case domain.RunStatusPending:
-				c.Pending++
-			case domain.RunStatusRunning:
-				c.Running++
-			case domain.RunStatusCompleted:
-				c.Completed++
-			case domain.RunStatusFailed:
-				c.Failed++
+func (m *mockBatchRepo) summarize(b domain.Batch) domain.BatchSummary {
+	var rsCount int
+	var c domain.RunCounts
+	for _, rs := range m.runSets.items {
+		if rs.BatchID != nil && *rs.BatchID == b.ID {
+			rsCount++
+			for _, r := range m.runs.items {
+				if r.RunSetID == rs.ID {
+					c.Total++
+					switch r.Status {
+					case domain.RunStatusPending:
+						c.Pending++
+					case domain.RunStatusRunning:
+						c.Running++
+					case domain.RunStatusCompleted:
+						c.Completed++
+					case domain.RunStatusFailed:
+						c.Failed++
+					}
+				}
 			}
 		}
 	}
-	return c
+	return domain.BatchSummary{
+		Batch:        b,
+		RunSetsCount: rsCount,
+		Counts:       c,
+	}
 }
 
 func (m *mockBatchRepo) GetByID(_ context.Context, id uuid.UUID) (domain.BatchSummary, error) {
@@ -83,19 +93,13 @@ func (m *mockBatchRepo) GetByID(_ context.Context, id uuid.UUID) (domain.BatchSu
 	if !ok {
 		return domain.BatchSummary{}, sql.ErrNoRows
 	}
-	return domain.BatchSummary{
-		Batch:  b,
-		Counts: m.computeCounts(id),
-	}, nil
+	return m.summarize(b), nil
 }
 
 func (m *mockBatchRepo) List(_ context.Context, _ domain.BatchFilter) ([]domain.BatchSummary, int, error) {
 	out := make([]domain.BatchSummary, 0, len(m.batches))
-	for id, b := range m.batches {
-		out = append(out, domain.BatchSummary{
-			Batch:  b,
-			Counts: m.computeCounts(id),
-		})
+	for _, b := range m.batches {
+		out = append(out, m.summarize(b))
 	}
 	return out, len(out), nil
 }
@@ -116,6 +120,49 @@ func (m *mockBatchRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+type mockRunSetRepo struct {
+	items map[uuid.UUID]domain.RunSet
+	runs  *mockRunRepo
+}
+
+func (m *mockRunSetRepo) CreateMany(_ context.Context, specs []domain.CreateRunSetSpec) ([]uuid.UUID, error) {
+	ids := make([]uuid.UUID, 0, len(specs))
+	now := time.Now().UTC()
+	for _, spec := range specs {
+		id := uuid.New()
+		m.items[id] = domain.RunSet{
+			ID:          id,
+			BatchID:     spec.BatchID,
+			ProblemID:   spec.ProblemID,
+			SolverID:    spec.SolverID,
+			CreatedAt:   now,
+			PlannedRuns: spec.PlannedRuns,
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+func (m *mockRunSetRepo) List(_ context.Context, filter domain.RunSetFilter) ([]domain.RunSetSummary, int, error) {
+	var out []domain.RunSetSummary
+	for _, rs := range m.items {
+		if filter.BatchID != nil && (rs.BatchID == nil || *rs.BatchID != *filter.BatchID) {
+			continue
+		}
+		var c domain.RunCounts
+		for _, r := range m.runs.items {
+			if r.RunSetID == rs.ID {
+				c.Total++
+				if r.Status == domain.RunStatusPending {
+					c.Pending++
+				}
+			}
+		}
+		out = append(out, domain.RunSetSummary{RunSet: rs, Counts: c})
+	}
+	return out, len(out), nil
+}
+
 type mockRunRepo struct{ items map[uuid.UUID]domain.Run }
 
 func (m *mockRunRepo) CreateMany(_ context.Context, specs []domain.CreateRunSpec) ([]uuid.UUID, error) {
@@ -125,26 +172,14 @@ func (m *mockRunRepo) CreateMany(_ context.Context, specs []domain.CreateRunSpec
 		id := uuid.New()
 		m.items[id] = domain.Run{
 			ID:        id,
-			BatchID:   spec.BatchID,
-			ProblemID: spec.ProblemID,
-			SolverID:  spec.SolverID,
+			RunSetID:  spec.RunSetID,
+			RunIndex:  spec.RunIndex,
 			Status:    domain.RunStatusPending,
 			CreatedAt: now,
 		}
 		ids = append(ids, id)
 	}
 	return ids, nil
-}
-
-func (m *mockRunRepo) List(_ context.Context, filter domain.RunFilter) ([]domain.Run, int, error) {
-	var out []domain.Run
-	for _, r := range m.items {
-		if filter.BatchID != nil && (r.BatchID == nil || *r.BatchID != *filter.BatchID) {
-			continue
-		}
-		out = append(out, r)
-	}
-	return out, len(out), nil
 }
 
 type mockDispatcher struct{ submitted []runner.Task }
@@ -168,20 +203,21 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		s2: {ID: s2, Name: "SA", Family: string(core.SolverFamilySimulatedAnnealing), Subtype: "default", Version: "2026.12.17.1"},
 	}}
 	runRepo := &mockRunRepo{items: make(map[uuid.UUID]domain.Run)}
-	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]domain.Batch), runs: runRepo}
+	runSetRepo := &mockRunSetRepo{items: make(map[uuid.UUID]domain.RunSet), runs: runRepo}
+	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]domain.Batch), runSets: runSetRepo, runs: runRepo}
 	dispatcher := &mockDispatcher{}
 	logger := zap.NewNop()
 
 	router := gin.New()
 	g := router.Group("/api/v1/batches")
-	g.POST("", NewCreateHandler(probRepo, solverRepo, batchRepo, runRepo, reg, dispatcher, logger))
+	g.POST("", NewCreateHandler(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher, logger))
 	g.GET("", NewListHandler(batchRepo, logger))
-	g.GET("/:id", NewGetHandler(batchRepo, runRepo, logger))
+	g.GET("/:id", NewGetHandler(batchRepo, runSetRepo, logger))
 	g.PATCH("/:id", NewUpdateMetadataHandler(batchRepo, logger))
 	g.DELETE("/:id", NewDeleteHandler(batchRepo, logger))
 
 	var batchID string
-	t.Run("create cartesian batch 2x2x2 = 8 runs", func(t *testing.T) {
+	t.Run("create cartesian batch 2x2x2 = 4 run_sets, 8 runs", func(t *testing.T) {
 		payload := map[string]any{
 			"name":          "Benchmark 1",
 			"description":   "Compare Random vs SA",
@@ -196,19 +232,16 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusCreated, w.Code)
-		var resp struct {
-			ID        string `json:"id"`
-			RunsCount int    `json:"runs_count"`
-			Status    string `json:"status"`
-		}
+		var resp createBatchResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-		batchID = resp.ID
+		batchID = resp.ID.String()
+		assert.Equal(t, 4, resp.RunSetsCount)
 		assert.Equal(t, 8, resp.RunsCount)
-		assert.Equal(t, string(domain.BatchStatusPending), resp.Status)
+		assert.Equal(t, domain.AggregateStatusPending, resp.Status)
 		assert.Len(t, dispatcher.submitted, 8)
 	})
 
-	t.Run("get batch returns counts and runs", func(t *testing.T) {
+	t.Run("get batch returns counts and 4 run sets", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/batches/"+batchID, nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
@@ -217,10 +250,11 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		var resp BatchDetailResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "Benchmark 1", resp.Name)
-		assert.Equal(t, domain.BatchStatusPending, resp.Status)
+		assert.Equal(t, domain.AggregateStatusPending, resp.Status)
+		assert.Equal(t, 4, resp.RunSetsCount)
 		assert.Equal(t, 8, resp.Counts.Total)
 		assert.Equal(t, 8, resp.Counts.Pending)
-		assert.Len(t, resp.Runs, 8)
+		assert.Len(t, resp.RunSets, 4)
 	})
 
 	t.Run("patch updates batch metadata", func(t *testing.T) {

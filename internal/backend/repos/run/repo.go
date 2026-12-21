@@ -39,8 +39,8 @@ func (r *Repo) CreateMany(ctx context.Context, specs []domain.CreateRunSpec) ([]
 	defer tx.Rollback()
 
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO runs (id, batch_id, problem_id, solver_id, status, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO runs (id, run_set_id, run_index, status, created_at)
+		VALUES ($1, $2, $3, $4, $5)
 	`)
 	if err != nil {
 		return nil, err
@@ -51,11 +51,11 @@ func (r *Repo) CreateMany(ctx context.Context, specs []domain.CreateRunSpec) ([]
 	now := time.Now()
 	for _, spec := range specs {
 		id := uuid.New()
-		var batchVal any
-		if spec.BatchID != nil {
-			batchVal = *spec.BatchID
+		runIdx := spec.RunIndex
+		if runIdx < 1 {
+			runIdx = 1
 		}
-		if _, err := stmt.ExecContext(ctx, id, batchVal, spec.ProblemID, spec.SolverID, string(domain.RunStatusPending), now); err != nil {
+		if _, err := stmt.ExecContext(ctx, id, spec.RunSetID, runIdx, string(domain.RunStatusPending), now); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)
@@ -67,12 +67,33 @@ func (r *Repo) CreateMany(ctx context.Context, specs []domain.CreateRunSpec) ([]
 	return ids, nil
 }
 
+const runSelectColumns = `
+	r.id,
+	r.run_set_id,
+	r.run_index,
+	rs.batch_id,
+	rs.problem_id,
+	rs.solver_id,
+	r.status,
+	r.created_at,
+	r.started_at,
+	r.finished_at,
+	r.runtime_ms,
+	r.error_message,
+	s.id AS solution_id,
+	s.makespan_seconds,
+	s.utilization
+`
+
 func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Run, error) {
-	query := `
-		SELECT id, batch_id, problem_id, solver_id, status, created_at, started_at, finished_at, runtime_ms, error_message
-		FROM runs
-		WHERE id = $1
-	`
+	query := fmt.Sprintf(`
+		SELECT %s
+		FROM runs r
+		JOIN run_sets rs ON rs.id = r.run_set_id
+		LEFT JOIN solutions s ON s.run_id = r.id
+		WHERE r.id = $1
+	`, runSelectColumns)
+
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
 		return domain.Run{}, err
@@ -87,23 +108,28 @@ func (r *Repo) List(ctx context.Context, filter domain.RunFilter) ([]domain.Run,
 	var args []any
 	argIdx := 1
 
+	if filter.RunSetID != nil {
+		conditions = append(conditions, fmt.Sprintf("r.run_set_id = $%d", argIdx))
+		args = append(args, *filter.RunSetID)
+		argIdx++
+	}
 	if filter.BatchID != nil {
-		conditions = append(conditions, fmt.Sprintf("batch_id = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("rs.batch_id = $%d", argIdx))
 		args = append(args, *filter.BatchID)
 		argIdx++
 	}
 	if filter.ProblemID != nil {
-		conditions = append(conditions, fmt.Sprintf("problem_id = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("rs.problem_id = $%d", argIdx))
 		args = append(args, *filter.ProblemID)
 		argIdx++
 	}
 	if filter.SolverID != nil {
-		conditions = append(conditions, fmt.Sprintf("solver_id = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("rs.solver_id = $%d", argIdx))
 		args = append(args, *filter.SolverID)
 		argIdx++
 	}
 	if s := strings.TrimSpace(filter.Status); s != "" {
-		conditions = append(conditions, fmt.Sprintf("status = $%d", argIdx))
+		conditions = append(conditions, fmt.Sprintf("r.status = $%d", argIdx))
 		args = append(args, s)
 		argIdx++
 	}
@@ -114,18 +140,30 @@ func (r *Repo) List(ctx context.Context, filter domain.RunFilter) ([]domain.Run,
 	}
 
 	var total int
-	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM runs %s", whereClause)
+	countQuery := fmt.Sprintf(`
+		SELECT COUNT(*)
+		FROM runs r
+		JOIN run_sets rs ON rs.id = r.run_set_id
+		%s
+	`, whereClause)
 	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
+	orderBy := "r.created_at DESC, r.id ASC"
+	if filter.RunSetID != nil {
+		orderBy = "r.run_index ASC, r.created_at ASC"
+	}
+
 	query := fmt.Sprintf(`
-		SELECT id, batch_id, problem_id, solver_id, status, created_at, started_at, finished_at, runtime_ms, error_message
-		FROM runs
+		SELECT %s
+		FROM runs r
+		JOIN run_sets rs ON rs.id = r.run_set_id
+		LEFT JOIN solutions s ON s.run_id = r.id
 		%s
-		ORDER BY created_at DESC, id ASC
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereClause, argIdx, argIdx+1)
+	`, runSelectColumns, whereClause, orderBy, argIdx, argIdx+1)
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)

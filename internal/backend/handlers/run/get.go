@@ -18,11 +18,11 @@ type runReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.Run, error)
 }
 
-type solutionByRunLister interface {
-	ListByRunID(ctx context.Context, runID uuid.UUID) ([]domain.Solution, error)
+type solutionByRunReader interface {
+	GetByRunID(ctx context.Context, runID uuid.UUID) (domain.Solution, error)
 }
 
-func NewGetHandler(runRepo runReader, solutionRepo solutionByRunLister, logger *zap.Logger) gin.HandlerFunc {
+func NewGetHandler(runRepo runReader, solutionRepo solutionByRunReader, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := uuid.Parse(c.Param("id"))
 		if err != nil {
@@ -42,21 +42,20 @@ func NewGetHandler(runRepo runReader, solutionRepo solutionByRunLister, logger *
 			return
 		}
 
-		solRecords, err := solutionRepo.ListByRunID(ctx, id)
-		if err != nil {
-			logger.Error("failed to load run solutions", zap.Error(err))
-			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to load run solutions", nil)
+		var solResp *solution.SolutionResponse
+		solRec, err := solutionRepo.GetByRunID(ctx, id)
+		if err == nil {
+			r := solution.ToResponse(solRec)
+			solResp = &r
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			logger.Error("failed to load run solution", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to load run solution", nil)
 			return
-		}
-
-		sols := make([]solution.SolutionResponse, 0, len(solRecords))
-		for _, sr := range solRecords {
-			sols = append(sols, solution.ToResponse(sr))
 		}
 
 		c.JSON(http.StatusOK, RunDetailResponse{
 			RunResponse: ToRunResponse(rec),
-			Solutions:   sols,
+			Solution:    solResp,
 		})
 	}
 }

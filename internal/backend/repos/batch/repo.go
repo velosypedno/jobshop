@@ -19,12 +19,9 @@ func New(db *sql.DB) *Repo {
 	return &Repo{db: db}
 }
 
-func (r *Repo) Create(ctx context.Context, name string, description *string, runsPerPair int) (uuid.UUID, error) {
+func (r *Repo) Create(ctx context.Context, name string, description *string) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
-	if runsPerPair < 1 {
-		runsPerPair = 1
-	}
 
 	var descVal any
 	if description != nil {
@@ -32,33 +29,37 @@ func (r *Repo) Create(ctx context.Context, name string, description *string, run
 	}
 
 	query := `
-		INSERT INTO batches (id, created_at, name, description, runs_per_pair)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO batches (id, created_at, name, description)
+		VALUES ($1, $2, $3, $4)
 	`
-	if _, err := r.db.ExecContext(ctx, query, id, createdAt, name, descVal, runsPerPair); err != nil {
+	if _, err := r.db.ExecContext(ctx, query, id, createdAt, name, descVal); err != nil {
 		return uuid.Nil, err
 	}
 	return id, nil
 }
 
+const batchSummarySelect = `
+	b.id,
+	b.created_at,
+	b.name,
+	b.description,
+	COUNT(DISTINCT rs.id) AS run_sets_count,
+	COUNT(r.id) AS total_runs,
+	COUNT(r.id) FILTER (WHERE r.status = 'pending') AS pending_runs,
+	COUNT(r.id) FILTER (WHERE r.status = 'running') AS running_runs,
+	COUNT(r.id) FILTER (WHERE r.status = 'completed') AS completed_runs,
+	COUNT(r.id) FILTER (WHERE r.status = 'failed') AS failed_runs
+`
+
 func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.BatchSummary, error) {
-	query := `
-		SELECT
-			b.id,
-			b.created_at,
-			b.name,
-			b.description,
-			b.runs_per_pair,
-			COUNT(r.id) AS total_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'pending') AS pending_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'running') AS running_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'completed') AS completed_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'failed') AS failed_runs
+	query := fmt.Sprintf(`
+		SELECT %s
 		FROM batches b
-		LEFT JOIN runs r ON r.batch_id = b.id
+		LEFT JOIN run_sets rs ON rs.batch_id = b.id
+		LEFT JOIN runs r ON r.run_set_id = rs.id
 		WHERE b.id = $1
 		GROUP BY b.id
-	`
+	`, batchSummarySelect)
 
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
@@ -91,24 +92,15 @@ func (r *Repo) List(ctx context.Context, filter domain.BatchFilter) ([]domain.Ba
 	}
 
 	query := fmt.Sprintf(`
-		SELECT
-			b.id,
-			b.created_at,
-			b.name,
-			b.description,
-			b.runs_per_pair,
-			COUNT(r.id) AS total_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'pending') AS pending_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'running') AS running_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'completed') AS completed_runs,
-			COUNT(r.id) FILTER (WHERE r.status = 'failed') AS failed_runs
+		SELECT %s
 		FROM batches b
-		LEFT JOIN runs r ON r.batch_id = b.id
+		LEFT JOIN run_sets rs ON rs.batch_id = b.id
+		LEFT JOIN runs r ON r.run_set_id = rs.id
 		%s
 		GROUP BY b.id
 		ORDER BY b.created_at DESC
 		LIMIT $%d OFFSET $%d
-	`, whereClause, argIdx, argIdx+1)
+	`, batchSummarySelect, whereClause, argIdx, argIdx+1)
 	args = append(args, limit, offset)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)

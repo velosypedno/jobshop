@@ -24,26 +24,35 @@ func (s RunStatus) IsValid() bool {
 	}
 }
 
+type RunSolutionSummary struct {
+	SolutionID      uuid.UUID
+	MakespanSeconds float64
+	Utilization     float64
+}
+
 type Run struct {
-	ID           uuid.UUID
-	BatchID      *uuid.UUID
-	ProblemID    uuid.UUID
-	SolverID     uuid.UUID
-	Status       RunStatus
-	CreatedAt    time.Time
-	StartedAt    *time.Time
-	FinishedAt   *time.Time
-	RuntimeMs    *int64
-	ErrorMessage *string
+	ID              uuid.UUID
+	RunSetID        uuid.UUID
+	RunIndex        int
+	BatchID         *uuid.UUID
+	ProblemID       uuid.UUID
+	SolverID        uuid.UUID
+	Status          RunStatus
+	CreatedAt       time.Time
+	StartedAt       *time.Time
+	FinishedAt      *time.Time
+	RuntimeMs       *int64
+	ErrorMessage    *string
+	SolutionSummary *RunSolutionSummary
 }
 
 type CreateRunSpec struct {
-	BatchID   *uuid.UUID
-	ProblemID uuid.UUID
-	SolverID  uuid.UUID
+	RunSetID uuid.UUID
+	RunIndex int
 }
 
 type RunFilter struct {
+	RunSetID  *uuid.UUID
 	BatchID   *uuid.UUID
 	ProblemID *uuid.UUID
 	SolverID  *uuid.UUID

@@ -27,7 +27,11 @@ type solverReader interface {
 }
 
 type batchCreator interface {
-	Create(ctx context.Context, name string, description *string, runsPerPair int) (uuid.UUID, error)
+	Create(ctx context.Context, name string, description *string) (uuid.UUID, error)
+}
+
+type batchRunSetsCreator interface {
+	CreateMany(ctx context.Context, specs []domain.CreateRunSetSpec) ([]uuid.UUID, error)
 }
 
 type batchRunsCreator interface {
@@ -51,9 +55,10 @@ type createBatchRequest struct {
 }
 
 type createBatchResponse struct {
-	ID        uuid.UUID          `json:"id"`
-	RunsCount int                `json:"runs_count"`
-	Status    domain.BatchStatus `json:"status"`
+	ID           uuid.UUID              `json:"id"`
+	RunSetsCount int                    `json:"run_sets_count"`
+	RunsCount    int                    `json:"runs_count"`
+	Status       domain.AggregateStatus `json:"status"`
 }
 
 const maxRunsPerBatch = 1000
@@ -79,6 +84,7 @@ func NewCreateHandler(
 	problemRepo problemReader,
 	solverRepo solverReader,
 	batchRepo batchCreator,
+	runSetRepo batchRunSetsCreator,
 	runRepo batchRunsCreator,
 	reg builderLookup,
 	dispatcher runDispatcher,
@@ -184,28 +190,54 @@ func NewCreateHandler(
 		}
 
 		desc := normalizeOptionalDescription(req.Description)
-		batchID, err := batchRepo.Create(ctx, name, desc, runsPerPair)
+		batchID, err := batchRepo.Create(ctx, name, desc)
 		if err != nil {
 			logger.Error("failed to create batch", zap.Error(err))
 			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to create batch", nil)
 			return
 		}
 
-		specs := make([]domain.CreateRunSpec, 0, totalRuns)
+		runSetSpecs := make([]domain.CreateRunSetSpec, 0, len(problemIDs)*len(solverIDs))
 		for _, pid := range problemIDs {
 			for _, sid := range solverIDs {
-				for k := 0; k < runsPerPair; k++ {
-					bid := batchID
-					specs = append(specs, domain.CreateRunSpec{
-						BatchID:   &bid,
-						ProblemID: pid,
-						SolverID:  sid,
-					})
-				}
+				bid := batchID
+				runSetSpecs = append(runSetSpecs, domain.CreateRunSetSpec{
+					BatchID:     &bid,
+					ProblemID:   pid,
+					SolverID:    sid,
+					PlannedRuns: runsPerPair,
+				})
 			}
 		}
 
-		runIDs, err := runRepo.CreateMany(ctx, specs)
+		runSetIDs, err := runSetRepo.CreateMany(ctx, runSetSpecs)
+		if err != nil {
+			logger.Error("failed to create batch run sets", zap.Error(err))
+			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to create batch run sets", nil)
+			return
+		}
+
+		type pendingTaskMeta struct {
+			problemID uuid.UUID
+			solverID  uuid.UUID
+		}
+		runSpecs := make([]domain.CreateRunSpec, 0, totalRuns)
+		taskMetas := make([]pendingTaskMeta, 0, totalRuns)
+		for i, rsID := range runSetIDs {
+			rsSpec := runSetSpecs[i]
+			for k := 1; k <= runsPerPair; k++ {
+				runSpecs = append(runSpecs, domain.CreateRunSpec{
+					RunSetID: rsID,
+					RunIndex: k,
+				})
+				taskMetas = append(taskMetas, pendingTaskMeta{
+					problemID: rsSpec.ProblemID,
+					solverID:  rsSpec.SolverID,
+				})
+			}
+		}
+
+		runIDs, err := runRepo.CreateMany(ctx, runSpecs)
 		if err != nil {
 			logger.Error("failed to create batch runs", zap.Error(err))
 			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to create batch runs", nil)
@@ -213,18 +245,19 @@ func NewCreateHandler(
 		}
 
 		for i, rid := range runIDs {
-			spec := specs[i]
+			meta := taskMetas[i]
 			dispatcher.Submit(runner.Task{
 				ID:      rid,
-				Problem: problemsByID[spec.ProblemID],
-				Solver:  solversByID[spec.SolverID],
+				Problem: problemsByID[meta.problemID],
+				Solver:  solversByID[meta.solverID],
 			})
 		}
 
 		c.JSON(http.StatusCreated, createBatchResponse{
-			ID:        batchID,
-			RunsCount: len(runIDs),
-			Status:    domain.BatchStatusPending,
+			ID:           batchID,
+			RunSetsCount: len(runSetIDs),
+			RunsCount:    len(runIDs),
+			Status:       domain.AggregateStatusPending,
 		})
 	}
 }

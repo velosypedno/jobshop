@@ -16,6 +16,7 @@ import (
 	factoryconfig "github.com/velosypedno/jobshop/internal/backend/handlers/factory_config"
 	problemhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/problem"
 	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
+	runsethandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run_set"
 	searchhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/search"
 	solutionhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solution"
 	solverhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/solver"
@@ -25,6 +26,7 @@ import (
 	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
+	runsetrepo "github.com/velosypedno/jobshop/internal/backend/repos/run_set"
 	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
@@ -135,6 +137,7 @@ func (a *App) Run(ctx context.Context) error {
 	problemRepo := problemrepo.New(a.DB)
 	solverRepo := solverrepo.New(a.DB)
 	batchRepo := batchrepo.New(a.DB)
+	runSetRepo := runsetrepo.New(a.DB)
 	runRepo := runrepo.New(a.DB)
 	solutionRepo := solutionrepo.New(a.DB)
 
@@ -159,6 +162,7 @@ func (a *App) Run(ctx context.Context) error {
 		problemRepo,
 		solverRepo,
 		batchRepo,
+		runSetRepo,
 		runRepo,
 		solutionRepo,
 	)
@@ -230,6 +234,7 @@ func (a *App) setupRouter(
 	problemRepo *problemrepo.Repo,
 	solverRepo *solverrepo.Repo,
 	batchRepo *batchrepo.Repo,
+	runSetRepo *runsetrepo.Repo,
 	runRepo *runrepo.Repo,
 	solutionRepo *solutionrepo.Repo,
 ) *gin.Engine {
@@ -289,16 +294,24 @@ func (a *App) setupRouter(
 
 		batches := v1.Group("/batches")
 		{
-			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runRepo, solverRegistry, a.RunService, a.l))
+			batches.POST("", batchhandlers.NewCreateHandler(problemRepo, solverRepo, batchRepo, runSetRepo, runRepo, solverRegistry, a.RunService, a.l))
 			batches.GET("", batchhandlers.NewListHandler(batchRepo, a.l))
-			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, runRepo, a.l))
+			batches.GET("/:id", batchhandlers.NewGetHandler(batchRepo, runSetRepo, a.l))
 			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchRepo, a.l))
 			batches.DELETE("/:id", batchhandlers.NewDeleteHandler(batchRepo, a.l))
 		}
 
+		runSets := v1.Group("/run-sets")
+		{
+			runSets.POST("", runsethandlers.NewCreateHandler(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.RunService, a.l))
+			runSets.GET("", runsethandlers.NewListHandler(runSetRepo, a.l))
+			runSets.GET("/:id", runsethandlers.NewGetHandler(runSetRepo, runRepo, a.l))
+			runSets.PATCH("/:id", runsethandlers.NewUpdateMetadataHandler(runSetRepo, a.l))
+			runSets.DELETE("/:id", runsethandlers.NewDeleteHandler(runSetRepo, a.l))
+		}
+
 		runs := v1.Group("/runs")
 		{
-			runs.POST("", runhandlers.NewCreateHandler(problemRepo, solverRepo, runRepo, solverRegistry, a.RunService, a.l))
 			runs.GET("", runhandlers.NewListHandler(runRepo, a.l))
 			runs.GET("/:id", runhandlers.NewGetHandler(runRepo, solutionRepo, a.l))
 			runs.DELETE("/:id", runhandlers.NewDeleteHandler(runRepo, a.l))

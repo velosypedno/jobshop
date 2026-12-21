@@ -42,14 +42,14 @@ func ToResponse(rec domain.Solution) SolutionResponse {
 		CreatedAt: rec.CreatedAt.Format(time.RFC3339),
 		Objectives: SolutionObjectivesResponse{
 			MakespanSeconds: rec.Objectives.MakespanSeconds,
-			MakespanDisplay: formatSecondsDisplay(rec.Objectives.MakespanSeconds),
+			MakespanDisplay: FormatSecondsDisplay(rec.Objectives.MakespanSeconds),
 			Utilization:     rec.Objectives.Utilization,
 		},
 		Schedule: rec.Schedule,
 	}
 }
 
-func formatSecondsDisplay(seconds float64) string {
+func FormatSecondsDisplay(seconds float64) string {
 	totalSec := int64(math.Round(seconds))
 	if totalSec <= 0 {
 		return "0s"

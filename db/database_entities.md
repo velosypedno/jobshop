@@ -1,6 +1,6 @@
 # Database Entities
 
-PostgreSQL schema (`db/migrations/000001`–`000006`).
+PostgreSQL schema (`db/migrations/000001`–`000007`).
 
 ## ER Diagram
 
@@ -42,14 +42,23 @@ erDiagram
         timestamp created_at
         varchar_255 name
         text description "nullable"
-        int runs_per_pair "default 1"
     }
 
-    runs {
+    run_sets {
         uuid id PK
         uuid batch_id FK "nullable"
         uuid problem_id FK
         uuid solver_id FK
+        timestamp created_at
+        varchar_255 name "nullable"
+        text description "nullable"
+        int planned_runs "default 1"
+    }
+
+    runs {
+        uuid id PK
+        uuid run_set_id FK
+        int run_index
         varchar_32 status "pending | running | completed | failed"
         timestamp created_at
         timestamp started_at "nullable"
@@ -60,16 +69,28 @@ erDiagram
 
     solutions {
         uuid id PK
-        uuid run_id FK
+        uuid run_id FK "UNIQUE (1:1)"
         timestamp created_at
-        jsonb objectives
+        double_precision makespan_seconds
+        double_precision utilization
         jsonb schedule
     }
 
     factory_configurations |o--o{ factory_configurations : "parent_id (ON DELETE SET NULL)"
     factory_configurations ||--o{ problems : "factory_config_id (ON DELETE RESTRICT)"
-    batches |o--o{ runs : "batch_id (ON DELETE CASCADE)"
-    problems ||--o{ runs : "problem_id (ON DELETE RESTRICT)"
-    solvers ||--o{ runs : "solver_id (ON DELETE RESTRICT)"
-    runs ||--o{ solutions : "run_id (ON DELETE CASCADE)"
+    batches |o--o{ run_sets : "batch_id (ON DELETE CASCADE)"
+    problems ||--o{ run_sets : "problem_id (ON DELETE RESTRICT)"
+    solvers ||--o{ run_sets : "solver_id (ON DELETE RESTRICT)"
+    run_sets ||--o{ runs : "run_set_id (ON DELETE CASCADE)"
+    runs ||--o| solutions : "run_id UNIQUE (ON DELETE CASCADE)"
 ```
+
+## Entities
+
+- **`factory_configurations`** — Factory layout (machines and DAG job templates). Read-only except `name`; invalid drafts are stored with `is_valid = false` and `validation_error`. Derived versions link via `parent_id`.
+- **`problems`** — Scheduling instance generated from a valid `factory_configuration` and an `order`. Read-only except `name`.
+- **`solvers`** — Validated solver preset referencing a registry builder by `(family, subtype, version)` with immutable `params`. Only `name` and `description` are mutable.
+- **`batches`** — Minimal named container grouping multiple `run_sets` (e.g., an `N problems × M solvers` experiment). Status and counts are computed dynamically from child `run_sets` and `runs`. Only `name` and `description` are mutable.
+- **`run_sets`** — Repeated experiment of a single `(problem, solver)` pair (`planned_runs` repetitions, standalone or inside a `batch`). Aggregates run status counts and statistical metrics (`min/median/mean/max` makespan, mean utilization, best run). Only `name` and `description` are mutable.
+- **`runs`** — Single asynchronous execution (`run_index` within a `run_set`). Tracks lifecycle `status` (`pending` → `running` → `completed` / `failed`), timestamps, `runtime_ms`, and `error_message`.
+- **`solutions`** — Single-objective result of a completed `run` (strict `1:1` via `UNIQUE(run_id)`), storing typed `makespan_seconds`, `utilization`, and the `schedule` JSONB.
