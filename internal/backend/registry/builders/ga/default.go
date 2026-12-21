@@ -11,6 +11,7 @@ import (
 func All() []builders.Builder {
 	return []builders.Builder{
 		defaultBuilder{},
+		arithmeticCrossoverBuilder{},
 	}
 }
 
@@ -24,6 +25,63 @@ type defaultParams struct {
 
 type defaultBuilder struct{}
 
+func commonGAParamSchema(crossoverDesc string) builders.JSONSchema {
+	return builders.JSONSchema{
+		Schema:      builders.JSONSchemaDraft202012,
+		Type:        "object",
+		Title:       "Genetic Algorithm Parameters",
+		Description: "Controls population dynamics, evolutionary iterations, and genetic operator probabilities.",
+		Properties: map[string]builders.PropertySchema{
+			"population_size": {
+				Type:        "integer",
+				Title:       "Population Size",
+				Description: "Number of candidate priority vectors maintained in each generation.",
+				Default:     50,
+				Minimum:     builders.FloatPtr(2),
+			},
+			"generations": {
+				Type:        "integer",
+				Title:       "Generations",
+				Description: "Number of evolutionary generations to run.",
+				Default:     100,
+				Minimum:     builders.FloatPtr(1),
+			},
+			"mutation_rate": {
+				Type:        "number",
+				Title:       "Mutation Rate",
+				Description: "Per-gene probability of applying Gaussian perturbation to an operation weight (0 to 1).",
+				Default:     0.1,
+				Minimum:     builders.FloatPtr(0),
+				Maximum:     builders.FloatPtr(1),
+			},
+			"crossover_rate": {
+				Type:        "number",
+				Title:       "Crossover Rate",
+				Description: crossoverDesc,
+				Default:     0.8,
+				Minimum:     builders.FloatPtr(0),
+				Maximum:     builders.FloatPtr(1),
+			},
+			"elitism_ratio": {
+				Type:        "number",
+				Title:       "Elitism Ratio",
+				Description: "Fraction of top-performing individuals carried over unchanged to the next generation (0 to 1).",
+				Default:     0.1,
+				Minimum:     builders.FloatPtr(0),
+				Maximum:     builders.FloatPtr(1),
+			},
+		},
+		Required: []string{
+			"population_size",
+			"generations",
+			"mutation_rate",
+			"crossover_rate",
+			"elitism_ratio",
+		},
+		AdditionalProperties: builders.BoolPtr(false),
+	}
+}
+
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version of a published builder.
 func (defaultBuilder) Info() builders.BuilderInfo {
 	return builders.BuilderInfo{
@@ -31,64 +89,11 @@ func (defaultBuilder) Info() builders.BuilderInfo {
 		DisplayName: "Genetic Algorithm",
 		Description: "Evolves a population of operation priority weight vectors using tournament selection, one-point crossover, Gaussian mutation, and elitism.",
 		Deprecated:  false,
-		ParamSchema: builders.JSONSchema{
-			Schema:      builders.JSONSchemaDraft202012,
-			Type:        "object",
-			Title:       "Genetic Algorithm Parameters",
-			Description: "Controls population dynamics, evolutionary iterations, and genetic operator probabilities.",
-			Properties: map[string]builders.PropertySchema{
-				"population_size": {
-					Type:        "integer",
-					Title:       "Population Size",
-					Description: "Number of candidate priority vectors maintained in each generation.",
-					Default:     50,
-					Minimum:     builders.FloatPtr(2),
-				},
-				"generations": {
-					Type:        "integer",
-					Title:       "Generations",
-					Description: "Number of evolutionary generations to run.",
-					Default:     100,
-					Minimum:     builders.FloatPtr(1),
-				},
-				"mutation_rate": {
-					Type:        "number",
-					Title:       "Mutation Rate",
-					Description: "Per-gene probability of applying Gaussian perturbation to an operation weight (0 to 1).",
-					Default:     0.1,
-					Minimum:     builders.FloatPtr(0),
-					Maximum:     builders.FloatPtr(1),
-				},
-				"crossover_rate": {
-					Type:        "number",
-					Title:       "Crossover Rate",
-					Description: "Probability of recombining two parent weight vectors via one-point crossover (0 to 1).",
-					Default:     0.8,
-					Minimum:     builders.FloatPtr(0),
-					Maximum:     builders.FloatPtr(1),
-				},
-				"elitism_ratio": {
-					Type:        "number",
-					Title:       "Elitism Ratio",
-					Description: "Fraction of top-performing individuals carried over unchanged to the next generation (0 to 1).",
-					Default:     0.1,
-					Minimum:     builders.FloatPtr(0),
-					Maximum:     builders.FloatPtr(1),
-				},
-			},
-			Required: []string{
-				"population_size",
-				"generations",
-				"mutation_rate",
-				"crossover_rate",
-				"elitism_ratio",
-			},
-			AdditionalProperties: builders.BoolPtr(false),
-		},
+		ParamSchema: commonGAParamSchema("Probability of recombining two parent weight vectors via one-point crossover (0 to 1)."),
 	}
 }
 
-func (defaultBuilder) parseAndValidate(rawParams json.RawMessage) (defaultParams, error) {
+func parseAndValidateGAParams(rawParams json.RawMessage) (defaultParams, error) {
 	obj, parseErr := builders.ParseParamObject(rawParams)
 	if parseErr != nil {
 		return defaultParams{}, parseErr
@@ -160,12 +165,12 @@ func (defaultBuilder) parseAndValidate(rawParams json.RawMessage) (defaultParams
 }
 
 func (b defaultBuilder) Validate(rawParams json.RawMessage) error {
-	_, err := b.parseAndValidate(rawParams)
+	_, err := parseAndValidateGAParams(rawParams)
 	return err
 }
 
 func (b defaultBuilder) Build(name string, rawParams json.RawMessage) (core.Solver, error) {
-	p, err := b.parseAndValidate(rawParams)
+	p, err := parseAndValidateGAParams(rawParams)
 	if err != nil {
 		return nil, err
 	}

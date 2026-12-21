@@ -36,7 +36,7 @@ func TestListAndGetHandlers(t *testing.T) {
 
 		var resp listBuildersResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-		assert.Len(t, resp.Builders, 4)
+		assert.Len(t, resp.Builders, 5)
 	})
 
 	t.Run("get returns single builder with param schema", func(t *testing.T) {

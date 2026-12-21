@@ -43,18 +43,38 @@ func TestTelemetryCodecRoundTrip(t *testing.T) {
 	})
 
 	t.Run("ga round-trip", func(t *testing.T) {
-		orig := ga.Telemetry{
-			TotalGenerations: 20,
-			TotalEvaluations: 1000,
-			Generations: []ga.GenerationTelemetry{
+		orig := ga.NewTelemetry(
+			ga.DefaultMeta,
+			20,
+			1000,
+			false,
+			[]ga.GenerationTelemetry{
 				{Generation: 0, BestMakespanSeconds: 500, MeanMakespanSeconds: 600, WorstMakespanSeconds: 700, GlobalBestMakespanSeconds: 500},
 			},
-		}
+		)
 		raw, err := encodeTelemetry(orig)
 		require.NoError(t, err)
 		decoded, err := decodeTelemetry(ga.DefaultMeta, raw)
 		require.NoError(t, err)
 		assert.Equal(t, orig, decoded)
+	})
+
+	t.Run("ga arithmetic_crossover round-trip", func(t *testing.T) {
+		orig := ga.NewTelemetry(
+			ga.ArithmeticCrossoverMeta,
+			15,
+			750,
+			false,
+			[]ga.GenerationTelemetry{
+				{Generation: 0, BestMakespanSeconds: 480, MeanMakespanSeconds: 560, WorstMakespanSeconds: 650, GlobalBestMakespanSeconds: 480},
+			},
+		)
+		raw, err := encodeTelemetry(orig)
+		require.NoError(t, err)
+		decoded, err := decodeTelemetry(ga.ArithmeticCrossoverMeta, raw)
+		require.NoError(t, err)
+		assert.Equal(t, orig, decoded)
+		assert.Equal(t, ga.ArithmeticCrossoverMeta, decoded.TelemetryMeta())
 	})
 
 	t.Run("tabu round-trip", func(t *testing.T) {

@@ -71,7 +71,11 @@ function resolveTelemetry(
   if (key === 'simulated_annealing/default/2026.12.17.1' && isAnnealingTelemetry(telemetry)) {
     return { kind: 'annealing', data: telemetry }
   }
-  if (key === 'genetic_algorithm/default/2026.12.17.1' && isGaTelemetry(telemetry)) {
+  if (
+    (key === 'genetic_algorithm/default/2026.12.17.1' ||
+      key === 'genetic_algorithm/arithmetic_crossover/2026.12.21.1') &&
+    isGaTelemetry(telemetry)
+  ) {
     return { kind: 'ga', data: telemetry }
   }
   if (key === 'tabu_search/default/2026.12.17.1' && isTabuTelemetry(telemetry)) {

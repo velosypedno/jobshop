@@ -3,33 +3,9 @@ package ga
 import (
 	"fmt"
 	"math/rand/v2"
-	"sort"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
-	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/telemetry"
 )
-
-type GenerationTelemetry struct {
-	Generation                int
-	BestMakespanSeconds       float64
-	MeanMakespanSeconds       float64
-	WorstMakespanSeconds      float64
-	GlobalBestMakespanSeconds float64
-}
-
-type Telemetry struct {
-	TotalGenerations int
-	TotalEvaluations int
-	Downsampled      bool
-	Generations      []GenerationTelemetry
-}
-
-func (Telemetry) TelemetryMeta() core.SolverMeta {
-	return DefaultMeta
-}
-
-var _ core.Telemetry = Telemetry{}
 
 // DefaultMeta is the immutable identity of the default Genetic Algorithm solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
@@ -74,7 +50,7 @@ func (s *DefaultSolver) Name() string {
 func (s *DefaultSolver) Description() string {
 	return fmt.Sprintf(
 		"Optimization using Evolutionary Computing with Priority Weighting.\n"+
-			"It evolves a population of weight vectors using selection, crossover,\n"+
+			"It evolves a population of weight vectors using selection, one-point crossover,\n"+
 			"and mutation to find the most efficient production sequence.\n\n"+
 			"| %-18s | %-10s |\n"+
 			"|:-------------------|-----------:|\n"+
@@ -92,160 +68,23 @@ func (s *DefaultSolver) Description() string {
 	)
 }
 
-type gaIndividual struct {
-	weights []float64
-	fitness float64
-	result  *sim.SimulationResult
-}
-
 func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
-	simulator := sim.NewFactorySimulator(problem)
-	n := simulator.TotalOperations()
-	if n == 0 {
-		return core.SolveResult{Solution: core.NewSolution()}
-	}
-	if n == 1 {
-		res := simulator.Simulate([]float64{0})
-		return core.SolveResult{
-			Solution: res.Solution,
-			Telemetry: Telemetry{
-				TotalGenerations: 0,
-				TotalEvaluations: 1,
-				Generations:      []GenerationTelemetry{},
-			},
-		}
-	}
-
-	popSize := s.PopulationSize
-	if popSize <= 0 {
-		popSize = 1
-	}
-
-	totalEvals := 0
-	population := make([]*gaIndividual, popSize)
-	for i := 0; i < popSize; i++ {
-		weights := make([]float64, n)
-		for j := 0; j < n; j++ {
-			weights[j] = rand.Float64()
-		}
-
-		res := simulator.Simulate(weights)
-		totalEvals++
-		population[i] = &gaIndividual{
-			weights: weights,
-			result:  res,
-			fitness: 1.0 / (res.Cost + 1.0),
-		}
-	}
-
-	elitismCount := int(float64(popSize) * s.ElitismRatio)
-	if elitismCount < 1 {
-		elitismCount = 1
-	}
-	if elitismCount > popSize {
-		elitismCount = popSize
-	}
-
-	rawGens := make([]GenerationTelemetry, 0, s.Generations+1)
-	improvedAtGen := make([]bool, 0, s.Generations+1)
-	globalBest := -1.0
-
-	recordGeneration := func(genIdx int, pop []*gaIndividual) {
-		best := pop[0].result.Cost
-		worst := pop[0].result.Cost
-		sum := 0.0
-		for _, ind := range pop {
-			c := ind.result.Cost
-			if c < best {
-				best = c
-			}
-			if c > worst {
-				worst = c
-			}
-			sum += c
-		}
-		improved := false
-		if globalBest < 0 || best < globalBest {
-			globalBest = best
-			improved = true
-		}
-		rawGens = append(rawGens, GenerationTelemetry{
-			Generation:                genIdx,
-			BestMakespanSeconds:       best,
-			MeanMakespanSeconds:       sum / float64(len(pop)),
-			WorstMakespanSeconds:      worst,
-			GlobalBestMakespanSeconds: globalBest,
-		})
-		improvedAtGen = append(improvedAtGen, improved)
-	}
-
-	recordGeneration(0, population)
-
-	for g := 0; g < s.Generations; g++ {
-		sort.Slice(population, func(i, j int) bool {
-			return population[i].fitness > population[j].fitness
-		})
-
-		newPopulation := make([]*gaIndividual, 0, popSize)
-		newPopulation = append(newPopulation, population[:elitismCount]...)
-
-		for len(newPopulation) < popSize {
-			p1 := s.selectParent(population)
-			p2 := s.selectParent(population)
-
-			childWeights := s.crossover(p1, p2)
-			s.mutate(childWeights)
-
-			res := simulator.Simulate(childWeights)
-			totalEvals++
-			newPopulation = append(newPopulation, &gaIndividual{
-				weights: childWeights,
-				result:  res,
-				fitness: 1.0 / (res.Cost + 1.0),
-			})
-		}
-
-		population = newPopulation
-		recordGeneration(g+1, population)
-	}
-
-	sort.Slice(population, func(i, j int) bool {
-		return population[i].fitness > population[j].fitness
+	return runEvolution(problem, evolutionConfig{
+		meta:           DefaultMeta,
+		populationSize: s.PopulationSize,
+		generations:    s.Generations,
+		mutationRate:   s.MutationRate,
+		crossoverRate:  s.CrossoverRate,
+		elitismRatio:   s.ElitismRatio,
+		crossoverFn:    onePointCrossover,
 	})
-
-	sampledGens, downsampled := telemetry.Downsample(rawGens, telemetry.DefaultMaxPoints, func(i int) bool {
-		return improvedAtGen[i]
-	})
-
-	return core.SolveResult{
-		Solution: population[0].result.Solution,
-		Telemetry: Telemetry{
-			TotalGenerations: s.Generations,
-			TotalEvaluations: totalEvals,
-			Downsampled:      downsampled,
-			Generations:      sampledGens,
-		},
-	}
 }
 
-func (s *DefaultSolver) selectParent(population []*gaIndividual) *gaIndividual {
-	const tournamentSize = 3
-	var best *gaIndividual
-
-	for i := 0; i < tournamentSize; i++ {
-		contender := population[rand.IntN(len(population))]
-		if best == nil || contender.fitness > best.fitness {
-			best = contender
-		}
-	}
-	return best
-}
-
-func (s *DefaultSolver) crossover(p1, p2 *gaIndividual) []float64 {
+func onePointCrossover(p1, p2 *gaIndividual, crossoverRate float64) []float64 {
 	n := len(p1.weights)
 	childWeights := make([]float64, n)
 
-	if rand.Float64() < s.CrossoverRate {
+	if rand.Float64() < crossoverRate {
 		pivot := rand.IntN(n)
 		for i := 0; i < n; i++ {
 			if i < pivot {
@@ -263,18 +102,4 @@ func (s *DefaultSolver) crossover(p1, p2 *gaIndividual) []float64 {
 	}
 
 	return childWeights
-}
-
-func (s *DefaultSolver) mutate(weights []float64) {
-	for i := range weights {
-		if rand.Float64() < s.MutationRate {
-			weights[i] += rand.NormFloat64() * 0.1
-			if weights[i] < 0 {
-				weights[i] = 0
-			}
-			if weights[i] > 1 {
-				weights[i] = 1
-			}
-		}
-	}
 }

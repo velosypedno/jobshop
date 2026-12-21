@@ -41,12 +41,15 @@ func TestDefaultRegistry(t *testing.T) {
 	require.NoError(t, err)
 
 	list := reg.List()
-	require.Len(t, list, 4)
+	require.Len(t, list, 5)
 
 	assert.Equal(t, core.SolverFamilyGeneticAlgorithm, list[0].Family)
-	assert.Equal(t, core.SolverFamilyRandom, list[1].Family)
-	assert.Equal(t, core.SolverFamilySimulatedAnnealing, list[2].Family)
-	assert.Equal(t, core.SolverFamilyTabuSearch, list[3].Family)
+	assert.Equal(t, "arithmetic_crossover", list[0].Subtype)
+	assert.Equal(t, core.SolverFamilyGeneticAlgorithm, list[1].Family)
+	assert.Equal(t, "default", list[1].Subtype)
+	assert.Equal(t, core.SolverFamilyRandom, list[2].Family)
+	assert.Equal(t, core.SolverFamilySimulatedAnnealing, list[3].Family)
+	assert.Equal(t, core.SolverFamilyTabuSearch, list[4].Family)
 
 	for _, info := range list {
 		assert.Equal(t, builders.JSONSchemaDraft202012, info.ParamSchema.Schema)

@@ -164,7 +164,7 @@ func decodeTelemetry(meta core.SolverMeta, raw []byte) (core.Telemetry, error) {
 			Steps:                  steps,
 		}, nil
 
-	case ga.DefaultMeta:
+	case ga.DefaultMeta, ga.ArithmeticCrossoverMeta:
 		var dto dbGaTelemetry
 		if err := json.Unmarshal(raw, &dto); err != nil {
 			return nil, fmt.Errorf("decode ga telemetry: %w", err)
@@ -179,12 +179,13 @@ func decodeTelemetry(meta core.SolverMeta, raw []byte) (core.Telemetry, error) {
 				GlobalBestMakespanSeconds: g.GlobalBestMakespanSeconds,
 			}
 		}
-		return ga.Telemetry{
-			TotalGenerations: dto.TotalGenerations,
-			TotalEvaluations: dto.TotalEvaluations,
-			Downsampled:      dto.Downsampled,
-			Generations:      gens,
-		}, nil
+		return ga.NewTelemetry(
+			meta,
+			dto.TotalGenerations,
+			dto.TotalEvaluations,
+			dto.Downsampled,
+			gens,
+		), nil
 
 	case tabu.DefaultMeta:
 		var dto dbTabuTelemetry

@@ -10,10 +10,9 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 )
 
-func TestPrioritySinglePointBuilder(t *testing.T) {
+func TestGABuilders(t *testing.T) {
 	list := All()
-	require.Len(t, list, 1)
-	b := list[0]
+	require.Len(t, list, 2)
 
 	valid := json.RawMessage(`{
 		"population_size": 50,
@@ -22,20 +21,24 @@ func TestPrioritySinglePointBuilder(t *testing.T) {
 		"crossover_rate": 0.8,
 		"elitism_ratio": 0.1
 	}`)
-	require.NoError(t, b.Validate(valid))
 
-	s, err := b.Build("GA-1", valid)
-	require.NoError(t, err)
-	assert.Equal(t, "GA-1", s.Name())
+	for _, b := range list {
+		require.NoError(t, b.Validate(valid))
 
-	err = b.Validate(json.RawMessage(`{
-		"population_size": 1,
-		"generations": 10,
-		"mutation_rate": -0.1,
-		"crossover_rate": 1.5,
-		"elitism_ratio": 0.2
-	}`))
-	var paramsErr *builders.SolverParamsError
-	require.True(t, errors.As(err, &paramsErr))
-	assert.Len(t, paramsErr.Errors, 3)
+		s, err := b.Build("GA-1", valid)
+		require.NoError(t, err)
+		assert.Equal(t, "GA-1", s.Name())
+		assert.Equal(t, b.Info().SolverMeta, s.Meta())
+
+		err = b.Validate(json.RawMessage(`{
+			"population_size": 1,
+			"generations": 10,
+			"mutation_rate": -0.1,
+			"crossover_rate": 1.5,
+			"elitism_ratio": 0.2
+		}`))
+		var paramsErr *builders.SolverParamsError
+		require.True(t, errors.As(err, &paramsErr))
+		assert.Len(t, paramsErr.Errors, 3)
+	}
 }
