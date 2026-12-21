@@ -1,4 +1,4 @@
-package problem
+package domain
 
 import (
 	"time"
@@ -7,7 +7,7 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-type Record struct {
+type Problem struct {
 	ID              uuid.UUID
 	FactoryConfigID uuid.UUID
 	CreatedAt       time.Time
@@ -16,7 +16,7 @@ type Record struct {
 	Problem         core.Problem
 }
 
-type Filter struct {
+type ProblemFilter struct {
 	Query  string
 	Limit  int
 	Offset int

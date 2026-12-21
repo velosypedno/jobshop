@@ -11,11 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
-	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -23,15 +20,15 @@ import (
 
 type memRunRepo struct {
 	mu   sync.Mutex
-	runs map[uuid.UUID]runrepo.Record
+	runs map[uuid.UUID]domain.Run
 }
 
-func (m *memRunRepo) GetByID(_ context.Context, id uuid.UUID) (runrepo.Record, error) {
+func (m *memRunRepo) GetByID(_ context.Context, id uuid.UUID) (domain.Run, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.runs[id]
 	if !ok {
-		return runrepo.Record{}, sql.ErrNoRows
+		return domain.Run{}, sql.ErrNoRows
 	}
 	return r, nil
 }
@@ -40,10 +37,10 @@ func (m *memRunRepo) MarkRunning(_ context.Context, id uuid.UUID, startedAt time
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.runs[id]
-	if !ok || r.Status != runrepo.StatusPending {
+	if !ok || r.Status != domain.RunStatusPending {
 		return false, nil
 	}
-	r.Status = runrepo.StatusRunning
+	r.Status = domain.RunStatusRunning
 	r.StartedAt = &startedAt
 	m.runs[id] = r
 	return true, nil
@@ -53,7 +50,7 @@ func (m *memRunRepo) MarkCompleted(_ context.Context, id uuid.UUID, finishedAt t
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.runs[id]
-	r.Status = runrepo.StatusCompleted
+	r.Status = domain.RunStatusCompleted
 	r.FinishedAt = &finishedAt
 	r.RuntimeMs = &runtimeMs
 	m.runs[id] = r
@@ -64,20 +61,20 @@ func (m *memRunRepo) MarkFailed(_ context.Context, id uuid.UUID, finishedAt time
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.runs[id]
-	r.Status = runrepo.StatusFailed
+	r.Status = domain.RunStatusFailed
 	r.FinishedAt = &finishedAt
 	r.ErrorMessage = &errMsg
 	m.runs[id] = r
 	return nil
 }
 
-func (m *memRunRepo) FailByStatus(_ context.Context, status runrepo.Status, finishedAt time.Time, reason string) (int64, error) {
+func (m *memRunRepo) FailByStatus(_ context.Context, status domain.RunStatus, finishedAt time.Time, reason string) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var failed int64
 	for id, r := range m.runs {
 		if r.Status == status {
-			r.Status = runrepo.StatusFailed
+			r.Status = domain.RunStatusFailed
 			r.FinishedAt = &finishedAt
 			msg := reason
 			r.ErrorMessage = &msg
@@ -88,7 +85,7 @@ func (m *memRunRepo) FailByStatus(_ context.Context, status runrepo.Status, fini
 	return failed, nil
 }
 
-func (m *memRunRepo) ListIDsByStatus(_ context.Context, status runrepo.Status) ([]uuid.UUID, error) {
+func (m *memRunRepo) ListIDsByStatus(_ context.Context, status domain.RunStatus) ([]uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var ids []uuid.UUID
@@ -101,35 +98,35 @@ func (m *memRunRepo) ListIDsByStatus(_ context.Context, status runrepo.Status) (
 }
 
 type memProblemRepo struct {
-	problems map[uuid.UUID]problemrepo.Record
+	problems map[uuid.UUID]domain.Problem
 }
 
-func (m *memProblemRepo) GetByID(_ context.Context, id uuid.UUID) (problemrepo.Record, error) {
+func (m *memProblemRepo) GetByID(_ context.Context, id uuid.UUID) (domain.Problem, error) {
 	p, ok := m.problems[id]
 	if !ok {
-		return problemrepo.Record{}, sql.ErrNoRows
+		return domain.Problem{}, sql.ErrNoRows
 	}
 	return p, nil
 }
 
 type memSolverRepo struct {
-	solvers map[uuid.UUID]solverrepo.Record
+	solvers map[uuid.UUID]domain.Solver
 }
 
-func (m *memSolverRepo) GetByID(_ context.Context, id uuid.UUID) (solverrepo.Record, error) {
+func (m *memSolverRepo) GetByID(_ context.Context, id uuid.UUID) (domain.Solver, error) {
 	s, ok := m.solvers[id]
 	if !ok {
-		return solverrepo.Record{}, sql.ErrNoRows
+		return domain.Solver{}, sql.ErrNoRows
 	}
 	return s, nil
 }
 
 type memSolutionRepo struct {
 	mu        sync.Mutex
-	solutions map[uuid.UUID][]solutionrepo.Record
+	solutions map[uuid.UUID][]domain.Solution
 }
 
-func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives solutionrepo.Objectives, solution core.Solution) (uuid.UUID, error) {
+func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution) (uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id := uuid.New()
@@ -137,7 +134,7 @@ func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives 
 	if err != nil {
 		return uuid.Nil, err
 	}
-	m.solutions[runID] = append(m.solutions[runID], solutionrepo.Record{
+	m.solutions[runID] = append(m.solutions[runID], domain.Solution{
 		ID:         id,
 		RunID:      runID,
 		CreatedAt:  time.Now(),
@@ -173,19 +170,19 @@ func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {
 	}
 
 	runRepo := &memRunRepo{
-		runs: map[uuid.UUID]runrepo.Record{
-			staleRunningID: {ID: staleRunningID, ProblemID: probID, SolverID: solverID, Status: runrepo.StatusRunning},
-			pendingID:      {ID: pendingID, ProblemID: probID, SolverID: solverID, Status: runrepo.StatusPending},
-			submittedID:    {ID: submittedID, ProblemID: probID, SolverID: solverID, Status: runrepo.StatusPending},
+		runs: map[uuid.UUID]domain.Run{
+			staleRunningID: {ID: staleRunningID, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusRunning},
+			pendingID:      {ID: pendingID, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusPending},
+			submittedID:    {ID: submittedID, ProblemID: probID, SolverID: solverID, Status: domain.RunStatusPending},
 		},
 	}
 	problemRepo := &memProblemRepo{
-		problems: map[uuid.UUID]problemrepo.Record{
+		problems: map[uuid.UUID]domain.Problem{
 			probID: {ID: probID, Problem: problem},
 		},
 	}
 	solverRepo := &memSolverRepo{
-		solvers: map[uuid.UUID]solverrepo.Record{
+		solvers: map[uuid.UUID]domain.Solver{
 			solverID: {
 				ID:      solverID,
 				Name:    "Baseline Random",
@@ -196,7 +193,7 @@ func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {
 			},
 		},
 	}
-	solutionRepo := &memSolutionRepo{solutions: make(map[uuid.UUID][]solutionrepo.Record)}
+	solutionRepo := &memSolutionRepo{solutions: make(map[uuid.UUID][]domain.Solution)}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -221,12 +218,12 @@ func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {
 	require.Eventually(t, func() bool {
 		r1, _ := runRepo.GetByID(ctx, pendingID)
 		r2, _ := runRepo.GetByID(ctx, submittedID)
-		return r1.Status == runrepo.StatusCompleted && r2.Status == runrepo.StatusCompleted
+		return r1.Status == domain.RunStatusCompleted && r2.Status == domain.RunStatusCompleted
 	}, 3*time.Second, 20*time.Millisecond)
 
 	stale, err := runRepo.GetByID(ctx, staleRunningID)
 	require.NoError(t, err)
-	assert.Equal(t, runrepo.StatusFailed, stale.Status)
+	assert.Equal(t, domain.RunStatusFailed, stale.Status)
 	require.NotNil(t, stale.ErrorMessage)
 
 	solutionRepo.mu.Lock()
@@ -234,7 +231,6 @@ func TestServiceRecoversAndPersistsSubmittedRuns(t *testing.T) {
 	solutionRepo.mu.Unlock()
 	require.Len(t, sols, 1)
 	assert.Equal(t, float64(600), sols[0].Objectives.MakespanSeconds)
-	assert.Equal(t, "10m", sols[0].Objectives.MakespanDisplay)
 	assert.InDelta(t, 1.0, sols[0].Objectives.Utilization, 1e-6)
 
 	cancel()

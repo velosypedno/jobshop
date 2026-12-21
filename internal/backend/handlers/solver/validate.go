@@ -18,6 +18,10 @@ type validateSolverRequest struct {
 	Params  json.RawMessage `json:"params"`
 }
 
+type validateSolverResponse struct {
+	Valid bool `json:"valid"`
+}
+
 func NewValidateHandler(reg builderValidator, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req validateSolverRequest
@@ -38,6 +42,6 @@ func NewValidateHandler(reg builderValidator, logger *zap.Logger) gin.HandlerFun
 			return
 		}
 
-		c.JSON(http.StatusOK, gin.H{"valid": true})
+		c.JSON(http.StatusOK, validateSolverResponse{Valid: true})
 	}
 }

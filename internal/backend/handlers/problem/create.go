@@ -11,14 +11,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type factoryConfigReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (factoryconfigrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.FactoryConfig, error)
 }
 
 type problemCreator interface {
@@ -29,6 +29,10 @@ type createProblemRequestBody struct {
 	FactoryConfigID string          `json:"factory_config_id"`
 	Name            *string         `json:"name"`
 	Order           json.RawMessage `json:"order"`
+}
+
+type createProblemResponse struct {
+	ID uuid.UUID `json:"id"`
 }
 
 func createAndPersistProblem(
@@ -95,7 +99,7 @@ func createAndPersistProblem(
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"id": id})
+	c.JSON(http.StatusCreated, createProblemResponse{ID: id})
 }
 
 func NewCreateHandler(

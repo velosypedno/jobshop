@@ -6,13 +6,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	"go.uber.org/zap"
 )
 
 type runLister interface {
-	List(ctx context.Context, filter runrepo.Filter) ([]runrepo.Record, int, error)
+	List(ctx context.Context, filter domain.RunFilter) ([]domain.Run, int, error)
 }
 
 type listRunsResponse struct {
@@ -25,7 +25,7 @@ type listRunsResponse struct {
 func NewListHandler(repo runLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		limit, offset := handlers.ParsePagination(c)
-		filter := runrepo.Filter{
+		filter := domain.RunFilter{
 			Limit:  limit,
 			Offset: offset,
 		}
@@ -55,7 +55,7 @@ func NewListHandler(repo runLister, logger *zap.Logger) gin.HandlerFunc {
 			filter.SolverID = &id
 		}
 		if rawStatus := c.Query("status"); rawStatus != "" {
-			if !runrepo.Status(rawStatus).IsValid() {
+			if !domain.RunStatus(rawStatus).IsValid() {
 				handlers.RespondError(c, http.StatusBadRequest, handlers.ErrCodeInvalidRequestBody, "invalid run status filter", nil)
 				return
 			}

@@ -1,4 +1,4 @@
-package run
+package domain
 
 import (
 	"time"
@@ -6,30 +6,30 @@ import (
 	"github.com/google/uuid"
 )
 
-type Status string
+type RunStatus string
 
 const (
-	StatusPending   Status = "pending"
-	StatusRunning   Status = "running"
-	StatusCompleted Status = "completed"
-	StatusFailed    Status = "failed"
+	RunStatusPending   RunStatus = "pending"
+	RunStatusRunning   RunStatus = "running"
+	RunStatusCompleted RunStatus = "completed"
+	RunStatusFailed    RunStatus = "failed"
 )
 
-func (s Status) IsValid() bool {
+func (s RunStatus) IsValid() bool {
 	switch s {
-	case StatusPending, StatusRunning, StatusCompleted, StatusFailed:
+	case RunStatusPending, RunStatusRunning, RunStatusCompleted, RunStatusFailed:
 		return true
 	default:
 		return false
 	}
 }
 
-type Record struct {
+type Run struct {
 	ID           uuid.UUID
 	BatchID      *uuid.UUID
 	ProblemID    uuid.UUID
 	SolverID     uuid.UUID
-	Status       Status
+	Status       RunStatus
 	CreatedAt    time.Time
 	StartedAt    *time.Time
 	FinishedAt   *time.Time
@@ -37,13 +37,13 @@ type Record struct {
 	ErrorMessage *string
 }
 
-type CreateSpec struct {
+type CreateRunSpec struct {
 	BatchID   *uuid.UUID
 	ProblemID uuid.UUID
 	SolverID  uuid.UUID
 }
 
-type Filter struct {
+type RunFilter struct {
 	BatchID   *uuid.UUID
 	ProblemID *uuid.UUID
 	SolverID  *uuid.UUID

@@ -8,24 +8,22 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"go.uber.org/zap"
 )
 
 type configSearcher interface {
-	List(ctx context.Context, filter factoryconfigrepo.Filter) ([]factoryconfigrepo.Record, int, error)
+	List(ctx context.Context, filter domain.FactoryConfigFilter) ([]domain.FactoryConfig, int, error)
 }
 
 type problemSearcher interface {
-	List(ctx context.Context, filter problemrepo.Filter) ([]problemrepo.Record, int, error)
+	List(ctx context.Context, filter domain.ProblemFilter) ([]domain.Problem, int, error)
 }
 
 type solverSearcher interface {
-	List(ctx context.Context, filter solverrepo.Filter) ([]solverrepo.Record, int, error)
+	List(ctx context.Context, filter domain.SolverFilter) ([]domain.Solver, int, error)
 }
 
 type builderLister interface {
@@ -81,7 +79,7 @@ func NewSearchHandler(
 		items := make([]SearchResultItem, 0, limit)
 
 		// 1. Factory configs
-		configs, _, err := configRepo.List(ctx, factoryconfigrepo.Filter{Query: q, Limit: limit})
+		configs, _, err := configRepo.List(ctx, domain.FactoryConfigFilter{Query: q, Limit: limit})
 		if err != nil {
 			logger.Error("search: failed to query factory configs", zap.Error(err))
 			handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "search failed", nil)
@@ -107,7 +105,7 @@ func NewSearchHandler(
 
 		// 2. Problems
 		if len(items) < limit {
-			problems, _, err := problemRepo.List(ctx, problemrepo.Filter{Query: q, Limit: limit - len(items)})
+			problems, _, err := problemRepo.List(ctx, domain.ProblemFilter{Query: q, Limit: limit - len(items)})
 			if err != nil {
 				logger.Error("search: failed to query problems", zap.Error(err))
 				handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "search failed", nil)
@@ -132,7 +130,7 @@ func NewSearchHandler(
 
 		// 3. Solvers
 		if len(items) < limit {
-			solvers, _, err := solverRepo.List(ctx, solverrepo.Filter{Query: q, Limit: limit - len(items)})
+			solvers, _, err := solverRepo.List(ctx, domain.SolverFilter{Query: q, Limit: limit - len(items)})
 			if err != nil {
 				logger.Error("search: failed to query solvers", zap.Error(err))
 				handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "search failed", nil)

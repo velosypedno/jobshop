@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
 type Repo struct {
@@ -19,15 +19,15 @@ func New(db *sql.DB) *Repo {
 	return &Repo{db: db}
 }
 
-func (r *Repo) Create(ctx context.Context, spec CreateSpec) (uuid.UUID, error) {
-	ids, err := r.CreateMany(ctx, []CreateSpec{spec})
+func (r *Repo) Create(ctx context.Context, spec domain.CreateRunSpec) (uuid.UUID, error) {
+	ids, err := r.CreateMany(ctx, []domain.CreateRunSpec{spec})
 	if err != nil {
 		return uuid.Nil, err
 	}
 	return ids[0], nil
 }
 
-func (r *Repo) CreateMany(ctx context.Context, specs []CreateSpec) ([]uuid.UUID, error) {
+func (r *Repo) CreateMany(ctx context.Context, specs []domain.CreateRunSpec) ([]uuid.UUID, error) {
 	if len(specs) == 0 {
 		return []uuid.UUID{}, nil
 	}
@@ -55,7 +55,7 @@ func (r *Repo) CreateMany(ctx context.Context, specs []CreateSpec) ([]uuid.UUID,
 		if spec.BatchID != nil {
 			batchVal = *spec.BatchID
 		}
-		if _, err := stmt.ExecContext(ctx, id, batchVal, spec.ProblemID, spec.SolverID, string(StatusPending), now); err != nil {
+		if _, err := stmt.ExecContext(ctx, id, batchVal, spec.ProblemID, spec.SolverID, string(domain.RunStatusPending), now); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)
@@ -67,7 +67,7 @@ func (r *Repo) CreateMany(ctx context.Context, specs []CreateSpec) ([]uuid.UUID,
 	return ids, nil
 }
 
-func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Run, error) {
 	query := `
 		SELECT id, batch_id, problem_id, solver_id, status, created_at, started_at, finished_at, runtime_ms, error_message
 		FROM runs
@@ -75,13 +75,13 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 	`
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return Record{}, err
+		return domain.Run{}, err
 	}
-	return row.toRecord(), nil
+	return row.toDomain(), nil
 }
 
-func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
-	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter domain.RunFilter) ([]domain.Run, int, error) {
+	limit, offset := domain.NormalizePagination(filter.Limit, filter.Offset)
 
 	var conditions []string
 	var args []any
@@ -134,13 +134,13 @@ func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
 	}
 	defer rows.Close()
 
-	var records []Record
+	var records []domain.Run
 	for rows.Next() {
 		row, err := scanRow(rows)
 		if err != nil {
 			return nil, 0, err
 		}
-		records = append(records, row.toRecord())
+		records = append(records, row.toDomain())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
@@ -154,10 +154,10 @@ func (r *Repo) MarkRunning(ctx context.Context, id uuid.UUID, startedAt time.Tim
 	res, err := r.db.ExecContext(
 		ctx,
 		`UPDATE runs SET status = $1, started_at = $2, error_message = NULL WHERE id = $3 AND status = $4`,
-		string(StatusRunning),
+		string(domain.RunStatusRunning),
 		startedAt,
 		id,
-		string(StatusPending),
+		string(domain.RunStatusPending),
 	)
 	if err != nil {
 		return false, err
@@ -173,7 +173,7 @@ func (r *Repo) MarkCompleted(ctx context.Context, id uuid.UUID, finishedAt time.
 	_, err := r.db.ExecContext(
 		ctx,
 		`UPDATE runs SET status = $1, finished_at = $2, runtime_ms = $3 WHERE id = $4`,
-		string(StatusCompleted),
+		string(domain.RunStatusCompleted),
 		finishedAt,
 		runtimeMs,
 		id,
@@ -185,7 +185,7 @@ func (r *Repo) MarkFailed(ctx context.Context, id uuid.UUID, finishedAt time.Tim
 	_, err := r.db.ExecContext(
 		ctx,
 		`UPDATE runs SET status = $1, finished_at = $2, error_message = $3 WHERE id = $4`,
-		string(StatusFailed),
+		string(domain.RunStatusFailed),
 		finishedAt,
 		errMsg,
 		id,
@@ -193,11 +193,11 @@ func (r *Repo) MarkFailed(ctx context.Context, id uuid.UUID, finishedAt time.Tim
 	return err
 }
 
-func (r *Repo) FailByStatus(ctx context.Context, status Status, finishedAt time.Time, reason string) (int64, error) {
+func (r *Repo) FailByStatus(ctx context.Context, status domain.RunStatus, finishedAt time.Time, reason string) (int64, error) {
 	res, err := r.db.ExecContext(
 		ctx,
 		`UPDATE runs SET status = $1, finished_at = $2, error_message = $3 WHERE status = $4`,
-		string(StatusFailed),
+		string(domain.RunStatusFailed),
 		finishedAt,
 		reason,
 		string(status),
@@ -208,7 +208,7 @@ func (r *Repo) FailByStatus(ctx context.Context, status Status, finishedAt time.
 	return res.RowsAffected()
 }
 
-func (r *Repo) ListIDsByStatus(ctx context.Context, status Status) ([]uuid.UUID, error) {
+func (r *Repo) ListIDsByStatus(ctx context.Context, status domain.RunStatus) ([]uuid.UUID, error) {
 	rows, err := r.db.QueryContext(
 		ctx,
 		`SELECT id FROM runs WHERE status = $1 ORDER BY created_at ASC`,

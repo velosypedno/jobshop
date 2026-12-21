@@ -8,19 +8,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/handlers/solution"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
-	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	"go.uber.org/zap"
 )
 
 type runReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (runrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Run, error)
 }
 
 type solutionByRunLister interface {
-	ListByRunID(ctx context.Context, runID uuid.UUID) ([]solutionrepo.Record, error)
+	ListByRunID(ctx context.Context, runID uuid.UUID) ([]domain.Solution, error)
 }
 
 func NewGetHandler(runRepo runReader, solutionRepo solutionByRunLister, logger *zap.Logger) gin.HandlerFunc {

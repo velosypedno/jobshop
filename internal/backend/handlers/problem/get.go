@@ -11,13 +11,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	"go.uber.org/zap"
 )
 
 type problemGetter interface {
-	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error)
 }
 
 type problemResponse struct {
@@ -30,7 +30,7 @@ type problemResponse struct {
 	Summary         problemSummary  `json:"summary"`
 }
 
-func toProblemResponse(record problemrepo.Record) (problemResponse, error) {
+func toProblemResponse(record domain.Problem) (problemResponse, error) {
 	orderJSON, err := record.Order.ToJSON()
 	if err != nil {
 		return problemResponse{}, fmt.Errorf("failed to marshal order: %w", err)

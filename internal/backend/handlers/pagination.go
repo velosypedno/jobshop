@@ -4,11 +4,11 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
 func ParsePagination(c *gin.Context) (int, int) {
-	limit := repos.DefaultListLimit
+	limit := domain.DefaultListLimit
 	if rawLimit := c.Query("limit"); rawLimit != "" {
 		if v, err := strconv.Atoi(rawLimit); err == nil {
 			limit = v
@@ -22,5 +22,5 @@ func ParsePagination(c *gin.Context) (int, int) {
 		}
 	}
 
-	return repos.NormalizePagination(limit, offset)
+	return domain.NormalizePagination(limit, offset)
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
 type dbRow struct {
@@ -34,8 +35,8 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	return r, err
 }
 
-func (r dbRow) toRecord() Record {
-	rec := Record{
+func (r dbRow) toDomain() domain.Solver {
+	rec := domain.Solver{
 		ID:        r.id,
 		CreatedAt: r.createdAt,
 		Name:      r.name,

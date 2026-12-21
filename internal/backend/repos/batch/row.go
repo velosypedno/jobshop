@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
 type dbRow struct {
@@ -37,8 +38,8 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	return r, err
 }
 
-func (r dbRow) toSummary() Summary {
-	rec := Record{
+func (r dbRow) toDomain() domain.BatchSummary {
+	rec := domain.Batch{
 		ID:          r.id,
 		CreatedAt:   r.createdAt,
 		Name:        r.name,
@@ -48,9 +49,9 @@ func (r dbRow) toSummary() Summary {
 		desc := r.description.String
 		rec.Description = &desc
 	}
-	return Summary{
-		Record: rec,
-		Counts: RunCounts{
+	return domain.BatchSummary{
+		Batch: rec,
+		Counts: domain.BatchRunCounts{
 			Total:     r.total,
 			Pending:   r.pending,
 			Running:   r.running,

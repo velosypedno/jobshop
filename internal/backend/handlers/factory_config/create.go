@@ -9,8 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/internal/dag/parser"
 	"go.uber.org/zap"
 )
@@ -68,14 +68,14 @@ func NewCreateHandler(repo createFactoryConfigRepo, logger *zap.Logger) gin.Hand
 			name = req.Name
 		}
 
-		id, err := repo.Create(c.Request.Context(), factoryconfigrepo.CreateParams{
+		id, err := repo.Create(c.Request.Context(), domain.CreateFactoryConfigParams{
 			Name:            name,
 			ParentID:        parentID,
 			Config:          config,
 			IsValid:         isValid,
 			ValidationError: cfgErr,
 		})
-		if errors.Is(err, factoryconfigrepo.ErrParentNotFound) {
+		if errors.Is(err, domain.ErrParentFactoryConfigNotFound) {
 			logger.Warn("parent factory config not found", zap.Any("parent_id", parentID))
 			handlers.RespondError(c, http.StatusNotFound, handlers.ErrCodeNotFound, "parent factory config not found", nil)
 			return

@@ -1,13 +1,14 @@
-package solver
+package domain
 
 import (
 	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-type Record struct {
+type Solver struct {
 	ID          uuid.UUID
 	CreatedAt   time.Time
 	Name        string
@@ -18,7 +19,15 @@ type Record struct {
 	Params      json.RawMessage
 }
 
-type Filter struct {
+func (s Solver) Meta() core.SolverMeta {
+	return core.SolverMeta{
+		Family:  core.SolverFamily(s.Family),
+		Subtype: s.Subtype,
+		Version: s.Version,
+	}
+}
+
+type SolverFilter struct {
 	Query  string
 	Family string
 	Limit  int

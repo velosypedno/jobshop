@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
@@ -50,7 +51,7 @@ func (r *Repo) Create(ctx context.Context, factoryConfigID uuid.UUID, name *stri
 	return id, nil
 }
 
-func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error) {
 	query := `
 		SELECT id, factory_config_id, created_at, name, "order", problem
 		FROM problems
@@ -59,19 +60,19 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return Record{}, err
+		return domain.Problem{}, err
 	}
-	return row.toRecord()
+	return row.toDomain()
 }
 
-func scanRows(rows *sql.Rows) ([]Record, error) {
-	var records []Record
+func scanRows(rows *sql.Rows) ([]domain.Problem, error) {
+	var records []domain.Problem
 	for rows.Next() {
 		row, err := scanRow(rows)
 		if err != nil {
 			return nil, err
 		}
-		rec, err := row.toRecord()
+		rec, err := row.toDomain()
 		if err != nil {
 			return nil, err
 		}
@@ -83,8 +84,8 @@ func scanRows(rows *sql.Rows) ([]Record, error) {
 	return records, nil
 }
 
-func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
-	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter domain.ProblemFilter) ([]domain.Problem, int, error) {
+	limit, offset := domain.NormalizePagination(filter.Limit, filter.Offset)
 
 	var args []any
 	whereClause := ""
@@ -135,7 +136,7 @@ func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
 	return records, total, nil
 }
 
-func (r *Repo) ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]Record, error) {
+func (r *Repo) ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]domain.Problem, error) {
 	query := `
 		SELECT id, factory_config_id, created_at, name, "order", problem
 		FROM problems
@@ -182,7 +183,7 @@ func (r *Repo) UpdateName(ctx context.Context, id uuid.UUID, name *string) error
 func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM problems WHERE id = $1`, id)
 	if repos.IsForeignKeyViolation(err) {
-		return repos.ErrResourceInUse
+		return domain.ErrResourceInUse
 	}
 	return err
 }

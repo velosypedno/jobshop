@@ -1,4 +1,4 @@
-package repos
+package domain
 
 const (
 	DefaultListLimit = 50

@@ -1,16 +1,13 @@
-package factoryconfig
+package domain
 
 import (
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-var ErrParentNotFound = errors.New("parent factory config not found")
-
-type Record struct {
+type FactoryConfig struct {
 	ID              uuid.UUID
 	ParentID        *uuid.UUID
 	CreatedAt       time.Time
@@ -21,7 +18,7 @@ type Record struct {
 	Config          core.FactoryConfig
 }
 
-type CreateParams struct {
+type CreateFactoryConfigParams struct {
 	Name            *string
 	ParentID        *uuid.UUID
 	Config          core.FactoryConfig
@@ -29,7 +26,7 @@ type CreateParams struct {
 	ValidationError *core.FactoryConfigError
 }
 
-type Filter struct {
+type FactoryConfigFilter struct {
 	Query   string
 	IsValid *bool
 	Limit   int

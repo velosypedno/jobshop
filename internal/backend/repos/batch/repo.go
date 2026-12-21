@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
 type Repo struct {
@@ -41,7 +41,7 @@ func (r *Repo) Create(ctx context.Context, name string, description *string, run
 	return id, nil
 }
 
-func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Summary, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.BatchSummary, error) {
 	query := `
 		SELECT
 			b.id,
@@ -62,13 +62,13 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Summary, error) {
 
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return Summary{}, err
+		return domain.BatchSummary{}, err
 	}
-	return row.toSummary(), nil
+	return row.toDomain(), nil
 }
 
-func (r *Repo) List(ctx context.Context, filter Filter) ([]Summary, int, error) {
-	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter domain.BatchFilter) ([]domain.BatchSummary, int, error) {
+	limit, offset := domain.NormalizePagination(filter.Limit, filter.Offset)
 
 	var args []any
 	whereClause := ""
@@ -117,13 +117,13 @@ func (r *Repo) List(ctx context.Context, filter Filter) ([]Summary, int, error) 
 	}
 	defer rows.Close()
 
-	var summaries []Summary
+	var summaries []domain.BatchSummary
 	for rows.Next() {
 		row, err := scanRow(rows)
 		if err != nil {
 			return nil, 0, err
 		}
-		summaries = append(summaries, row.toSummary())
+		summaries = append(summaries, row.toDomain())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err

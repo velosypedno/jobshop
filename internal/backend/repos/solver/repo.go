@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 )
 
@@ -58,7 +59,7 @@ func (r *Repo) Create(
 	return id, nil
 }
 
-func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solver, error) {
 	query := `
 		SELECT id, created_at, name, description, family, subtype, version, params
 		FROM solvers
@@ -67,13 +68,13 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return Record{}, err
+		return domain.Solver{}, err
 	}
-	return row.toRecord(), nil
+	return row.toDomain(), nil
 }
 
-func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
-	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter domain.SolverFilter) ([]domain.Solver, int, error) {
+	limit, offset := domain.NormalizePagination(filter.Limit, filter.Offset)
 
 	var conditions []string
 	var args []any
@@ -123,13 +124,13 @@ func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
 	}
 	defer rows.Close()
 
-	var records []Record
+	var records []domain.Solver
 	for rows.Next() {
 		row, err := scanRow(rows)
 		if err != nil {
 			return nil, 0, err
 		}
-		records = append(records, row.toRecord())
+		records = append(records, row.toDomain())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
@@ -167,7 +168,7 @@ func (r *Repo) UpdateMetadata(ctx context.Context, id uuid.UUID, name string, de
 func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM solvers WHERE id = $1`, id)
 	if repos.IsForeignKeyViolation(err) {
-		return repos.ErrResourceInUse
+		return domain.ErrResourceInUse
 	}
 	return err
 }

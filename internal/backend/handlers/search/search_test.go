@@ -11,28 +11,26 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"go.uber.org/zap"
 )
 
-type stubConfigSearch struct{ items []factoryconfigrepo.Record }
+type stubConfigSearch struct{ items []domain.FactoryConfig }
 
-func (s stubConfigSearch) List(_ context.Context, _ factoryconfigrepo.Filter) ([]factoryconfigrepo.Record, int, error) {
+func (s stubConfigSearch) List(_ context.Context, _ domain.FactoryConfigFilter) ([]domain.FactoryConfig, int, error) {
 	return s.items, len(s.items), nil
 }
 
-type stubProblemSearch struct{ items []problemrepo.Record }
+type stubProblemSearch struct{ items []domain.Problem }
 
-func (s stubProblemSearch) List(_ context.Context, _ problemrepo.Filter) ([]problemrepo.Record, int, error) {
+func (s stubProblemSearch) List(_ context.Context, _ domain.ProblemFilter) ([]domain.Problem, int, error) {
 	return s.items, len(s.items), nil
 }
 
-type stubSolverSearch struct{ items []solverrepo.Record }
+type stubSolverSearch struct{ items []domain.Solver }
 
-func (s stubSolverSearch) List(_ context.Context, _ solverrepo.Filter) ([]solverrepo.Record, int, error) {
+func (s stubSolverSearch) List(_ context.Context, _ domain.SolverFilter) ([]domain.Solver, int, error) {
 	return s.items, len(s.items), nil
 }
 
@@ -44,7 +42,7 @@ func TestSearchHandler(t *testing.T) {
 	cfgName := "Alpha Factory"
 	router := gin.New()
 	router.GET("/api/v1/search", NewSearchHandler(
-		stubConfigSearch{items: []factoryconfigrepo.Record{{ID: uuid.New(), Name: &cfgName, IsValid: true}}},
+		stubConfigSearch{items: []domain.FactoryConfig{{ID: uuid.New(), Name: &cfgName, IsValid: true}}},
 		stubProblemSearch{},
 		stubSolverSearch{},
 		reg,

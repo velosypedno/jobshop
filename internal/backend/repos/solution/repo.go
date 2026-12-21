@@ -3,10 +3,10 @@ package solution
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -21,13 +21,13 @@ func New(db *sql.DB) *Repo {
 func (r *Repo) Create(
 	ctx context.Context,
 	runID uuid.UUID,
-	objectives Objectives,
+	objectives domain.SolutionObjectives,
 	sol core.Solution,
 ) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
 
-	objBytes, err := json.Marshal(objectives)
+	objBytes, err := marshalObjectives(objectives)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -46,7 +46,7 @@ func (r *Repo) Create(
 	return id, nil
 }
 
-func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, error) {
 	query := `
 		SELECT id, run_id, created_at, objectives, schedule
 		FROM solutions
@@ -54,12 +54,12 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 	`
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return Record{}, err
+		return domain.Solution{}, err
 	}
-	return row.toRecord()
+	return row.toDomain()
 }
 
-func (r *Repo) ListByRunID(ctx context.Context, runID uuid.UUID) ([]Record, error) {
+func (r *Repo) ListByRunID(ctx context.Context, runID uuid.UUID) ([]domain.Solution, error) {
 	query := `
 		SELECT id, run_id, created_at, objectives, schedule
 		FROM solutions
@@ -72,13 +72,13 @@ func (r *Repo) ListByRunID(ctx context.Context, runID uuid.UUID) ([]Record, erro
 	}
 	defer rows.Close()
 
-	var records []Record
+	var records []domain.Solution
 	for rows.Next() {
 		row, err := scanRow(rows)
 		if err != nil {
 			return nil, err
 		}
-		rec, err := row.toRecord()
+		rec, err := row.toDomain()
 		if err != nil {
 			return nil, err
 		}

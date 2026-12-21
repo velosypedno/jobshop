@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"go.uber.org/zap"
 )
 
 type listFactoryConfigsRepo interface {
-	List(ctx context.Context, filter factoryconfigrepo.Filter) ([]factoryconfigrepo.Record, int, error)
+	List(ctx context.Context, filter domain.FactoryConfigFilter) ([]domain.FactoryConfig, int, error)
 }
 
 type listFactoryConfigsResponse struct {
@@ -27,7 +27,7 @@ type listFactoryConfigsResponse struct {
 func NewListHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		limit, offset := handlers.ParsePagination(c)
-		filter := factoryconfigrepo.Filter{
+		filter := domain.FactoryConfigFilter{
 			Query:  c.Query("q"),
 			Limit:  limit,
 			Offset: offset,

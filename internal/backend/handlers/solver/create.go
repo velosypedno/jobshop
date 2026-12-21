@@ -26,6 +26,10 @@ type createSolverRequest struct {
 	Params      json.RawMessage `json:"params"`
 }
 
+type createSolverResponse struct {
+	ID uuid.UUID `json:"id"`
+}
+
 func NewCreateHandler(reg builderValidator, repo solverCreator, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req createSolverRequest
@@ -68,6 +72,6 @@ func NewCreateHandler(reg builderValidator, repo solverCreator, logger *zap.Logg
 			return
 		}
 
-		c.JSON(http.StatusCreated, gin.H{"id": id})
+		c.JSON(http.StatusCreated, createSolverResponse{ID: id})
 	}
 }

@@ -5,13 +5,13 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"go.uber.org/zap"
 )
 
 type solverLister interface {
-	List(ctx context.Context, filter solverrepo.Filter) ([]solverrepo.Record, int, error)
+	List(ctx context.Context, filter domain.SolverFilter) ([]domain.Solver, int, error)
 }
 
 type listSolversResponse struct {
@@ -24,7 +24,7 @@ type listSolversResponse struct {
 func NewListHandler(reg builderLookup, repo solverLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		limit, offset := handlers.ParsePagination(c)
-		filter := solverrepo.Filter{
+		filter := domain.SolverFilter{
 			Query:  c.Query("q"),
 			Family: c.Query("family"),
 			Limit:  limit,

@@ -10,22 +10,20 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type problemReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error)
 }
 
 type solverReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Solver, error)
 }
 
 type batchCreator interface {
@@ -33,7 +31,7 @@ type batchCreator interface {
 }
 
 type batchRunsCreator interface {
-	CreateMany(ctx context.Context, specs []runrepo.CreateSpec) ([]uuid.UUID, error)
+	CreateMany(ctx context.Context, specs []domain.CreateRunSpec) ([]uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -50,6 +48,12 @@ type createBatchRequest struct {
 	ProblemIDs  []string `json:"problem_ids"`
 	SolverIDs   []string `json:"solver_ids"`
 	RunsPerPair int      `json:"runs_per_pair"`
+}
+
+type createBatchResponse struct {
+	ID        uuid.UUID          `json:"id"`
+	RunsCount int                `json:"runs_count"`
+	Status    domain.BatchStatus `json:"status"`
 }
 
 const maxRunsPerBatch = 1000
@@ -161,11 +165,7 @@ func NewCreateHandler(
 				handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to verify solvers", nil)
 				return
 			}
-			key := core.SolverMeta{
-				Family:  core.SolverFamily(solverRec.Family),
-				Subtype: solverRec.Subtype,
-				Version: solverRec.Version,
-			}
+			key := solverRec.Meta()
 			if _, ok := reg.Get(key); !ok {
 				handlers.RespondError(
 					c,
@@ -191,12 +191,12 @@ func NewCreateHandler(
 			return
 		}
 
-		specs := make([]runrepo.CreateSpec, 0, totalRuns)
+		specs := make([]domain.CreateRunSpec, 0, totalRuns)
 		for _, pid := range problemIDs {
 			for _, sid := range solverIDs {
 				for k := 0; k < runsPerPair; k++ {
 					bid := batchID
-					specs = append(specs, runrepo.CreateSpec{
+					specs = append(specs, domain.CreateRunSpec{
 						BatchID:   &bid,
 						ProblemID: pid,
 						SolverID:  sid,
@@ -221,10 +221,10 @@ func NewCreateHandler(
 			})
 		}
 
-		c.JSON(http.StatusCreated, gin.H{
-			"id":         batchID,
-			"runs_count": len(runIDs),
-			"status":     BatchStatusPending,
+		c.JSON(http.StatusCreated, createBatchResponse{
+			ID:        batchID,
+			RunsCount: len(runIDs),
+			Status:    domain.BatchStatusPending,
 		})
 	}
 }

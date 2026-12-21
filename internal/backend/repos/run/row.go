@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
 
 type dbRow struct {
@@ -37,12 +38,12 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	return r, err
 }
 
-func (r dbRow) toRecord() Record {
-	rec := Record{
+func (r dbRow) toDomain() domain.Run {
+	rec := domain.Run{
 		ID:        r.id,
 		ProblemID: r.problemID,
 		SolverID:  r.solverID,
-		Status:    Status(r.status),
+		Status:    domain.RunStatus(r.status),
 		CreatedAt: r.createdAt,
 	}
 	if r.batchID.Valid {

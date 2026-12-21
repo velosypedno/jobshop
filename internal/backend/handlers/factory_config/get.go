@@ -11,14 +11,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type getFactoryConfigRepo interface {
-	GetByID(ctx context.Context, id uuid.UUID) (factoryconfigrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.FactoryConfig, error)
 }
 
 type getFactoryConfigResponse struct {

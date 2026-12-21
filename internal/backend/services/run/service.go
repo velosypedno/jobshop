@@ -8,11 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
-	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -21,24 +18,24 @@ import (
 const interruptedByRestartReason = "run interrupted by server restart"
 
 type runStore interface {
-	GetByID(ctx context.Context, id uuid.UUID) (runrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Run, error)
 	MarkRunning(ctx context.Context, id uuid.UUID, startedAt time.Time) (bool, error)
 	MarkCompleted(ctx context.Context, id uuid.UUID, finishedAt time.Time, runtimeMs int64) error
 	MarkFailed(ctx context.Context, id uuid.UUID, finishedAt time.Time, errMsg string) error
-	FailByStatus(ctx context.Context, status runrepo.Status, finishedAt time.Time, reason string) (int64, error)
-	ListIDsByStatus(ctx context.Context, status runrepo.Status) ([]uuid.UUID, error)
+	FailByStatus(ctx context.Context, status domain.RunStatus, finishedAt time.Time, reason string) (int64, error)
+	ListIDsByStatus(ctx context.Context, status domain.RunStatus) ([]uuid.UUID, error)
 }
 
 type problemStore interface {
-	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error)
 }
 
 type solverStore interface {
-	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Solver, error)
 }
 
 type solutionStore interface {
-	Create(ctx context.Context, runID uuid.UUID, objectives solutionrepo.Objectives, solution core.Solution) (uuid.UUID, error)
+	Create(ctx context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution) (uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -78,11 +75,11 @@ func New(
 }
 
 func (s *Service) Start(ctx context.Context) error {
-	failedRunning, err := s.runRepo.FailByStatus(ctx, runrepo.StatusRunning, time.Now(), interruptedByRestartReason)
+	failedRunning, err := s.runRepo.FailByStatus(ctx, domain.RunStatusRunning, time.Now(), interruptedByRestartReason)
 	if err != nil {
 		return fmt.Errorf("run service startup recovery (fail running): %w", err)
 	}
-	pendingIDs, err := s.runRepo.ListIDsByStatus(ctx, runrepo.StatusPending)
+	pendingIDs, err := s.runRepo.ListIDsByStatus(ctx, domain.RunStatusPending)
 	if err != nil {
 		return fmt.Errorf("run service startup recovery (list pending): %w", err)
 	}
@@ -118,9 +115,8 @@ func (s *Service) OnStart(ctx context.Context, taskID uuid.UUID, startedAt time.
 }
 
 func (s *Service) OnComplete(ctx context.Context, res runner.Result) {
-	objectives := solutionrepo.Objectives{
+	objectives := domain.SolutionObjectives{
 		MakespanSeconds: res.Report.SolutionMetrics.MakeSpan.Seconds(),
-		MakespanDisplay: formatDurationDisplay(res.Report.SolutionMetrics.MakeSpan),
 		Utilization:     res.Report.SolutionMetrics.UtilizationLevel,
 	}
 
@@ -179,11 +175,7 @@ func (s *Service) requeuePending(ctx context.Context, pendingIDs []uuid.UUID) in
 				continue
 			}
 			spec = runner.SolverSpec{
-				Meta: core.SolverMeta{
-					Family:  core.SolverFamily(solverRec.Family),
-					Subtype: solverRec.Subtype,
-					Version: solverRec.Version,
-				},
+				Meta:   solverRec.Meta(),
 				Name:   solverRec.Name,
 				Params: solverRec.Params,
 			}
@@ -199,31 +191,4 @@ func (s *Service) requeuePending(ctx context.Context, pendingIDs []uuid.UUID) in
 	}
 
 	return requeued
-}
-
-func formatDurationDisplay(d time.Duration) string {
-	if d <= 0 {
-		return "0s"
-	}
-	totalSec := int64(d.Seconds())
-	h := totalSec / 3600
-	m := (totalSec % 3600) / 60
-	s := totalSec % 60
-
-	if h > 0 {
-		if s > 0 {
-			return fmt.Sprintf("%dh %dm %ds", h, m, s)
-		}
-		if m > 0 {
-			return fmt.Sprintf("%dh %dm", h, m)
-		}
-		return fmt.Sprintf("%dh", h)
-	}
-	if m > 0 {
-		if s > 0 {
-			return fmt.Sprintf("%dm %ds", m, s)
-		}
-		return fmt.Sprintf("%dm", m)
-	}
-	return fmt.Sprintf("%ds", s)
 }

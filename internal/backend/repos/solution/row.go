@@ -5,7 +5,20 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 )
+
+type objectivesJSON struct {
+	MakespanSeconds float64 `json:"makespan_seconds"`
+	Utilization     float64 `json:"utilization"`
+}
+
+func marshalObjectives(obj domain.SolutionObjectives) ([]byte, error) {
+	return json.Marshal(objectivesJSON{
+		MakespanSeconds: obj.MakespanSeconds,
+		Utilization:     obj.Utilization,
+	})
+}
 
 type dbRow struct {
 	id         uuid.UUID
@@ -21,16 +34,19 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	return r, err
 }
 
-func (r dbRow) toRecord() (Record, error) {
-	var obj Objectives
+func (r dbRow) toDomain() (domain.Solution, error) {
+	var obj objectivesJSON
 	if err := json.Unmarshal(r.objectives, &obj); err != nil {
-		return Record{}, err
+		return domain.Solution{}, err
 	}
-	return Record{
-		ID:         r.id,
-		RunID:      r.runID,
-		CreatedAt:  r.createdAt,
-		Objectives: obj,
-		Schedule:   json.RawMessage(r.schedule),
+	return domain.Solution{
+		ID:        r.id,
+		RunID:     r.runID,
+		CreatedAt: r.createdAt,
+		Objectives: domain.SolutionObjectives{
+			MakespanSeconds: obj.MakespanSeconds,
+			Utilization:     obj.Utilization,
+		},
+		Schedule: json.RawMessage(r.schedule),
 	}, nil
 }

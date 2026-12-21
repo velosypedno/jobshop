@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -35,8 +36,8 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	return r, err
 }
 
-func (r dbRow) toRecord() (Record, error) {
-	rec := Record{
+func (r dbRow) toDomain() (domain.FactoryConfig, error) {
+	rec := domain.FactoryConfig{
 		ID:        r.id,
 		CreatedAt: r.createdAt,
 		Version:   r.version,
@@ -54,14 +55,14 @@ func (r dbRow) toRecord() (Record, error) {
 	if len(r.validationError) > 0 {
 		var cfgErr core.FactoryConfigError
 		if err := json.Unmarshal(r.validationError, &cfgErr); err != nil {
-			return Record{}, err
+			return domain.FactoryConfig{}, err
 		}
 		rec.ValidationError = &cfgErr
 	}
 
 	cfg, err := core.FromJSON(r.config)
 	if err != nil {
-		return Record{}, err
+		return domain.FactoryConfig{}, err
 	}
 	rec.Config = cfg
 

@@ -4,21 +4,21 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers/solution"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 )
 
 type RunResponse struct {
-	ID           uuid.UUID      `json:"id"`
-	BatchID      *uuid.UUID     `json:"batch_id,omitempty"`
-	ProblemID    uuid.UUID      `json:"problem_id"`
-	SolverID     uuid.UUID      `json:"solver_id"`
-	Status       runrepo.Status `json:"status"`
-	CreatedAt    string         `json:"created_at"`
-	StartedAt    *string        `json:"started_at,omitempty"`
-	FinishedAt   *string        `json:"finished_at,omitempty"`
-	RuntimeMs    *int64         `json:"runtime_ms,omitempty"`
-	ErrorMessage *string        `json:"error_message,omitempty"`
+	ID           uuid.UUID        `json:"id"`
+	BatchID      *uuid.UUID       `json:"batch_id,omitempty"`
+	ProblemID    uuid.UUID        `json:"problem_id"`
+	SolverID     uuid.UUID        `json:"solver_id"`
+	Status       domain.RunStatus `json:"status"`
+	CreatedAt    string           `json:"created_at"`
+	StartedAt    *string          `json:"started_at,omitempty"`
+	FinishedAt   *string          `json:"finished_at,omitempty"`
+	RuntimeMs    *int64           `json:"runtime_ms,omitempty"`
+	ErrorMessage *string          `json:"error_message,omitempty"`
 }
 
 type RunDetailResponse struct {
@@ -26,7 +26,7 @@ type RunDetailResponse struct {
 	Solutions []solution.SolutionResponse `json:"solutions"`
 }
 
-func ToRunResponse(rec runrepo.Record) RunResponse {
+func ToRunResponse(rec domain.Run) RunResponse {
 	var startedAt, finishedAt *string
 	if rec.StartedAt != nil {
 		s := rec.StartedAt.Format(time.RFC3339)

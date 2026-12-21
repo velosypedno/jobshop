@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -30,8 +31,8 @@ func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	return r, err
 }
 
-func (r dbRow) toRecord() (Record, error) {
-	rec := Record{
+func (r dbRow) toDomain() (domain.Problem, error) {
+	rec := domain.Problem{
 		ID:              r.id,
 		FactoryConfigID: r.factoryConfigID,
 		CreatedAt:       r.createdAt,
@@ -43,13 +44,13 @@ func (r dbRow) toRecord() (Record, error) {
 
 	order, err := core.OrderFromJSON(r.order)
 	if err != nil {
-		return Record{}, err
+		return domain.Problem{}, err
 	}
 	rec.Order = order
 
 	prob, err := core.ProblemFromJSON(r.problem)
 	if err != nil {
-		return Record{}, err
+		return domain.Problem{}, err
 	}
 	rec.Problem = prob
 

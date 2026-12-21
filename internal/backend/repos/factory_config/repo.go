@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 )
 
@@ -20,7 +21,7 @@ func New(db *sql.DB) *Repo {
 	return &Repo{db: db}
 }
 
-func (r *Repo) Create(ctx context.Context, params CreateParams) (uuid.UUID, error) {
+func (r *Repo) Create(ctx context.Context, params domain.CreateFactoryConfigParams) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
 	const version = "dag-v1"
@@ -57,7 +58,7 @@ func (r *Repo) Create(ctx context.Context, params CreateParams) (uuid.UUID, erro
 	_, err = r.db.ExecContext(ctx, query, id, parentIDVal, createdAt, version, nameVal, params.IsValid, validationErrVal, jsonData)
 	if err != nil {
 		if repos.IsForeignKeyViolation(err) {
-			return uuid.Nil, ErrParentNotFound
+			return uuid.Nil, domain.ErrParentFactoryConfigNotFound
 		}
 		return uuid.Nil, err
 	}
@@ -65,7 +66,7 @@ func (r *Repo) Create(ctx context.Context, params CreateParams) (uuid.UUID, erro
 	return id, nil
 }
 
-func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
+func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.FactoryConfig, error) {
 	query := `
 		SELECT id, parent_id, created_at, version, name, is_valid, validation_error, config
 		FROM factory_configurations
@@ -74,13 +75,13 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (Record, error) {
 
 	row, err := scanRow(r.db.QueryRowContext(ctx, query, id))
 	if err != nil {
-		return Record{}, err
+		return domain.FactoryConfig{}, err
 	}
-	return row.toRecord()
+	return row.toDomain()
 }
 
-func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
-	limit, offset := repos.NormalizePagination(filter.Limit, filter.Offset)
+func (r *Repo) List(ctx context.Context, filter domain.FactoryConfigFilter) ([]domain.FactoryConfig, int, error) {
+	limit, offset := domain.NormalizePagination(filter.Limit, filter.Offset)
 
 	var conditions []string
 	var args []any
@@ -123,13 +124,13 @@ func (r *Repo) List(ctx context.Context, filter Filter) ([]Record, int, error) {
 	}
 	defer rows.Close()
 
-	var records []Record
+	var records []domain.FactoryConfig
 	for rows.Next() {
 		row, err := scanRow(rows)
 		if err != nil {
 			return nil, 0, err
 		}
-		rec, err := row.toRecord()
+		rec, err := row.toDomain()
 		if err != nil {
 			return nil, 0, err
 		}

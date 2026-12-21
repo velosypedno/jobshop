@@ -8,20 +8,18 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	runhandlers "github.com/velosypedno/jobshop/internal/backend/handlers/run"
-	"github.com/velosypedno/jobshop/internal/backend/repos"
-	batchrepo "github.com/velosypedno/jobshop/internal/backend/repos/batch"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
 	"go.uber.org/zap"
 )
 
 type batchReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (batchrepo.Summary, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.BatchSummary, error)
 }
 
 type batchRunsLister interface {
-	List(ctx context.Context, filter runrepo.Filter) ([]runrepo.Record, int, error)
+	List(ctx context.Context, filter domain.RunFilter) ([]domain.Run, int, error)
 }
 
 func NewGetHandler(batchRepo batchReader, runRepo batchRunsLister, logger *zap.Logger) gin.HandlerFunc {
@@ -44,9 +42,9 @@ func NewGetHandler(batchRepo batchReader, runRepo batchRunsLister, logger *zap.L
 			return
 		}
 
-		runRecords, _, err := runRepo.List(ctx, runrepo.Filter{
+		runRecords, _, err := runRepo.List(ctx, domain.RunFilter{
 			BatchID: &id,
-			Limit:   repos.MaxListLimit,
+			Limit:   domain.MaxListLimit,
 			Offset:  0,
 		})
 		if err != nil {

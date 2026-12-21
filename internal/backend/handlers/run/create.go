@@ -8,26 +8,24 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
-	runrepo "github.com/velosypedno/jobshop/internal/backend/repos/run"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/internal/backend/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type problemReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (problemrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error)
 }
 
 type solverReader interface {
-	GetByID(ctx context.Context, id uuid.UUID) (solverrepo.Record, error)
+	GetByID(ctx context.Context, id uuid.UUID) (domain.Solver, error)
 }
 
 type runCreator interface {
-	Create(ctx context.Context, spec runrepo.CreateSpec) (uuid.UUID, error)
+	Create(ctx context.Context, spec domain.CreateRunSpec) (uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -41,6 +39,11 @@ type runDispatcher interface {
 type createRunRequest struct {
 	ProblemID string `json:"problem_id"`
 	SolverID  string `json:"solver_id"`
+}
+
+type createRunResponse struct {
+	ID     uuid.UUID        `json:"id"`
+	Status domain.RunStatus `json:"status"`
 }
 
 func NewCreateHandler(
@@ -94,17 +97,13 @@ func NewCreateHandler(
 			return
 		}
 
-		key := core.SolverMeta{
-			Family:  core.SolverFamily(solverRec.Family),
-			Subtype: solverRec.Subtype,
-			Version: solverRec.Version,
-		}
+		key := solverRec.Meta()
 		if _, ok := reg.Get(key); !ok {
 			handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeBuilderNotFound, "solver builder is no longer registered", nil)
 			return
 		}
 
-		runID, err := runRepo.Create(ctx, runrepo.CreateSpec{
+		runID, err := runRepo.Create(ctx, domain.CreateRunSpec{
 			ProblemID: problemID,
 			SolverID:  solverID,
 		})
@@ -125,9 +124,9 @@ func NewCreateHandler(
 			},
 		})
 
-		c.JSON(http.StatusCreated, gin.H{
-			"id":     runID,
-			"status": runrepo.StatusPending,
+		c.JSON(http.StatusCreated, createRunResponse{
+			ID:     runID,
+			Status: domain.RunStatusPending,
 		})
 	}
 }

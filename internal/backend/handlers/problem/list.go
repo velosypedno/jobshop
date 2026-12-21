@@ -7,17 +7,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	problemrepo "github.com/velosypedno/jobshop/internal/backend/repos/problem"
 	"go.uber.org/zap"
 )
 
 type problemLister interface {
-	List(ctx context.Context, filter problemrepo.Filter) ([]problemrepo.Record, int, error)
+	List(ctx context.Context, filter domain.ProblemFilter) ([]domain.Problem, int, error)
 }
 
 type problemByFactoryConfigLister interface {
-	ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]problemrepo.Record, error)
+	ListByFactoryConfigID(ctx context.Context, factoryConfigID uuid.UUID) ([]domain.Problem, error)
 }
 
 type listProblemsResponse struct {
@@ -27,7 +27,7 @@ type listProblemsResponse struct {
 	Offset int               `json:"offset"`
 }
 
-func marshalProblemList(records []problemrepo.Record) ([]problemResponse, error) {
+func marshalProblemList(records []domain.Problem) ([]problemResponse, error) {
 	items := make([]problemResponse, len(records))
 	for i, record := range records {
 		resp, err := toProblemResponse(record)
@@ -42,7 +42,7 @@ func marshalProblemList(records []problemrepo.Record) ([]problemResponse, error)
 func NewListHandler(repo problemLister, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		limit, offset := handlers.ParsePagination(c)
-		filter := problemrepo.Filter{
+		filter := domain.ProblemFilter{
 			Query:  c.Query("q"),
 			Limit:  limit,
 			Offset: offset,

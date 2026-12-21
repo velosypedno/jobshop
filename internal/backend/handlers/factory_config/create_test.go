@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	factoryconfigrepo "github.com/velosypedno/jobshop/internal/backend/repos/factory_config"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -137,7 +137,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 	})
 
 	t.Run("UnknownParentIDReturns404", func(t *testing.T) {
-		repo := &mockCreateFactoryConfigRepo{err: factoryconfigrepo.ErrParentNotFound}
+		repo := &mockCreateFactoryConfigRepo{err: domain.ErrParentFactoryConfigNotFound}
 		router := gin.New()
 		router.POST("/api/v1/factory-configs", NewCreateHandler(repo, logger))
 

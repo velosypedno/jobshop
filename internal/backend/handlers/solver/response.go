@@ -10,10 +10,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -39,7 +39,7 @@ type solverResponse struct {
 	IsDeprecated bool            `json:"is_deprecated"`
 }
 
-func toSolverResponse(rec solverrepo.Record, reg builderLookup) solverResponse {
+func toSolverResponse(rec domain.Solver, reg builderLookup) solverResponse {
 	params := rec.Params
 	if len(bytes.TrimSpace(params)) == 0 {
 		params = json.RawMessage(`{}`)
@@ -47,11 +47,7 @@ func toSolverResponse(rec solverrepo.Record, reg builderLookup) solverResponse {
 
 	var isAvailable, isDeprecated bool
 	if reg != nil {
-		if b, ok := reg.Get(core.SolverMeta{
-			Family:  core.SolverFamily(rec.Family),
-			Subtype: rec.Subtype,
-			Version: rec.Version,
-		}); ok {
+		if b, ok := reg.Get(rec.Meta()); ok {
 			isAvailable = true
 			isDeprecated = b.Info().Deprecated
 		}
