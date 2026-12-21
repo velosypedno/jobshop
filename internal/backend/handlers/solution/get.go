@@ -33,6 +33,7 @@ type SolutionResponse struct {
 	CreatedAt  string                     `json:"created_at"`
 	Objectives SolutionObjectivesResponse `json:"objectives"`
 	Schedule   json.RawMessage            `json:"schedule"`
+	Telemetry  json.RawMessage            `json:"telemetry,omitempty"`
 }
 
 func ToResponse(rec domain.Solution) SolutionResponse {
@@ -45,7 +46,8 @@ func ToResponse(rec domain.Solution) SolutionResponse {
 			MakespanDisplay: FormatSecondsDisplay(rec.Objectives.MakespanSeconds),
 			Utilization:     rec.Objectives.Utilization,
 		},
-		Schedule: rec.Schedule,
+		Schedule:  rec.Schedule,
+		Telemetry: rec.Telemetry,
 	}
 }
 

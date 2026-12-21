@@ -19,6 +19,7 @@ import {
   isRunActive,
 } from '../../components/run/StatusChips'
 import { SolutionViewer } from '../../components/run/SolutionViewer'
+import { SolutionTelemetryPanel } from '../../components/run/telemetry/SolutionTelemetryPanel'
 import { getFamilyStyle } from '../../components/solver/familyMeta'
 import { deleteRun, fetchRunById } from '../../api/runs'
 import { fetchProblemById } from '../../api/problems'
@@ -296,6 +297,28 @@ export function RunDetailPage() {
               />
             )}
           </SectionCard>
+          {run.solution?.telemetry && (
+            <SectionCard
+              title="Solver Telemetry"
+              subtitle="Per-iteration convergence diagnostics recorded by the solver for this run."
+            >
+              <SolutionTelemetryPanel
+                telemetry={run.solution.telemetry}
+                solver={solver}
+                title={
+                  problem?.name && solver?.name
+                    ? `${problem.name} — ${solver.name} (Run #${run.run_index})`
+                    : `Run #${run.run_index} — Solver Telemetry`
+                }
+                subtitle={
+                  solver
+                    ? `${solver.family}/${solver.subtype}/${solver.version} · Makespan: ${run.solution.objectives.makespan_display}`
+                    : `Makespan: ${run.solution.objectives.makespan_display}`
+                }
+                fileNameBase={`telemetry-${problem?.name || run.id.slice(0, 8)}-${solver?.name || 'solver'}-run-${run.run_index}`}
+              />
+            </SectionCard>
+          )}
         </>
       ) : null}
 

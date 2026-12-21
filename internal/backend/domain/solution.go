@@ -18,4 +18,5 @@ type Solution struct {
 	CreatedAt  time.Time
 	Objectives SolutionObjectives
 	Schedule   json.RawMessage
+	Telemetry  json.RawMessage
 }

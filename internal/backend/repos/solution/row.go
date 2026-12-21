@@ -15,15 +15,20 @@ type dbRow struct {
 	makespanSeconds float64
 	utilization     float64
 	schedule        []byte
+	telemetry       []byte
 }
 
 func scanRow(scanner interface{ Scan(dest ...any) error }) (dbRow, error) {
 	var r dbRow
-	err := scanner.Scan(&r.id, &r.runID, &r.createdAt, &r.makespanSeconds, &r.utilization, &r.schedule)
+	err := scanner.Scan(&r.id, &r.runID, &r.createdAt, &r.makespanSeconds, &r.utilization, &r.schedule, &r.telemetry)
 	return r, err
 }
 
 func (r dbRow) toDomain() domain.Solution {
+	var tel json.RawMessage
+	if len(r.telemetry) > 0 {
+		tel = json.RawMessage(r.telemetry)
+	}
 	return domain.Solution{
 		ID:        r.id,
 		RunID:     r.runID,
@@ -32,6 +37,7 @@ func (r dbRow) toDomain() domain.Solution {
 			MakespanSeconds: r.makespanSeconds,
 			Utilization:     r.utilization,
 		},
-		Schedule: json.RawMessage(r.schedule),
+		Schedule:  json.RawMessage(r.schedule),
+		Telemetry: tel,
 	}
 }

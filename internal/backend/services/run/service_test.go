@@ -126,7 +126,7 @@ type memSolutionRepo struct {
 	solutions map[uuid.UUID][]domain.Solution
 }
 
-func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution) (uuid.UUID, error) {
+func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution, telemetry json.RawMessage) (uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id := uuid.New()
@@ -140,6 +140,7 @@ func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives 
 		CreatedAt:  time.Now(),
 		Objectives: objectives,
 		Schedule:   raw,
+		Telemetry:  telemetry,
 	})
 	return id, nil
 }

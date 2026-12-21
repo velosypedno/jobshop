@@ -1,6 +1,6 @@
 # Database Entities
 
-PostgreSQL schema (`db/migrations/000001`–`000007`).
+PostgreSQL schema (`db/migrations/000001`–`000008`).
 
 ## ER Diagram
 
@@ -74,6 +74,7 @@ erDiagram
         double_precision makespan_seconds
         double_precision utilization
         jsonb schedule
+        jsonb telemetry "nullable"
     }
 
     factory_configurations |o--o{ factory_configurations : "parent_id (ON DELETE SET NULL)"
@@ -93,4 +94,4 @@ erDiagram
 - **`batches`** — Minimal named container grouping multiple `run_sets` (e.g., an `N problems × M solvers` experiment). Status and counts are computed dynamically from child `run_sets` and `runs`. Only `name` and `description` are mutable.
 - **`run_sets`** — Repeated experiment of a single `(problem, solver)` pair (`planned_runs` repetitions, standalone or inside a `batch`). Aggregates run status counts and statistical metrics (`min/median/mean/max` makespan, mean utilization, best run). Only `name` and `description` are mutable.
 - **`runs`** — Single asynchronous execution (`run_index` within a `run_set`). Tracks lifecycle `status` (`pending` → `running` → `completed` / `failed`), timestamps, `runtime_ms`, and `error_message`.
-- **`solutions`** — Single-objective result of a completed `run` (strict `1:1` via `UNIQUE(run_id)`), storing typed `makespan_seconds`, `utilization`, and the `schedule` JSONB.
+- **`solutions`** — Single-objective result of a completed `run` (strict `1:1` via `UNIQUE(run_id)`), storing typed `makespan_seconds`, `utilization`, the `schedule` JSONB, and optional solver-specific `telemetry` JSONB.

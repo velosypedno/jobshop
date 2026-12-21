@@ -7,7 +7,27 @@ import (
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/telemetry"
 )
+
+type StepTelemetry struct {
+	Step                   int     `json:"step"`
+	Temperature            float64 `json:"temperature"`
+	CurrentMakespanSeconds float64 `json:"current_makespan_seconds"`
+	BestMakespanSeconds    float64 `json:"best_makespan_seconds"`
+	AcceptanceRate         float64 `json:"acceptance_rate"`
+}
+
+type Telemetry struct {
+	TotalSteps             int             `json:"total_steps"`
+	TotalEvaluations       int             `json:"total_evaluations"`
+	AcceptedMoves          int             `json:"accepted_moves"`
+	ImprovingMoves         int             `json:"improving_moves"`
+	WorseningAcceptedMoves int             `json:"worsening_accepted_moves"`
+	RejectedMoves          int             `json:"rejected_moves"`
+	Downsampled            bool            `json:"downsampled"`
+	Steps                  []StepTelemetry `json:"steps"`
+}
 
 // DefaultMeta is the immutable identity of the default Simulated Annealing solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
@@ -70,14 +90,22 @@ func (s *DefaultSolver) Description() string {
 	)
 }
 
-func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 	if n == 0 {
-		return core.NewSolution()
+		return core.SolveResult{Solution: core.NewSolution()}
 	}
 	if n == 1 {
-		return simulator.Simulate([]float64{0}).Solution
+		res := simulator.Simulate([]float64{0})
+		return core.SolveResult{
+			Solution: res.Solution,
+			Telemetry: Telemetry{
+				TotalSteps:       0,
+				TotalEvaluations: 1,
+				Steps:            []StepTelemetry{},
+			},
+		}
 	}
 
 	currentWeights := make([]float64, n)
@@ -87,29 +115,89 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 
 	currentRes := simulator.Simulate(currentWeights)
 	bestRes := currentRes
+	totalEvals := 1
 
 	if s.Alpha <= 0 || s.Alpha >= 1 || s.MinTemp <= 0 || s.InitialTemp <= s.MinTemp || s.Iterations <= 0 {
-		return bestRes.Solution
+		return core.SolveResult{
+			Solution: bestRes.Solution,
+			Telemetry: Telemetry{
+				TotalSteps:       0,
+				TotalEvaluations: totalEvals,
+				Steps:            []StepTelemetry{},
+			},
+		}
 	}
 
+	var (
+		acceptedTotal  int
+		improvingTotal int
+		worseningTotal int
+		rejectedTotal  int
+		rawSteps       []StepTelemetry
+		improvedAtStep []bool
+	)
+
 	temp := s.InitialTemp
+	stepIdx := 0
 	for temp > s.MinTemp {
+		stepIdx++
+		stepAccepted := 0
+		stepBestImproved := false
+
 		for i := 0; i < s.Iterations; i++ {
 			nextWeights := s.mutate(currentWeights)
 			nextRes := simulator.Simulate(nextWeights)
+			totalEvals++
 
+			isImproving := nextRes.Cost < currentRes.Cost
 			if s.shouldAccept(currentRes.Cost, nextRes.Cost, temp) {
+				stepAccepted++
+				acceptedTotal++
+				if isImproving {
+					improvingTotal++
+				} else {
+					worseningTotal++
+				}
 				currentWeights = nextWeights
 				currentRes = nextRes
 				if currentRes.Cost < bestRes.Cost {
 					bestRes = currentRes
+					stepBestImproved = true
 				}
+			} else {
+				rejectedTotal++
 			}
 		}
+
+		rawSteps = append(rawSteps, StepTelemetry{
+			Step:                   stepIdx,
+			Temperature:            temp,
+			CurrentMakespanSeconds: currentRes.Cost,
+			BestMakespanSeconds:    bestRes.Cost,
+			AcceptanceRate:         float64(stepAccepted) / float64(s.Iterations),
+		})
+		improvedAtStep = append(improvedAtStep, stepBestImproved)
+
 		temp *= s.Alpha
 	}
 
-	return bestRes.Solution
+	sampledSteps, downsampled := telemetry.Downsample(rawSteps, telemetry.DefaultMaxPoints, func(i int) bool {
+		return improvedAtStep[i]
+	})
+
+	return core.SolveResult{
+		Solution: bestRes.Solution,
+		Telemetry: Telemetry{
+			TotalSteps:             len(rawSteps),
+			TotalEvaluations:       totalEvals,
+			AcceptedMoves:          acceptedTotal,
+			ImprovingMoves:         improvingTotal,
+			WorseningAcceptedMoves: worseningTotal,
+			RejectedMoves:          rejectedTotal,
+			Downsampled:            downsampled,
+			Steps:                  sampledSteps,
+		},
+	}
 }
 
 func (s *DefaultSolver) mutate(weights []float64) []float64 {

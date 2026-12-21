@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -35,7 +36,7 @@ type solverStore interface {
 }
 
 type solutionStore interface {
-	Create(ctx context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution) (uuid.UUID, error)
+	Create(ctx context.Context, runID uuid.UUID, objectives domain.SolutionObjectives, solution core.Solution, telemetry json.RawMessage) (uuid.UUID, error)
 }
 
 type builderLookup interface {
@@ -120,7 +121,17 @@ func (s *Service) OnComplete(ctx context.Context, res runner.Result) {
 		Utilization:     res.Report.SolutionMetrics.UtilizationLevel,
 	}
 
-	if _, err := s.solutionRepo.Create(ctx, res.TaskID, objectives, *res.Report.Solution); err != nil {
+	var telemetryBytes json.RawMessage
+	if res.Report.Telemetry != nil {
+		encoded, err := json.Marshal(res.Report.Telemetry)
+		if err != nil {
+			s.logger.Warn("failed to marshal solver telemetry", zap.String("run_id", res.TaskID.String()), zap.Error(err))
+		} else {
+			telemetryBytes = json.RawMessage(encoded)
+		}
+	}
+
+	if _, err := s.solutionRepo.Create(ctx, res.TaskID, objectives, *res.Report.Solution, telemetryBytes); err != nil {
 		s.OnFail(ctx, res.TaskID, time.Now(), fmt.Errorf("failed to save solution: %w", err))
 		return
 	}

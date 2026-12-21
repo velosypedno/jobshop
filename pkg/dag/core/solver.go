@@ -54,8 +54,15 @@ func (m SolverMeta) String() string {
 	return fmt.Sprintf("%s/%s/%s", m.Family, m.Subtype, m.Version)
 }
 
+// SolveResult wraps the produced schedule along with optional solver-specific telemetry.
+// The concrete structure of Telemetry is determined by the solver's (Family, Subtype, Version).
+type SolveResult struct {
+	Solution  Solution
+	Telemetry any
+}
+
 type Solver interface {
-	Solve(*Problem) Solution
+	Solve(*Problem) SolveResult
 	Meta() SolverMeta
 	Type() string
 	Name() string

@@ -3,6 +3,7 @@ package solution
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,7 @@ func (r *Repo) Create(
 	runID uuid.UUID,
 	objectives domain.SolutionObjectives,
 	sol core.Solution,
+	telemetry json.RawMessage,
 ) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
@@ -32,11 +34,16 @@ func (r *Repo) Create(
 		return uuid.Nil, err
 	}
 
+	var telemetryArg any
+	if len(telemetry) > 0 {
+		telemetryArg = []byte(telemetry)
+	}
+
 	query := `
-		INSERT INTO solutions (id, run_id, created_at, makespan_seconds, utilization, schedule)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO solutions (id, run_id, created_at, makespan_seconds, utilization, schedule, telemetry)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`
-	if _, err := r.db.ExecContext(ctx, query, id, runID, createdAt, objectives.MakespanSeconds, objectives.Utilization, scheduleBytes); err != nil {
+	if _, err := r.db.ExecContext(ctx, query, id, runID, createdAt, objectives.MakespanSeconds, objectives.Utilization, scheduleBytes, telemetryArg); err != nil {
 		return uuid.Nil, err
 	}
 	return id, nil
@@ -44,7 +51,7 @@ func (r *Repo) Create(
 
 func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, error) {
 	query := `
-		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule
+		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule, telemetry
 		FROM solutions
 		WHERE id = $1
 	`
@@ -57,7 +64,7 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (domain.Solution, erro
 
 func (r *Repo) GetByRunID(ctx context.Context, runID uuid.UUID) (domain.Solution, error) {
 	query := `
-		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule
+		SELECT id, run_id, created_at, makespan_seconds, utilization, schedule, telemetry
 		FROM solutions
 		WHERE run_id = $1
 	`

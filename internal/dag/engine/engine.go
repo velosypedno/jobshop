@@ -9,6 +9,7 @@ import (
 
 type Report struct {
 	Solution        *core.Solution
+	Telemetry       any
 	SolverMetrics   SolverMetrics
 	SolutionMetrics SolutionMetrics
 }
@@ -43,7 +44,8 @@ func (e *Engine) Solve(p *core.Problem) (Report, error) {
 	}
 
 	startPlanning := time.Now()
-	solution := e.solver.Solve(p)
+	solveRes := e.solver.Solve(p)
+	solution := solveRes.Solution
 
 	metaInfo := SolverMetrics{
 		SolverName:        e.solver.Name(),
@@ -60,7 +62,8 @@ func (e *Engine) Solve(p *core.Problem) (Report, error) {
 	}
 
 	report := Report{
-		Solution: &solution,
+		Solution:  &solution,
+		Telemetry: solveRes.Telemetry,
 		SolutionMetrics: SolutionMetrics{
 			MakeSpan:         makeSpan,
 			UtilizationLevel: utilization,

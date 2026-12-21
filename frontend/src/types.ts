@@ -263,12 +263,64 @@ export interface SolutionSchedule {
   operations: Record<string, SolutionOpEntry>
 }
 
+export interface AnnealingStepTelemetry {
+  step: number
+  temperature: number
+  current_makespan_seconds: number
+  best_makespan_seconds: number
+  acceptance_rate: number
+}
+
+export interface AnnealingTelemetry {
+  total_steps: number
+  total_evaluations: number
+  accepted_moves: number
+  improving_moves: number
+  worsening_accepted_moves: number
+  rejected_moves: number
+  downsampled: boolean
+  steps: AnnealingStepTelemetry[]
+}
+
+export interface GaGenerationTelemetry {
+  generation: number
+  best_makespan_seconds: number
+  mean_makespan_seconds: number
+  worst_makespan_seconds: number
+  global_best_makespan_seconds: number
+}
+
+export interface GaTelemetry {
+  total_generations: number
+  total_evaluations: number
+  downsampled: boolean
+  generations: GaGenerationTelemetry[]
+}
+
+export interface TabuIterationTelemetry {
+  iteration: number
+  current_makespan_seconds: number
+  best_makespan_seconds: number
+  active_tabu_count: number
+  aspiration_used: boolean
+}
+
+export interface TabuTelemetry {
+  total_iterations: number
+  total_evaluations: number
+  aspiration_overrides: number
+  tabu_blocked_moves: number
+  downsampled: boolean
+  iterations: TabuIterationTelemetry[]
+}
+
 export interface SolutionItem {
   id: string
   run_id: string
   created_at: string
   objectives: SolutionObjectives
   schedule: SolutionSchedule
+  telemetry?: Record<string, unknown> | null
 }
 
 export interface RunSolutionSummary {

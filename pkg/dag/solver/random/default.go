@@ -37,7 +37,7 @@ func (s *DefaultSolver) Description() string {
 	return "Assigns random priority weights to operations to generate a schedule."
 }
 
-func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 
@@ -46,5 +46,8 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 		currentWeights[i] = rand.Float64()
 	}
 
-	return simulator.Simulate(currentWeights).Solution
+	return core.SolveResult{
+		Solution:  simulator.Simulate(currentWeights).Solution,
+		Telemetry: nil,
+	}
 }

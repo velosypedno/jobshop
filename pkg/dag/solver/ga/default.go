@@ -7,7 +7,25 @@ import (
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
+	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/telemetry"
 )
+
+// GenerationTelemetry captures population statistics for one GA generation.
+type GenerationTelemetry struct {
+	Generation                int     `json:"generation"`
+	BestMakespanSeconds       float64 `json:"best_makespan_seconds"`
+	MeanMakespanSeconds       float64 `json:"mean_makespan_seconds"`
+	WorstMakespanSeconds      float64 `json:"worst_makespan_seconds"`
+	GlobalBestMakespanSeconds float64 `json:"global_best_makespan_seconds"`
+}
+
+// Telemetry is the structured convergence report for genetic_algorithm/default/2026.12.17.1.
+type Telemetry struct {
+	TotalGenerations int                   `json:"total_generations"`
+	TotalEvaluations int                   `json:"total_evaluations"`
+	Downsampled      bool                  `json:"downsampled"`
+	Generations      []GenerationTelemetry `json:"generations"`
+}
 
 // DefaultMeta is the immutable identity of the default Genetic Algorithm solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
@@ -76,14 +94,22 @@ type gaIndividual struct {
 	result  *sim.SimulationResult
 }
 
-func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
+func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 	simulator := sim.NewFactorySimulator(problem)
 	n := simulator.TotalOperations()
 	if n == 0 {
-		return core.NewSolution()
+		return core.SolveResult{Solution: core.NewSolution()}
 	}
 	if n == 1 {
-		return simulator.Simulate([]float64{0}).Solution
+		res := simulator.Simulate([]float64{0})
+		return core.SolveResult{
+			Solution: res.Solution,
+			Telemetry: Telemetry{
+				TotalGenerations: 0,
+				TotalEvaluations: 1,
+				Generations:      []GenerationTelemetry{},
+			},
+		}
 	}
 
 	popSize := s.PopulationSize
@@ -91,6 +117,7 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 		popSize = 1
 	}
 
+	totalEvals := 0
 	population := make([]*gaIndividual, popSize)
 	for i := 0; i < popSize; i++ {
 		weights := make([]float64, n)
@@ -99,6 +126,7 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 		}
 
 		res := simulator.Simulate(weights)
+		totalEvals++
 		population[i] = &gaIndividual{
 			weights: weights,
 			result:  res,
@@ -113,6 +141,41 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 	if elitismCount > popSize {
 		elitismCount = popSize
 	}
+
+	rawGens := make([]GenerationTelemetry, 0, s.Generations+1)
+	improvedAtGen := make([]bool, 0, s.Generations+1)
+	globalBest := -1.0
+
+	recordGeneration := func(genIdx int, pop []*gaIndividual) {
+		best := pop[0].result.Cost
+		worst := pop[0].result.Cost
+		sum := 0.0
+		for _, ind := range pop {
+			c := ind.result.Cost
+			if c < best {
+				best = c
+			}
+			if c > worst {
+				worst = c
+			}
+			sum += c
+		}
+		improved := false
+		if globalBest < 0 || best < globalBest {
+			globalBest = best
+			improved = true
+		}
+		rawGens = append(rawGens, GenerationTelemetry{
+			Generation:                genIdx,
+			BestMakespanSeconds:       best,
+			MeanMakespanSeconds:       sum / float64(len(pop)),
+			WorstMakespanSeconds:      worst,
+			GlobalBestMakespanSeconds: globalBest,
+		})
+		improvedAtGen = append(improvedAtGen, improved)
+	}
+
+	recordGeneration(0, population)
 
 	for g := 0; g < s.Generations; g++ {
 		sort.Slice(population, func(i, j int) bool {
@@ -130,6 +193,7 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 			s.mutate(childWeights)
 
 			res := simulator.Simulate(childWeights)
+			totalEvals++
 			newPopulation = append(newPopulation, &gaIndividual{
 				weights: childWeights,
 				result:  res,
@@ -138,13 +202,26 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.Solution {
 		}
 
 		population = newPopulation
+		recordGeneration(g+1, population)
 	}
 
 	sort.Slice(population, func(i, j int) bool {
 		return population[i].fitness > population[j].fitness
 	})
 
-	return population[0].result.Solution
+	sampledGens, downsampled := telemetry.Downsample(rawGens, telemetry.DefaultMaxPoints, func(i int) bool {
+		return improvedAtGen[i]
+	})
+
+	return core.SolveResult{
+		Solution: population[0].result.Solution,
+		Telemetry: Telemetry{
+			TotalGenerations: s.Generations,
+			TotalEvaluations: totalEvals,
+			Downsampled:      downsampled,
+			Generations:      sampledGens,
+		},
+	}
 }
 
 func (s *DefaultSolver) selectParent(population []*gaIndividual) *gaIndividual {
