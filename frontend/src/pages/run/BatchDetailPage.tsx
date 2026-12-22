@@ -9,6 +9,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import SaveIcon from '@mui/icons-material/Save'
 import {
@@ -27,7 +28,13 @@ import {
   isBatchActive,
 } from '../../components/run/StatusChips'
 import { BatchProblemGroups } from '../../components/run/BatchProblemGroups'
-import { deleteBatch, fetchBatchById, updateBatchMetadata } from '../../api/batches'
+import { ExpandBatchModal } from '../../components/run/ExpandBatchModal'
+import {
+  deleteBatch,
+  fetchBatchById,
+  updateBatchMetadata,
+  type ExpandBatchResponse,
+} from '../../api/batches'
 import { deleteRunSet, fetchRunSetsPage } from '../../api/runSets'
 import { fetchProblems } from '../../api/problems'
 import { fetchSolvers } from '../../api/solvers'
@@ -51,6 +58,7 @@ export function BatchDetailPage() {
   const [editDescription, setEditDescription] = useState('')
   const [savingMeta, setSavingMeta] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [showExpandModal, setShowExpandModal] = useState(false)
   const [deleteRunSetTarget, setDeleteRunSetTarget] = useState<RunSetItem | null>(null)
 
   const breadcrumbs = useMemo(() => {
@@ -195,6 +203,15 @@ export function BatchDetailPage() {
     }
   }
 
+  const handleExpanded = async (res: ExpandBatchResponse) => {
+    setShowExpandModal(false)
+    showToast(
+      `Added ${res.added_run_sets_count} run ${res.added_run_sets_count === 1 ? 'set' : 'sets'} (${res.added_runs_count} runs)`,
+      'success',
+    )
+    await Promise.all([loadBatch(true), loadRunSets(true)])
+  }
+
   const handleDeleteRunSet = async () => {
     if (!deleteRunSetTarget) return
     const target = deleteRunSetTarget
@@ -228,6 +245,21 @@ export function BatchDetailPage() {
                   loadRunSets()
                 }}
               />
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<AddIcon fontSize="small" />}
+                onClick={() => setShowExpandModal(true)}
+                sx={{
+                  textTransform: 'none',
+                  backgroundColor: '#2e7d32',
+                  '&:hover': { backgroundColor: '#1b5e20' },
+                  borderRadius: '6px',
+                  boxShadow: 'none',
+                }}
+              >
+                Expand Batch
+              </Button>
               <Button
                 variant="outlined"
                 size="small"
@@ -369,6 +401,19 @@ export function BatchDetailPage() {
           </SectionCard>
         </>
       ) : null}
+
+      {batch && (
+        <ExpandBatchModal
+          open={showExpandModal}
+          batchId={batch.id}
+          batchName={batch.name}
+          runSets={runSets}
+          problems={problems}
+          solvers={solvers}
+          onClose={() => setShowExpandModal(false)}
+          onExpanded={handleExpanded}
+        />
+      )}
 
       {showDeleteModal && batch && (
         <ConfirmModal

@@ -63,6 +63,12 @@ type CreateRunSetSpec struct {
 	PlannedRuns int
 }
 
+type BatchRunSetMember struct {
+	ProblemID   uuid.UUID
+	SolverID    uuid.UUID
+	PlannedRuns int
+}
+
 type RunSetStats struct {
 	BestMakespanSeconds   float64
 	MedianMakespanSeconds float64

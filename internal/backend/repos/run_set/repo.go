@@ -272,3 +272,29 @@ func (r *Repo) ListMetrics(ctx context.Context, runSetID uuid.UUID) ([]domain.Ru
 	}
 	return points, nil
 }
+
+func (r *Repo) ListBatchMembers(ctx context.Context, batchID uuid.UUID) ([]domain.BatchRunSetMember, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT problem_id, solver_id, planned_runs
+		FROM run_sets
+		WHERE batch_id = $1
+		ORDER BY created_at ASC, id ASC
+	`, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	members := make([]domain.BatchRunSetMember, 0)
+	for rows.Next() {
+		var m domain.BatchRunSetMember
+		if err := rows.Scan(&m.ProblemID, &m.SolverID, &m.PlannedRuns); err != nil {
+			return nil, err
+		}
+		members = append(members, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return members, nil
+}

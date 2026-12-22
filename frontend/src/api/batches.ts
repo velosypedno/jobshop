@@ -55,6 +55,33 @@ export async function createBatch(
   return await res.json()
 }
 
+export interface ExpandBatchPayload {
+  problem_ids: string[]
+  solver_ids: string[]
+  runs_per_pair?: number
+}
+
+export interface ExpandBatchResponse {
+  id: string
+  added_run_sets_count: number
+  added_runs_count: number
+  runs_per_pair: number
+  status: string
+}
+
+export async function expandBatch(
+  id: string,
+  payload: ExpandBatchPayload,
+): Promise<ExpandBatchResponse> {
+  const res = await fetch(`${apiBaseUrl}/api/v1/batches/${id}/expand`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw await parseApiError(res)
+  return await res.json()
+}
+
 export interface UpdateBatchMetadataPayload {
   name: string
   description?: string | null

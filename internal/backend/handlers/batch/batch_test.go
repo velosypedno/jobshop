@@ -164,6 +164,20 @@ func (m *mockRunSetRepo) List(_ context.Context, filter domain.RunSetFilter) ([]
 	return out, len(out), nil
 }
 
+func (m *mockRunSetRepo) ListBatchMembers(_ context.Context, batchID uuid.UUID) ([]domain.BatchRunSetMember, error) {
+	var out []domain.BatchRunSetMember
+	for _, rs := range m.items {
+		if rs.BatchID != nil && *rs.BatchID == batchID {
+			out = append(out, domain.BatchRunSetMember{
+				ProblemID:   rs.ProblemID,
+				SolverID:    rs.SolverID,
+				PlannedRuns: rs.PlannedRuns,
+			})
+		}
+	}
+	return out, nil
+}
+
 type mockRunRepo struct{ items map[uuid.UUID]domain.Run }
 
 func (m *mockRunRepo) CreateMany(_ context.Context, specs []domain.CreateRunSpec) ([]uuid.UUID, error) {
@@ -216,6 +230,7 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 	g.POST("", NewCreateHandler(svc, logger))
 	g.GET("", NewListHandler(svc, logger))
 	g.GET("/:id", NewGetHandler(svc, logger))
+	g.POST("/:id/expand", NewExpandHandler(svc, logger))
 	g.PATCH("/:id", NewUpdateMetadataHandler(svc, logger))
 	g.DELETE("/:id", NewDeleteHandler(svc, logger))
 
@@ -279,5 +294,163 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 		require.Equal(t, http.StatusNoContent, w.Code)
+	})
+}
+
+func TestExpandBatchHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	reg, err := registry.Default()
+	require.NoError(t, err)
+
+	p1, p2, p3, p4 := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	s1, s2, s3, s4, s5 := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+
+	probRepo := &mockProblemRepo{items: map[uuid.UUID]domain.Problem{
+		p1: {ID: p1},
+		p2: {ID: p2},
+		p3: {ID: p3},
+		p4: {ID: p4},
+	}}
+	solverRepo := &mockSolverRepo{items: map[uuid.UUID]domain.Solver{
+		s1: {ID: s1, Name: "S1", Family: string(core.SolverFamilyRandom), Subtype: "default", Version: "2026.12.17.1"},
+		s2: {ID: s2, Name: "S2", Family: string(core.SolverFamilySimulatedAnnealing), Subtype: "default", Version: "2026.12.17.1"},
+		s3: {ID: s3, Name: "S3", Family: string(core.SolverFamilyTabuSearch), Subtype: "default", Version: "2026.12.17.1"},
+		s4: {ID: s4, Name: "S4", Family: string(core.SolverFamilyGeneticAlgorithm), Subtype: "default", Version: "2026.12.17.1"},
+		s5: {ID: s5, Name: "S5", Family: string(core.SolverFamilyRandom), Subtype: "default", Version: "2026.12.17.1"},
+	}}
+	runRepo := &mockRunRepo{items: make(map[uuid.UUID]domain.Run)}
+	runSetRepo := &mockRunSetRepo{items: make(map[uuid.UUID]domain.RunSet), runs: runRepo}
+	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]domain.Batch), runSets: runSetRepo, runs: runRepo}
+	dispatcher := &mockDispatcher{}
+	logger := zap.NewNop()
+
+	svc := batchservice.New(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher)
+
+	router := gin.New()
+	g := router.Group("/api/v1/batches")
+	g.POST("", NewCreateHandler(svc, logger))
+	g.POST("/:id/expand", NewExpandHandler(svc, logger))
+
+	// Create initial 2x2 batch with runs_per_pair = 2 (4 run_sets, 8 runs).
+	createPayload, _ := json.Marshal(map[string]any{
+		"name":          "Expandable",
+		"problem_ids":   []string{p1.String(), p2.String()},
+		"solver_ids":    []string{s1.String(), s2.String()},
+		"runs_per_pair": 2,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/batches", bytes.NewReader(createPayload))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusCreated, w.Code)
+	var created createBatchResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	batchID := created.ID.String()
+
+	t.Run("add 1 solver runs against all 2 existing problems and inherits runs_per_pair=2", func(t *testing.T) {
+		beforeDispatched := len(dispatcher.submitted)
+		body, _ := json.Marshal(map[string]any{
+			"solver_ids": []string{s3.String()},
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/batches/"+batchID+"/expand", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusCreated, w.Code)
+		var resp expandBatchResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, 2, resp.AddedRunSetsCount)
+		assert.Equal(t, 4, resp.AddedRunsCount)
+		assert.Equal(t, 2, resp.RunsPerPair)
+		assert.Equal(t, 4, len(dispatcher.submitted)-beforeDispatched)
+	})
+
+	t.Run("add 1 problem runs against all 3 existing solvers with custom runs_per_pair=3", func(t *testing.T) {
+		beforeDispatched := len(dispatcher.submitted)
+		body, _ := json.Marshal(map[string]any{
+			"problem_ids":   []string{p3.String()},
+			"runs_per_pair": 3,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/batches/"+batchID+"/expand", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusCreated, w.Code)
+		var resp expandBatchResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, 3, resp.AddedRunSetsCount)
+		assert.Equal(t, 9, resp.AddedRunsCount)
+		assert.Equal(t, 3, resp.RunsPerPair)
+		assert.Equal(t, 9, len(dispatcher.submitted)-beforeDispatched)
+	})
+
+	t.Run("add both 1 problem and 1 solver creates full cartesian delta (4 + 3 = 7 pairs)", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"problem_ids":   []string{p4.String()},
+			"solver_ids":    []string{s4.String()},
+			"runs_per_pair": 1,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/batches/"+batchID+"/expand", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusCreated, w.Code)
+		var resp expandBatchResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, 7, resp.AddedRunSetsCount)
+		assert.Equal(t, 7, resp.AddedRunsCount)
+	})
+
+	t.Run("re-adding only existing pairs returns 400", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"problem_ids": []string{p1.String()},
+			"solver_ids":  []string{s1.String()},
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/batches/"+batchID+"/expand", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+	})
+
+	t.Run("deleted run_set hole is not backfilled when adding new solver", func(t *testing.T) {
+		// Delete (p1, s1) run set from mock store.
+		for id, rs := range runSetRepo.items {
+			if rs.ProblemID == p1 && rs.SolverID == s1 {
+				delete(runSetRepo.items, id)
+				break
+			}
+		}
+
+		body, _ := json.Marshal(map[string]any{
+			"solver_ids":    []string{s5.String()},
+			"runs_per_pair": 1,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/batches/"+batchID+"/expand", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusCreated, w.Code)
+		var resp expandBatchResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		// 4 existing problems × 1 new solver = 4 (does NOT backfill deleted p1×s1)
+		assert.Equal(t, 4, resp.AddedRunSetsCount)
+	})
+
+	t.Run("unknown batch returns 404", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{
+			"solver_ids": []string{s1.String()},
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/batches/"+uuid.New().String()+"/expand", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusNotFound, w.Code)
 	})
 }

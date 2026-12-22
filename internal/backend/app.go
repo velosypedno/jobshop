@@ -307,6 +307,7 @@ func (a *App) setupRouter(
 			batches.POST("", batchhandlers.NewCreateHandler(batchSvc, a.l))
 			batches.GET("", batchhandlers.NewListHandler(batchSvc, a.l))
 			batches.GET("/:id", batchhandlers.NewGetHandler(batchSvc, a.l))
+			batches.POST("/:id/expand", batchhandlers.NewExpandHandler(batchSvc, a.l))
 			batches.PATCH("/:id", batchhandlers.NewUpdateMetadataHandler(batchSvc, a.l))
 			batches.DELETE("/:id", batchhandlers.NewDeleteHandler(batchSvc, a.l))
 		}
