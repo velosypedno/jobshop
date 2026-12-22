@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	probservice "github.com/velosypedno/jobshop/internal/backend/services/problem"
@@ -184,8 +185,8 @@ func TestCreateProblemHandler(t *testing.T) {
 		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 		assert.False(t, probRepo.createCalled)
 		var resp struct {
-			Error   handlers.ErrorCode      `json:"error"`
-			Details core.FactoryConfigError `json:"details"`
+			Error   handlers.ErrorCode          `json:"error"`
+			Details codec.FactoryConfigErrorDTO `json:"details"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		assert.Equal(t, handlers.ErrCodeInvalidFactoryConfig, resp.Error)
@@ -219,14 +220,14 @@ func TestCreateProblemHandler(t *testing.T) {
 		var resp struct {
 			Error   handlers.ErrorCode `json:"error"`
 			Message string             `json:"message"`
-			Details core.OrderError    `json:"details"`
+			Details codec.OrderErrorDTO `json:"details"`
 		}
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		assert.Equal(t, handlers.ErrCodeInvalidOrder, resp.Error)
-		assert.Equal(t, []core.DuplicateOrderJobTemplateError{
+		assert.Equal(t, []codec.DuplicateOrderJobTemplateErrorDTO{
 			{JobTemplateID: 101, Indices: []int{0, 2}},
 		}, resp.Details.DuplicateJobTemplateIDs)
-		assert.Equal(t, []core.OrderEntryError{
+		assert.Equal(t, []codec.OrderEntryErrorDTO{
 			{Index: 0, JobTemplateID: 101, Amount: 0, InvalidAmount: true},
 			{Index: 1, JobTemplateID: 999, Amount: -1, UnknownJobTemplate: true, InvalidAmount: true},
 		}, resp.Details.EntryErrors)

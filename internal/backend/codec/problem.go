@@ -1,9 +1,11 @@
-package core
+package codec
 
 import (
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 type problemDTO struct {
@@ -32,7 +34,7 @@ type machineDTO struct {
 	Name string `json:"name"`
 }
 
-func (p *Problem) ToJSON() ([]byte, error) {
+func EncodeProblem(p core.Problem) ([]byte, error) {
 	dto := problemDTO{
 		Jobs:     make([]jobDTO, len(p.Jobs)),
 		Machines: make([]machineDTO, len(p.Machines)),
@@ -45,12 +47,10 @@ func (p *Problem) ToJSON() ([]byte, error) {
 			for j, id := range op.Predecessors {
 				preds[j] = int(id)
 			}
-
 			succs := make([]int, len(op.Successors))
 			for j, id := range op.Successors {
 				succs[j] = int(id)
 			}
-
 			opsMap[fmt.Sprintf("%d", opID)] = operationDTO{
 				ID:             int(op.ID),
 				Name:           op.Name,
@@ -79,56 +79,56 @@ func (p *Problem) ToJSON() ([]byte, error) {
 	return json.Marshal(dto)
 }
 
-func ProblemFromJSON(data []byte) (Problem, error) {
+func DecodeProblem(data []byte) (core.Problem, error) {
 	var dto problemDTO
 	if err := json.Unmarshal(data, &dto); err != nil {
-		return Problem{}, err
+		return core.Problem{}, err
 	}
 
-	jobs := make([]*Job, len(dto.Jobs))
-	for i, jobDTO := range dto.Jobs {
-		ops := make(map[OpID]*Operation, len(jobDTO.Ops))
-		for _, opDTO := range jobDTO.Ops {
+	jobs := make([]*core.Job, len(dto.Jobs))
+	for i, jDTO := range dto.Jobs {
+		ops := make(map[core.OpID]*core.Operation, len(jDTO.Ops))
+		for _, opDTO := range jDTO.Ops {
 			dur, err := time.ParseDuration(opDTO.ProcessingTime)
 			if err != nil {
-				return Problem{}, err
+				return core.Problem{}, err
 			}
 
-			preds := make([]OpID, len(opDTO.Predecessors))
+			preds := make([]core.OpID, len(opDTO.Predecessors))
 			for j, id := range opDTO.Predecessors {
-				preds[j] = OpID(id)
+				preds[j] = core.OpID(id)
 			}
 
-			succs := make([]OpID, len(opDTO.Successors))
+			succs := make([]core.OpID, len(opDTO.Successors))
 			for j, id := range opDTO.Successors {
-				succs[j] = OpID(id)
+				succs[j] = core.OpID(id)
 			}
 
-			opID := OpID(opDTO.ID)
-			ops[opID] = &Operation{
+			opID := core.OpID(opDTO.ID)
+			ops[opID] = &core.Operation{
 				ID:             opID,
 				Name:           opDTO.Name,
 				ProcessingTime: dur,
-				MachineType:    MachineType(opDTO.MachineType),
+				MachineType:    core.MachineType(opDTO.MachineType),
 				Predecessors:   preds,
 				Successors:     succs,
 			}
 		}
 
-		jobs[i] = &Job{
-			ID:   JobID(jobDTO.ID),
-			Name: jobDTO.Name,
+		jobs[i] = &core.Job{
+			ID:   core.JobID(jDTO.ID),
+			Name: jDTO.Name,
 			Ops:  ops,
 		}
 	}
 
-	machines := make([]*Machine, len(dto.Machines))
+	machines := make([]*core.Machine, len(dto.Machines))
 	for i, mDTO := range dto.Machines {
-		m := NewMachine(MachineID(mDTO.ID), MachineType(mDTO.Type), mDTO.Name)
+		m := core.NewMachine(core.MachineID(mDTO.ID), core.MachineType(mDTO.Type), mDTO.Name)
 		machines[i] = &m
 	}
 
-	return Problem{
+	return core.Problem{
 		Jobs:     jobs,
 		Machines: machines,
 	}, nil

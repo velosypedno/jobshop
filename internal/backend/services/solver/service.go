@@ -30,6 +30,7 @@ type builderRegistry interface {
 }
 
 type BuilderInfo = builders.BuilderInfo
+type JSONSchema = builders.JSONSchema
 
 type EnrichedSolver struct {
 	domain.Solver

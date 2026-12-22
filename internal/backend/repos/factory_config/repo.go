@@ -3,12 +3,12 @@ package factoryconfig
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 )
@@ -26,14 +26,14 @@ func (r *Repo) Create(ctx context.Context, params domain.CreateFactoryConfigPara
 	createdAt := time.Now()
 	const version = "dag-v1"
 
-	jsonData, err := params.Config.ToJSON()
+	jsonData, err := codec.EncodeFactoryConfig(params.Config)
 	if err != nil {
 		return uuid.Nil, err
 	}
 
 	var validationErrVal any
 	if params.ValidationError != nil {
-		validationErrJSON, err := json.Marshal(params.ValidationError)
+		validationErrJSON, err := codec.EncodeFactoryConfigError(params.ValidationError)
 		if err != nil {
 			return uuid.Nil, err
 		}

@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
@@ -59,7 +60,7 @@ func (s *Service) CreateFromReader(
 	parentID *uuid.UUID,
 	r io.Reader,
 ) (CreateResult, error) {
-	config, err := parseFactoryConfig(r)
+	config, err := codec.DecodeFactoryConfigReader(r)
 	if err != nil {
 		return CreateResult{}, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,
@@ -97,7 +98,7 @@ func (s *Service) CreateFromReader(
 }
 
 func (s *Service) ValidateFromReader(r io.Reader) (ValidateResult, error) {
-	config, err := parseFactoryConfig(r)
+	config, err := codec.DecodeFactoryConfigReader(r)
 	if err != nil {
 		return ValidateResult{}, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,
@@ -110,7 +111,7 @@ func (s *Service) ValidateFromReader(r io.Reader) (ValidateResult, error) {
 		return ValidateResult{}, fmt.Errorf("validate factory config: %w", err)
 	}
 
-	parsedJSON, err := config.ToJSON()
+	parsedJSON, err := codec.EncodeFactoryConfig(config)
 	if err != nil {
 		return ValidateResult{}, fmt.Errorf("marshal parsed factory config: %w", err)
 	}

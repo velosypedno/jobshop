@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"go.uber.org/zap"
@@ -52,7 +53,7 @@ func NewListHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.Handler
 
 		items := make([]getFactoryConfigResponse, len(records))
 		for i, record := range records {
-			configJSON, err := record.Config.ToJSON()
+			configJSON, err := codec.EncodeFactoryConfig(record.Config)
 			if err != nil {
 				err = fmt.Errorf("list factory configs handler: failed to marshal config: %w", err)
 				logger.Error("failed to marshal config", zap.Error(err))
@@ -67,7 +68,7 @@ func NewListHandler(repo listFactoryConfigsRepo, logger *zap.Logger) gin.Handler
 				Version:         record.Version,
 				Name:            record.Name,
 				IsValid:         record.IsValid,
-				ValidationError: record.ValidationError,
+				ValidationError: codec.ToFactoryConfigErrorDTO(record.ValidationError),
 				Config:          configJSON,
 			}
 		}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
@@ -28,7 +29,7 @@ func (r *Repo) Create(
 	id := uuid.New()
 	createdAt := time.Now()
 
-	scheduleBytes, err := sol.ToJSON()
+	scheduleBytes, err := codec.EncodeSolution(sol)
 	if err != nil {
 		return uuid.Nil, err
 	}

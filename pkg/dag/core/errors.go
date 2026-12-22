@@ -7,11 +7,11 @@ import (
 )
 
 type FactoryConfigError struct {
-	EmptyMachineConfigs     bool                          `json:"empty_machine_configs,omitempty"`
-	EmptyJobTemplates       bool                          `json:"empty_job_templates,omitempty"`
-	MachineConfigErrors     []MachineConfigError          `json:"machine_config_errors,omitempty"`
-	DuplicateJobTemplateIDs []DuplicateJobTemplateIDError `json:"duplicate_job_template_ids,omitempty"`
-	JobTemplateErrors       []JobTemplateError            `json:"job_template_errors,omitempty"`
+	EmptyMachineConfigs     bool
+	EmptyJobTemplates       bool
+	MachineConfigErrors     []MachineConfigError
+	DuplicateJobTemplateIDs []DuplicateJobTemplateIDError
+	JobTemplateErrors       []JobTemplateError
 }
 
 func (e *FactoryConfigError) HasErrors() bool {
@@ -91,12 +91,12 @@ func (e *FactoryConfigError) Error() string {
 }
 
 type MachineConfigError struct {
-	Index        int         `json:"index"`
-	MachineType  MachineType `json:"machine_type"`
-	Name         string      `json:"name"`
-	Count        int         `json:"count"`
-	EmptyName    bool        `json:"empty_name,omitempty"`
-	InvalidCount bool        `json:"invalid_count,omitempty"`
+	Index        int
+	MachineType  MachineType
+	Name         string
+	Count        int
+	EmptyName    bool
+	InvalidCount bool
 }
 
 func (e MachineConfigError) HasErrors() bool {
@@ -104,20 +104,20 @@ func (e MachineConfigError) HasErrors() bool {
 }
 
 type DuplicateJobTemplateIDError struct {
-	JobTemplateID JobTemplateID `json:"job_template_id"`
-	Indices       []int         `json:"indices"`
+	JobTemplateID JobTemplateID
+	Indices       []int
 }
 
 type JobTemplateError struct {
-	Index          int                  `json:"index"`
-	JobTemplateID  JobTemplateID        `json:"job_template_id"`
-	Name           string               `json:"name"`
-	EmptyName      bool                 `json:"empty_name,omitempty"`
-	EmptyOps       bool                 `json:"empty_ops,omitempty"`
-	OpErrors       []OpTemplateError    `json:"op_errors,omitempty"`
-	UnknownEdgeOps []UnknownEdgeOpError `json:"unknown_edge_ops,omitempty"`
-	DuplicateEdges []DuplicateEdgeError `json:"duplicate_edges,omitempty"`
-	Cycles         [][]OpTemplateID     `json:"cycles,omitempty"`
+	Index          int
+	JobTemplateID  JobTemplateID
+	Name           string
+	EmptyName      bool
+	EmptyOps       bool
+	OpErrors       []OpTemplateError
+	UnknownEdgeOps []UnknownEdgeOpError
+	DuplicateEdges []DuplicateEdgeError
+	Cycles         [][]OpTemplateID
 }
 
 func (e JobTemplateError) HasErrors() bool {
@@ -130,14 +130,14 @@ func (e JobTemplateError) HasErrors() bool {
 }
 
 type OpTemplateError struct {
-	MapKey                OpTemplateID  `json:"map_key"`
-	OpID                  OpTemplateID  `json:"op_id"`
-	Name                  string        `json:"name"`
-	IDMismatch            bool          `json:"id_mismatch,omitempty"`
-	EmptyName             bool          `json:"empty_name,omitempty"`
-	InvalidProcessingTime bool          `json:"invalid_processing_time,omitempty"`
-	ProcessingTime        time.Duration `json:"processing_time,omitempty"`
-	MissingMachineType    *MachineType  `json:"missing_machine_type,omitempty"`
+	MapKey                OpTemplateID
+	OpID                  OpTemplateID
+	Name                  string
+	IDMismatch            bool
+	EmptyName             bool
+	InvalidProcessingTime bool
+	ProcessingTime        time.Duration
+	MissingMachineType    *MachineType
 }
 
 func (e OpTemplateError) HasErrors() bool {
@@ -148,25 +148,23 @@ func (e OpTemplateError) HasErrors() bool {
 }
 
 type UnknownEdgeOpError struct {
-	EdgeIndex   int          `json:"edge_index"`
-	From        OpTemplateID `json:"from"`
-	To          OpTemplateID `json:"to"`
-	MissingFrom bool         `json:"missing_from,omitempty"`
-	MissingTo   bool         `json:"missing_to,omitempty"`
+	EdgeIndex   int
+	From        OpTemplateID
+	To          OpTemplateID
+	MissingFrom bool
+	MissingTo   bool
 }
 
 type DuplicateEdgeError struct {
-	From        OpTemplateID `json:"from"`
-	To          OpTemplateID `json:"to"`
-	EdgeIndices []int        `json:"edge_indices"`
+	From        OpTemplateID
+	To          OpTemplateID
+	EdgeIndices []int
 }
 
-// OrderError aggregates every structural and referential error discovered
-// while parsing an Order in Manufactory.NewProblem.
 type OrderError struct {
-	EmptyOrder              bool                             `json:"empty_order,omitempty"`
-	DuplicateJobTemplateIDs []DuplicateOrderJobTemplateError `json:"duplicate_job_template_ids,omitempty"`
-	EntryErrors             []OrderEntryError                `json:"entry_errors,omitempty"`
+	EmptyOrder              bool
+	DuplicateJobTemplateIDs []DuplicateOrderJobTemplateError
+	EntryErrors             []OrderEntryError
 }
 
 func (e *OrderError) HasErrors() bool {
@@ -199,16 +197,16 @@ func (e *OrderError) Error() string {
 }
 
 type DuplicateOrderJobTemplateError struct {
-	JobTemplateID JobTemplateID `json:"job_template_id"`
-	Indices       []int         `json:"indices"`
+	JobTemplateID JobTemplateID
+	Indices       []int
 }
 
 type OrderEntryError struct {
-	Index              int           `json:"index"`
-	JobTemplateID      JobTemplateID `json:"job_template_id"`
-	Amount             int           `json:"amount"`
-	UnknownJobTemplate bool          `json:"unknown_job_template,omitempty"`
-	InvalidAmount      bool          `json:"invalid_amount,omitempty"`
+	Index              int
+	JobTemplateID      JobTemplateID
+	Amount             int
+	UnknownJobTemplate bool
+	InvalidAmount      bool
 }
 
 func (e OrderEntryError) HasErrors() bool {

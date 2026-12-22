@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
@@ -44,7 +45,7 @@ func (s *Service) CreateFromOrderJSON(
 	name *string,
 	rawOrder json.RawMessage,
 ) (uuid.UUID, error) {
-	order, err := core.OrderFromJSON(rawOrder)
+	order, err := codec.DecodeOrder(rawOrder)
 	if err != nil {
 		return uuid.Nil, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,
@@ -60,7 +61,7 @@ func (s *Service) CreateFromOrderReader(
 	name *string,
 	r io.Reader,
 ) (uuid.UUID, error) {
-	order, err := parseOrdersFile(r)
+	order, err := codec.DecodeOrdersFileReader(r)
 	if err != nil {
 		return uuid.Nil, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,

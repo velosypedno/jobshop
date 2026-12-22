@@ -8,19 +8,19 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
 type jsonRaw = json.RawMessage
 
 type createFactoryConfigResponse struct {
-	ID              uuid.UUID                `json:"id"`
-	ParentID        *uuid.UUID               `json:"parent_id"`
-	IsValid         bool                     `json:"is_valid"`
-	ValidationError *core.FactoryConfigError `json:"validation_error"`
+	ID              uuid.UUID                    `json:"id"`
+	ParentID        *uuid.UUID                   `json:"parent_id"`
+	IsValid         bool                         `json:"is_valid"`
+	ValidationError *codec.FactoryConfigErrorDTO `json:"validation_error"`
 }
 
 func NewUploadHandler(svc factoryConfigCreator, logger *zap.Logger) gin.HandlerFunc {
@@ -71,7 +71,7 @@ func NewUploadHandler(svc factoryConfigCreator, logger *zap.Logger) gin.HandlerF
 			ID:              res.ID,
 			ParentID:        res.ParentID,
 			IsValid:         res.IsValid,
-			ValidationError: res.ValidationError,
+			ValidationError: codec.ToFactoryConfigErrorDTO(res.ValidationError),
 		})
 	}
 }

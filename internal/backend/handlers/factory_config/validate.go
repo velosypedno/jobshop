@@ -7,10 +7,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
@@ -19,9 +19,9 @@ type factoryConfigValidator interface {
 }
 
 type validateFactoryConfigResponse struct {
-	IsValid         bool                     `json:"is_valid"`
-	ValidationError *core.FactoryConfigError `json:"validation_error,omitempty"`
-	ParsedConfig    json.RawMessage          `json:"parsed_config,omitempty"`
+	IsValid         bool                         `json:"is_valid"`
+	ValidationError *codec.FactoryConfigErrorDTO `json:"validation_error,omitempty"`
+	ParsedConfig    json.RawMessage              `json:"parsed_config,omitempty"`
 }
 
 func NewValidateHandler(svc factoryConfigValidator, logger *zap.Logger) gin.HandlerFunc {
@@ -40,7 +40,7 @@ func NewValidateHandler(svc factoryConfigValidator, logger *zap.Logger) gin.Hand
 
 		c.JSON(http.StatusOK, validateFactoryConfigResponse{
 			IsValid:         res.IsValid,
-			ValidationError: res.ValidationError,
+			ValidationError: codec.ToFactoryConfigErrorDTO(res.ValidationError),
 			ParsedConfig:    res.ParsedConfig,
 		})
 	}

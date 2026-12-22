@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 	solverservice "github.com/velosypedno/jobshop/internal/backend/services/solver"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
@@ -46,7 +45,7 @@ func TestListAndGetHandlers(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, w.Code)
 
-		var info builders.BuilderInfo
+		var info builderInfoResponse
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &info))
 		assert.Equal(t, core.SolverFamilySimulatedAnnealing, info.Family)
 		assert.Equal(t, "default", info.Subtype)

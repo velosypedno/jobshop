@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
@@ -75,7 +76,7 @@ func NewCreateHandler(svc factoryConfigCreator, logger *zap.Logger) gin.HandlerF
 			ID:              res.ID,
 			ParentID:        res.ParentID,
 			IsValid:         res.IsValid,
-			ValidationError: res.ValidationError,
+			ValidationError: codec.ToFactoryConfigErrorDTO(res.ValidationError),
 		})
 	}
 }

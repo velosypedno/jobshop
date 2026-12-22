@@ -1,7 +1,6 @@
 package core
 
 import (
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -235,12 +234,8 @@ func TestNewManufactory(main *testing.T) {
 		assert.True(t, jt1.EmptyName)
 		assert.True(t, jt1.EmptyOps)
 
-		// Verify Error() string is non-empty and JSON serialization succeeds.
+		// Verify Error() string is non-empty.
 		assert.NotEmpty(t, cfgErr.Error())
-		rawJSON, marshalErr := json.Marshal(cfgErr)
-		require.NoError(t, marshalErr)
-		assert.Contains(t, string(rawJSON), `"missing_machine_type":99`)
-		assert.Contains(t, string(rawJSON), `"cycles":[[2,3],[4]]`)
 	})
 }
 
@@ -297,9 +292,5 @@ func TestManufactoryNewProblem(main *testing.T) {
 		}, orderErr.EntryErrors)
 
 		assert.NotEmpty(t, orderErr.Error())
-		rawJSON, marshalErr := json.Marshal(orderErr)
-		require.NoError(t, marshalErr)
-		assert.Contains(t, string(rawJSON), `"unknown_job_template":true`)
-		assert.Contains(t, string(rawJSON), `"invalid_amount":true`)
 	})
 }

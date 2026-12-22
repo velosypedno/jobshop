@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 type dbRow struct {
@@ -42,13 +42,13 @@ func (r dbRow) toDomain() (domain.Problem, error) {
 		rec.Name = &name
 	}
 
-	order, err := core.OrderFromJSON(r.order)
+	order, err := codec.DecodeOrder(r.order)
 	if err != nil {
 		return domain.Problem{}, err
 	}
 	rec.Order = order
 
-	prob, err := core.ProblemFromJSON(r.problem)
+	prob, err := codec.DecodeProblem(r.problem)
 	if err != nil {
 		return domain.Problem{}, err
 	}

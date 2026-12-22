@@ -2,12 +2,11 @@ package factoryconfig
 
 import (
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 type dbRow struct {
@@ -53,14 +52,14 @@ func (r dbRow) toDomain() (domain.FactoryConfig, error) {
 		rec.Name = &name
 	}
 	if len(r.validationError) > 0 {
-		var cfgErr core.FactoryConfigError
-		if err := json.Unmarshal(r.validationError, &cfgErr); err != nil {
+		cfgErr, err := codec.DecodeFactoryConfigError(r.validationError)
+		if err != nil {
 			return domain.FactoryConfig{}, err
 		}
-		rec.ValidationError = &cfgErr
+		rec.ValidationError = cfgErr
 	}
 
-	cfg, err := core.FromJSON(r.config)
+	cfg, err := codec.DecodeFactoryConfig(r.config)
 	if err != nil {
 		return domain.FactoryConfig{}, err
 	}

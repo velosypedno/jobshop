@@ -11,8 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
+	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
@@ -43,14 +45,22 @@ func respondProblemCreateError(c *gin.Context, err error, logger *zap.Logger) {
 	case errors.Is(err, domain.ErrFactoryConfigInvalid):
 		var details any
 		if errors.As(err, &valErr) {
-			details = valErr.Details
+			if fcErr, ok := valErr.Details.(*core.FactoryConfigError); ok {
+				details = codec.ToFactoryConfigErrorDTO(fcErr)
+			} else {
+				details = valErr.Details
+			}
 		}
 		logger.Warn("cannot create problem from invalid factory config", zap.Error(err))
 		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidFactoryConfig, err.Error(), details)
 	case errors.Is(err, domain.ErrInvalidOrder):
 		var details any
 		if errors.As(err, &valErr) {
-			details = valErr.Details
+			if ordErr, ok := valErr.Details.(*core.OrderError); ok {
+				details = codec.ToOrderErrorDTO(ordErr)
+			} else {
+				details = valErr.Details
+			}
 		}
 		logger.Warn("invalid order for problem creation", zap.Error(err))
 		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidOrder, err.Error(), details)

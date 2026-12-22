@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/repos"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -25,11 +26,11 @@ func (r *Repo) Create(ctx context.Context, factoryConfigID uuid.UUID, name *stri
 	id := uuid.New()
 	createdAt := time.Now()
 
-	orderJSON, err := order.ToJSON()
+	orderJSON, err := codec.EncodeOrder(order)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	problemJSON, err := prob.ToJSON()
+	problemJSON, err := codec.EncodeProblem(prob)
 	if err != nil {
 		return uuid.Nil, err
 	}

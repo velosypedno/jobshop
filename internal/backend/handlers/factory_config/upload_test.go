@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
@@ -171,7 +172,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.False(t, resp.IsValid)
 		require.NotNil(t, resp.ValidationError)
 
-		assert.Equal(t, []core.MachineConfigError{
+		assert.Equal(t, []codec.MachineConfigErrorDTO{
 			{Index: 0, MachineType: 1, Name: "CNC", Count: 0, InvalidCount: true},
 		}, resp.ValidationError.MachineConfigErrors)
 
@@ -182,7 +183,7 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 
 		mt1 := core.MachineType(1)
 		mt99 := core.MachineType(99)
-		assert.Equal(t, []core.OpTemplateError{
+		assert.Equal(t, []codec.OpTemplateErrorDTO{
 			{
 				MapKey:                1,
 				OpID:                  1,

@@ -45,9 +45,9 @@ func (f SolverFamily) IsValid() bool {
 // Once a solver version is released and referenced by persisted records in the database,
 // NEVER change its Family, Subtype, or Version. Introduce a new version instead.
 type SolverMeta struct {
-	Family  SolverFamily `json:"family"`
-	Subtype string       `json:"subtype"`
-	Version string       `json:"version"`
+	Family  SolverFamily
+	Subtype string
+	Version string
 }
 
 func (m SolverMeta) String() string {

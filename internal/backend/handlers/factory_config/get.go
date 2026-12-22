@@ -10,9 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
@@ -21,14 +21,14 @@ type factoryConfigReader interface {
 }
 
 type getFactoryConfigResponse struct {
-	ID              uuid.UUID                `json:"id"`
-	ParentID        *uuid.UUID               `json:"parent_id"`
-	CreatedAt       string                   `json:"created_at"`
-	Version         string                   `json:"version"`
-	Name            *string                  `json:"name"`
-	IsValid         bool                     `json:"is_valid"`
-	ValidationError *core.FactoryConfigError `json:"validation_error"`
-	Config          json.RawMessage          `json:"config"`
+	ID              uuid.UUID                    `json:"id"`
+	ParentID        *uuid.UUID                   `json:"parent_id"`
+	CreatedAt       string                       `json:"created_at"`
+	Version         string                       `json:"version"`
+	Name            *string                      `json:"name"`
+	IsValid         bool                         `json:"is_valid"`
+	ValidationError *codec.FactoryConfigErrorDTO `json:"validation_error"`
+	Config          json.RawMessage              `json:"config"`
 }
 
 func NewGetHandler(svc factoryConfigReader, logger *zap.Logger) gin.HandlerFunc {
@@ -55,7 +55,7 @@ func NewGetHandler(svc factoryConfigReader, logger *zap.Logger) gin.HandlerFunc 
 			return
 		}
 
-		configJSON, err := record.Config.ToJSON()
+		configJSON, err := codec.EncodeFactoryConfig(record.Config)
 		if err != nil {
 			err = fmt.Errorf("get factory config handler: failed to marshal config: %w", err)
 			logger.Error("failed to marshal config", zap.Error(err))
@@ -70,7 +70,7 @@ func NewGetHandler(svc factoryConfigReader, logger *zap.Logger) gin.HandlerFunc 
 			Version:         record.Version,
 			Name:            record.Name,
 			IsValid:         record.IsValid,
-			ValidationError: record.ValidationError,
+			ValidationError: codec.ToFactoryConfigErrorDTO(record.ValidationError),
 			Config:          configJSON,
 		}
 

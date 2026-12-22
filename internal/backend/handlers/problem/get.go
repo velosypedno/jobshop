@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"go.uber.org/zap"
@@ -30,11 +31,11 @@ type problemResponse struct {
 }
 
 func toProblemResponse(record domain.Problem) (problemResponse, error) {
-	orderJSON, err := record.Order.ToJSON()
+	orderJSON, err := codec.EncodeOrder(record.Order)
 	if err != nil {
 		return problemResponse{}, fmt.Errorf("failed to marshal order: %w", err)
 	}
-	problemJSON, err := record.Problem.ToJSON()
+	problemJSON, err := codec.EncodeProblem(record.Problem)
 	if err != nil {
 		return problemResponse{}, fmt.Errorf("failed to marshal problem: %w", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/velosypedno/jobshop/internal/backend/codec"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
@@ -147,7 +148,7 @@ func (m *memSolutionRepo) Create(_ context.Context, runID uuid.UUID, objectives 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id := uuid.New()
-	raw, err := solution.ToJSON()
+	raw, err := codec.EncodeSolution(solution)
 	if err != nil {
 		return uuid.Nil, err
 	}
