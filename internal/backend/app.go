@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -122,13 +123,28 @@ func New(cfg *Config, l *zap.Logger) *App {
 	}
 }
 
-func (a *App) Run(ctx context.Context) error {
+func (a *App) Run(ctx context.Context) (runErr error) {
+	runCtx, runCancel := context.WithCancel(ctx)
+	defer func() {
+		runCancel()
+		timeoutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		a.l.Info("Shutting down...")
+		if err := a.shutdown(timeoutCtx); err != nil {
+			a.l.Error("Shutdown error", zap.Error(err))
+			runErr = errors.Join(runErr, err)
+		}
+	}()
+
 	var err error
 
 	// db
 	a.DB, err = sql.Open(a.cfg.DB.Driver, a.cfg.DB.DSN())
 	if err != nil {
-		return err
+		return fmt.Errorf("open db: %w", err)
+	}
+	if err := a.DB.PingContext(runCtx); err != nil {
+		return fmt.Errorf("ping db: %w", err)
 	}
 	a.l.Info("DB connected")
 
@@ -160,7 +176,7 @@ func (a *App) Run(ctx context.Context) error {
 		solverRegistry,
 		a.l,
 	)
-	if err := a.RunService.Start(ctx); err != nil {
+	if err := a.RunService.Start(runCtx); err != nil {
 		return fmt.Errorf("start run service: %w", err)
 	}
 	runSetService := runsetservice.New(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.RunService)
@@ -182,46 +198,45 @@ func (a *App) Run(ctx context.Context) error {
 		Handler:     router,
 		ReadTimeout: readTimeout,
 	}
+
+	serverErr := make(chan error, 1)
 	go func() {
-		if err := a.API.ListenAndServe(); err != nil {
-			a.l.Error("API server error", zap.Error(err))
+		if err := a.API.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
 		}
 	}()
 	a.l.Info("API server started", zap.String("port", a.cfg.Srv.Port))
 
-	// wait for shutdown signal
-	<-ctx.Done()
-	a.l.Info("Shutdown signal received")
-
-	// graceful shutdown
-	timeoutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	a.l.Info("Shutting down...")
-	err = a.shutdown(timeoutCtx)
-	if err != nil {
-		a.l.Error("Shutdown error", zap.Error(err))
+	select {
+	case <-runCtx.Done():
+		a.l.Info("Shutdown signal received")
+		return nil
+	case err := <-serverErr:
+		a.l.Error("API server error", zap.Error(err))
+		return fmt.Errorf("api server: %w", err)
 	}
-	return err
 }
 
 func (a *App) shutdown(timeoutCtx context.Context) error {
-	var shutdownErr error
+	var errs []error
 
 	// api
 	if a.API != nil {
 		if err := a.API.Shutdown(timeoutCtx); err != nil {
 			wrapped := fmt.Errorf("shutdown api server: %w", err)
 			a.l.Error("Shutdown API server error", zap.Error(wrapped))
-			shutdownErr = wrapped
+			errs = append(errs, wrapped)
 		} else {
 			a.l.Info("API server shutdown successfully")
 		}
+		a.API = nil
 	}
 
-	// run service (wait for in-flight workers before closing DB)
+	// run service
 	if a.RunService != nil {
 		a.RunService.Wait()
 		a.l.Info("Run service shutdown successfully")
+		a.RunService = nil
 	}
 
 	// db
@@ -229,14 +244,13 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 		if err := a.DB.Close(); err != nil {
 			wrapped := fmt.Errorf("shutdown db: %w", err)
 			a.l.Error("Shutdown DB error", zap.Error(wrapped))
-			if shutdownErr == nil {
-				shutdownErr = wrapped
-			}
+			errs = append(errs, wrapped)
 		} else {
 			a.l.Info("DB shutdown successfully")
 		}
+		a.DB = nil
 	}
-	return shutdownErr
+	return errors.Join(errs...)
 }
 
 func (a *App) setupRouter(
