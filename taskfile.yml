@@ -1,10 +1,6 @@
 version: '3'
 
 includes:
-    tree:
-        taskfile: tasks/tree.yml
-    dag:
-        taskfile: tasks/dag.yml
     docker:
         taskfile: tasks/docker.yml
 
