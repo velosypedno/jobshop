@@ -17,7 +17,6 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
 	batchservice "github.com/velosypedno/jobshop/internal/backend/services/batch"
-	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
@@ -197,9 +196,9 @@ func (m *mockRunRepo) CreateMany(_ context.Context, specs []domain.CreateRunSpec
 	return ids, nil
 }
 
-type mockDispatcher struct{ submitted []runner.Task }
+type mockNotifier struct{ wakeups int }
 
-func (m *mockDispatcher) Submit(task runner.Task) { m.submitted = append(m.submitted, task) }
+func (m *mockNotifier) WakeUp() { m.wakeups++ }
 
 func TestBatchHandlersLifecycle(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -220,10 +219,10 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 	runRepo := &mockRunRepo{items: make(map[uuid.UUID]domain.Run)}
 	runSetRepo := &mockRunSetRepo{items: make(map[uuid.UUID]domain.RunSet), runs: runRepo}
 	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]domain.Batch), runSets: runSetRepo, runs: runRepo}
-	dispatcher := &mockDispatcher{}
+	notifier := &mockNotifier{}
 	logger := zap.NewNop()
 
-	svc := batchservice.New(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher)
+	svc := batchservice.New(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, notifier)
 
 	router := gin.New()
 	g := router.Group("/api/v1/batches")
@@ -256,7 +255,8 @@ func TestBatchHandlersLifecycle(t *testing.T) {
 		assert.Equal(t, 4, resp.RunSetsCount)
 		assert.Equal(t, 8, resp.RunsCount)
 		assert.Equal(t, domain.AggregateStatusPending, resp.Status)
-		assert.Len(t, dispatcher.submitted, 8)
+		assert.Equal(t, 1, notifier.wakeups)
+		assert.Len(t, runRepo.items, 8)
 	})
 
 	t.Run("get batch returns summary counts", func(t *testing.T) {
@@ -321,10 +321,10 @@ func TestExpandBatchHandler(t *testing.T) {
 	runRepo := &mockRunRepo{items: make(map[uuid.UUID]domain.Run)}
 	runSetRepo := &mockRunSetRepo{items: make(map[uuid.UUID]domain.RunSet), runs: runRepo}
 	batchRepo := &mockBatchRepo{batches: make(map[uuid.UUID]domain.Batch), runSets: runSetRepo, runs: runRepo}
-	dispatcher := &mockDispatcher{}
+	notifier := &mockNotifier{}
 	logger := zap.NewNop()
 
-	svc := batchservice.New(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, dispatcher)
+	svc := batchservice.New(probRepo, solverRepo, batchRepo, runSetRepo, runRepo, reg, notifier)
 
 	router := gin.New()
 	g := router.Group("/api/v1/batches")
@@ -348,7 +348,8 @@ func TestExpandBatchHandler(t *testing.T) {
 	batchID := created.ID.String()
 
 	t.Run("add 1 solver runs against all 2 existing problems and inherits runs_per_pair=2", func(t *testing.T) {
-		beforeDispatched := len(dispatcher.submitted)
+		beforeRuns := len(runRepo.items)
+		beforeWakeups := notifier.wakeups
 		body, _ := json.Marshal(map[string]any{
 			"solver_ids": []string{s3.String()},
 		})
@@ -363,11 +364,13 @@ func TestExpandBatchHandler(t *testing.T) {
 		assert.Equal(t, 2, resp.AddedRunSetsCount)
 		assert.Equal(t, 4, resp.AddedRunsCount)
 		assert.Equal(t, 2, resp.RunsPerPair)
-		assert.Equal(t, 4, len(dispatcher.submitted)-beforeDispatched)
+		assert.Equal(t, 4, len(runRepo.items)-beforeRuns)
+		assert.Equal(t, 1, notifier.wakeups-beforeWakeups)
 	})
 
 	t.Run("add 1 problem runs against all 3 existing solvers with custom runs_per_pair=3", func(t *testing.T) {
-		beforeDispatched := len(dispatcher.submitted)
+		beforeRuns := len(runRepo.items)
+		beforeWakeups := notifier.wakeups
 		body, _ := json.Marshal(map[string]any{
 			"problem_ids":   []string{p3.String()},
 			"runs_per_pair": 3,
@@ -383,7 +386,8 @@ func TestExpandBatchHandler(t *testing.T) {
 		assert.Equal(t, 3, resp.AddedRunSetsCount)
 		assert.Equal(t, 9, resp.AddedRunsCount)
 		assert.Equal(t, 3, resp.RunsPerPair)
-		assert.Equal(t, 9, len(dispatcher.submitted)-beforeDispatched)
+		assert.Equal(t, 9, len(runRepo.items)-beforeRuns)
+		assert.Equal(t, 1, notifier.wakeups-beforeWakeups)
 	})
 
 	t.Run("add both 1 problem and 1 solver creates full cartesian delta (4 + 3 = 7 pairs)", func(t *testing.T) {

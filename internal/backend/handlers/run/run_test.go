@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
 )
 
@@ -47,29 +46,10 @@ func (m *mockRunRepo) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (m *mockRunRepo) MarkRunning(_ context.Context, _ uuid.UUID, _ time.Time) (bool, error) {
-	return false, nil
-}
-func (m *mockRunRepo) MarkCompleted(_ context.Context, _ uuid.UUID, _ time.Time, _ int64) error {
-	return nil
-}
-func (m *mockRunRepo) MarkFailed(_ context.Context, _ uuid.UUID, _ time.Time, _ string) error {
-	return nil
-}
-func (m *mockRunRepo) FailByStatus(_ context.Context, _ domain.RunStatus, _ time.Time, _ string) (int64, error) {
-	return 0, nil
-}
-func (m *mockRunRepo) ListIDsByStatus(_ context.Context, _ domain.RunStatus) ([]uuid.UUID, error) {
-	return nil, nil
-}
-
 type mockSolutionRepo struct {
 	byRun map[uuid.UUID]domain.Solution
 }
 
-func (m *mockSolutionRepo) Create(_ context.Context, _ uuid.UUID, _ domain.SolutionObjectives, _ core.Solution, _ core.Telemetry) (uuid.UUID, error) {
-	return uuid.Nil, nil
-}
 func (m *mockSolutionRepo) GetByID(_ context.Context, _ uuid.UUID) (domain.Solution, error) {
 	return domain.Solution{}, sql.ErrNoRows
 }
@@ -124,7 +104,7 @@ func TestRunHandlersLifecycle(t *testing.T) {
 		},
 	}
 	logger := zap.NewNop()
-	svc := runservice.New(1, runRepo, nil, nil, solRepo, nil, logger)
+	svc := runservice.New(runRepo, solRepo)
 
 	router := gin.New()
 	g := router.Group("/api/v1/runs")

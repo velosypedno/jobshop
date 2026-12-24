@@ -51,6 +51,12 @@ type CreateRunSpec struct {
 	RunIndex int
 }
 
+type ClaimedRun struct {
+	RunID     uuid.UUID
+	ProblemID uuid.UUID
+	SolverID  uuid.UUID
+}
+
 type RunFilter struct {
 	RunSetID  *uuid.UUID
 	BatchID   *uuid.UUID

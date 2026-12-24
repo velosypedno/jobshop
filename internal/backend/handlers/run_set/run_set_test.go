@@ -17,7 +17,6 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/handlers"
 	"github.com/velosypedno/jobshop/internal/backend/registry"
-	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
 	runsetservice "github.com/velosypedno/jobshop/internal/backend/services/run_set"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 	"go.uber.org/zap"
@@ -168,9 +167,9 @@ func (m *mockRunRepo) List(_ context.Context, filter domain.RunFilter) ([]domain
 	return out, len(out), nil
 }
 
-type mockDispatcher struct{ submitted []runner.Task }
+type mockNotifier struct{ wakeups int }
 
-func (m *mockDispatcher) Submit(task runner.Task) { m.submitted = append(m.submitted, task) }
+func (m *mockNotifier) WakeUp() { m.wakeups++ }
 
 func TestRunSetHandlersLifecycle(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -202,10 +201,10 @@ func TestRunSetHandlersLifecycle(t *testing.T) {
 	}
 	runRepo := &mockRunRepo{items: make(map[uuid.UUID]domain.Run)}
 	runSetRepo := &mockRunSetRepo{sets: make(map[uuid.UUID]domain.RunSet), runs: runRepo}
-	dispatcher := &mockDispatcher{}
+	notifier := &mockNotifier{}
 	logger := zap.NewNop()
 
-	svc := runsetservice.New(probRepo, solverRepo, runSetRepo, runRepo, reg, dispatcher)
+	svc := runsetservice.New(probRepo, solverRepo, runSetRepo, runRepo, reg, notifier)
 
 	router := gin.New()
 	g := router.Group("/api/v1/run-sets")
@@ -243,7 +242,8 @@ func TestRunSetHandlersLifecycle(t *testing.T) {
 		runSetID = resp.ID.String()
 		assert.Equal(t, 5, resp.RunsCount)
 		assert.Equal(t, domain.AggregateStatusPending, resp.Status)
-		assert.Len(t, dispatcher.submitted, 5)
+		assert.Equal(t, 1, notifier.wakeups)
+		assert.Len(t, runRepo.items, 5)
 	})
 
 	t.Run("get returns run set summary", func(t *testing.T) {

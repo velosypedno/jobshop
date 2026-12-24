@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -41,8 +40,8 @@ type builderLookup interface {
 	Get(key core.SolverMeta) (builders.Builder, bool)
 }
 
-type runDispatcher interface {
-	Submit(task runner.Task)
+type runNotifier interface {
+	WakeUp()
 }
 
 type CreateInput struct {
@@ -65,7 +64,7 @@ type Service struct {
 	runSetRepo  runSetStore
 	runRepo     runsCreator
 	reg         builderLookup
-	dispatcher  runDispatcher
+	notifier    runNotifier
 }
 
 func New(
@@ -74,7 +73,7 @@ func New(
 	runSetRepo runSetStore,
 	runRepo runsCreator,
 	reg builderLookup,
-	dispatcher runDispatcher,
+	notifier runNotifier,
 ) *Service {
 	return &Service{
 		problemRepo: problemRepo,
@@ -82,7 +81,7 @@ func New(
 		runSetRepo:  runSetRepo,
 		runRepo:     runRepo,
 		reg:         reg,
-		dispatcher:  dispatcher,
+		notifier:    notifier,
 	}
 }
 
@@ -98,8 +97,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (CreateResult, 
 		}
 	}
 
-	probRec, err := s.problemRepo.GetByID(ctx, input.ProblemID)
-	if err != nil {
+	if _, err := s.problemRepo.GetByID(ctx, input.ProblemID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return CreateResult{}, domain.ErrProblemNotFound
 		}
@@ -146,18 +144,8 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (CreateResult, 
 		return CreateResult{}, fmt.Errorf("create runs: %w", err)
 	}
 
-	p := probRec.Problem
-	solverSpec := runner.SolverSpec{
-		Meta:   key,
-		Name:   solverRec.Name,
-		Params: solverRec.Params,
-	}
-	for _, rid := range runIDs {
-		s.dispatcher.Submit(runner.Task{
-			ID:      rid,
-			Problem: &p,
-			Solver:  solverSpec,
-		})
+	if s.notifier != nil {
+		s.notifier.WakeUp()
 	}
 
 	return CreateResult{

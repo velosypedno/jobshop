@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
-	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
@@ -44,8 +43,8 @@ type builderLookup interface {
 	Get(key core.SolverMeta) (builders.Builder, bool)
 }
 
-type runDispatcher interface {
-	Submit(task runner.Task)
+type runNotifier interface {
+	WakeUp()
 }
 
 type Service struct {
@@ -55,8 +54,8 @@ type Service struct {
 	runSetRepo  runSetStore
 	runRepo     runsCreator
 
-	reg        builderLookup
-	dispatcher runDispatcher
+	reg      builderLookup
+	notifier runNotifier
 }
 
 func New(
@@ -67,7 +66,7 @@ func New(
 	runRepo runsCreator,
 
 	reg builderLookup,
-	dispatcher runDispatcher,
+	notifier runNotifier,
 ) *Service {
 	return &Service{
 		problemRepo: problemRepo,
@@ -76,8 +75,8 @@ func New(
 		runSetRepo:  runSetRepo,
 		runRepo:     runRepo,
 
-		reg:        reg,
-		dispatcher: dispatcher,
+		reg:      reg,
+		notifier: notifier,
 	}
 }
 

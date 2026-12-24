@@ -31,6 +31,7 @@ import (
 	solutionrepo "github.com/velosypedno/jobshop/internal/backend/repos/solution"
 	solverrepo "github.com/velosypedno/jobshop/internal/backend/repos/solver"
 	batchservice "github.com/velosypedno/jobshop/internal/backend/services/batch"
+	executorservice "github.com/velosypedno/jobshop/internal/backend/services/executor"
 	fcservice "github.com/velosypedno/jobshop/internal/backend/services/factory_config"
 	probservice "github.com/velosypedno/jobshop/internal/backend/services/problem"
 	runservice "github.com/velosypedno/jobshop/internal/backend/services/run"
@@ -109,11 +110,11 @@ const (
 )
 
 type App struct {
-	cfg        *Config
-	DB         *sql.DB
-	API        *http.Server
-	RunService *runservice.Service
-	l          *zap.Logger
+	cfg      *Config
+	DB       *sql.DB
+	API      *http.Server
+	Executor *executorservice.Service
+	l        *zap.Logger
 }
 
 func New(cfg *Config, l *zap.Logger) *App {
@@ -167,7 +168,8 @@ func (a *App) Run(ctx context.Context) (runErr error) {
 	factoryConfigService := fcservice.New(factoryConfigRepo)
 	problemService := probservice.New(factoryConfigRepo, problemRepo)
 	solverService := solverservice.New(solverRegistry, solverRepo)
-	a.RunService = runservice.New(
+	runService := runservice.New(runRepo, solutionRepo)
+	a.Executor = executorservice.New(
 		a.cfg.Runner.Workers,
 		runRepo,
 		problemRepo,
@@ -176,11 +178,11 @@ func (a *App) Run(ctx context.Context) (runErr error) {
 		solverRegistry,
 		a.l,
 	)
-	if err := a.RunService.Start(runCtx); err != nil {
-		return fmt.Errorf("start run service: %w", err)
+	if err := a.Executor.Start(runCtx); err != nil {
+		return fmt.Errorf("start executor service: %w", err)
 	}
-	runSetService := runsetservice.New(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.RunService)
-	batchService := batchservice.New(problemRepo, solverRepo, batchRepo, runSetRepo, runRepo, solverRegistry, a.RunService)
+	runSetService := runsetservice.New(problemRepo, solverRepo, runSetRepo, runRepo, solverRegistry, a.Executor)
+	batchService := batchservice.New(problemRepo, solverRepo, batchRepo, runSetRepo, runRepo, solverRegistry, a.Executor)
 	searchService := searchservice.New(factoryConfigRepo, problemRepo, solverRepo, solverRegistry)
 
 	// api
@@ -190,7 +192,7 @@ func (a *App) Run(ctx context.Context) (runErr error) {
 		solverService,
 		batchService,
 		runSetService,
-		a.RunService,
+		runService,
 		searchService,
 	)
 	a.API = &http.Server{
@@ -232,11 +234,11 @@ func (a *App) shutdown(timeoutCtx context.Context) error {
 		a.API = nil
 	}
 
-	// run service
-	if a.RunService != nil {
-		a.RunService.Wait()
-		a.l.Info("Run service shutdown successfully")
-		a.RunService = nil
+	// executor
+	if a.Executor != nil {
+		a.Executor.Wait()
+		a.l.Info("Executor shutdown successfully")
+		a.Executor = nil
 	}
 
 	// db

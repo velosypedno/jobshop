@@ -8,8 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/velosypedno/jobshop/internal/backend/domain"
-	"github.com/velosypedno/jobshop/internal/backend/services/run/runner"
-	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
 type ExpandInput struct {
@@ -152,10 +150,8 @@ func (s *Service) Expand(ctx context.Context, batchID uuid.UUID, input ExpandInp
 		}
 	}
 
-	problemsByID := make(map[uuid.UUID]*core.Problem, len(neededProblems))
 	for _, pid := range neededProblems {
-		probRec, err := s.problemRepo.GetByID(ctx, pid)
-		if err != nil {
+		if _, err := s.problemRepo.GetByID(ctx, pid); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ExpandResult{}, &domain.ValidationError{
 					Err:     domain.ErrProblemNotFound,
@@ -164,11 +160,8 @@ func (s *Service) Expand(ctx context.Context, batchID uuid.UUID, input ExpandInp
 			}
 			return ExpandResult{}, fmt.Errorf("verify problem %s: %w", pid, err)
 		}
-		p := probRec.Problem
-		problemsByID[pid] = &p
 	}
 
-	solversByID := make(map[uuid.UUID]runner.SolverSpec, len(neededSolvers))
 	for _, sid := range neededSolvers {
 		solverRec, err := s.solverRepo.GetByID(ctx, sid)
 		if err != nil {
@@ -186,11 +179,6 @@ func (s *Service) Expand(ctx context.Context, batchID uuid.UUID, input ExpandInp
 				Err:     domain.ErrBuilderNotFound,
 				Message: fmt.Sprintf("builder %s for solver %s is no longer registered", key, solverRec.Name),
 			}
-		}
-		solversByID[sid] = runner.SolverSpec{
-			Meta:   key,
-			Name:   solverRec.Name,
-			Params: solverRec.Params,
 		}
 	}
 
@@ -210,22 +198,12 @@ func (s *Service) Expand(ctx context.Context, batchID uuid.UUID, input ExpandInp
 		return ExpandResult{}, fmt.Errorf("create expanded batch run sets: %w", err)
 	}
 
-	type pendingTaskMeta struct {
-		problemID uuid.UUID
-		solverID  uuid.UUID
-	}
 	runSpecs := make([]domain.CreateRunSpec, 0, totalNewRuns)
-	taskMetas := make([]pendingTaskMeta, 0, totalNewRuns)
-	for i, rsID := range runSetIDs {
-		rsSpec := runSetSpecs[i]
+	for _, rsID := range runSetIDs {
 		for k := 1; k <= runsPerPair; k++ {
 			runSpecs = append(runSpecs, domain.CreateRunSpec{
 				RunSetID: rsID,
 				RunIndex: k,
-			})
-			taskMetas = append(taskMetas, pendingTaskMeta{
-				problemID: rsSpec.ProblemID,
-				solverID:  rsSpec.SolverID,
 			})
 		}
 	}
@@ -235,13 +213,8 @@ func (s *Service) Expand(ctx context.Context, batchID uuid.UUID, input ExpandInp
 		return ExpandResult{}, fmt.Errorf("create expanded batch runs: %w", err)
 	}
 
-	for i, rid := range runIDs {
-		meta := taskMetas[i]
-		s.dispatcher.Submit(runner.Task{
-			ID:      rid,
-			Problem: problemsByID[meta.problemID],
-			Solver:  solversByID[meta.solverID],
-		})
+	if s.notifier != nil {
+		s.notifier.WakeUp()
 	}
 
 	updatedCounts := summary.Counts

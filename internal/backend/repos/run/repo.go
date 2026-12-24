@@ -186,25 +186,34 @@ func (r *Repo) List(ctx context.Context, filter domain.RunFilter) ([]domain.Run,
 	return records, total, nil
 }
 
-// MarkRunning atomically transitions a run from pending -> running.
-// Returns true if this caller claimed the run, or false if it was already claimed or deleted.
-func (r *Repo) MarkRunning(ctx context.Context, id uuid.UUID, startedAt time.Time) (bool, error) {
-	res, err := r.db.ExecContext(
+func (r *Repo) ClaimNextPending(ctx context.Context, startedAt time.Time) (domain.ClaimedRun, error) {
+	query := `
+		WITH next_run AS (
+			SELECT id
+			FROM runs
+			WHERE status = $1
+			ORDER BY created_at ASC, id ASC
+			LIMIT 1
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE runs r
+		SET status = $2, started_at = $3, error_message = NULL
+		FROM next_run, run_sets rs
+		WHERE r.id = next_run.id AND rs.id = r.run_set_id
+		RETURNING r.id, rs.problem_id, rs.solver_id
+	`
+	var claimed domain.ClaimedRun
+	err := r.db.QueryRowContext(
 		ctx,
-		`UPDATE runs SET status = $1, started_at = $2, error_message = NULL WHERE id = $3 AND status = $4`,
+		query,
+		string(domain.RunStatusPending),
 		string(domain.RunStatusRunning),
 		startedAt,
-		id,
-		string(domain.RunStatusPending),
-	)
+	).Scan(&claimed.RunID, &claimed.ProblemID, &claimed.SolverID)
 	if err != nil {
-		return false, err
+		return domain.ClaimedRun{}, err
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return affected == 1, nil
+	return claimed, nil
 }
 
 func (r *Repo) MarkCompleted(ctx context.Context, id uuid.UUID, finishedAt time.Time, runtimeMs int64) error {
@@ -244,31 +253,6 @@ func (r *Repo) FailByStatus(ctx context.Context, status domain.RunStatus, finish
 		return 0, err
 	}
 	return res.RowsAffected()
-}
-
-func (r *Repo) ListIDsByStatus(ctx context.Context, status domain.RunStatus) ([]uuid.UUID, error) {
-	rows, err := r.db.QueryContext(
-		ctx,
-		`SELECT id FROM runs WHERE status = $1 ORDER BY created_at ASC`,
-		string(status),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var ids []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return ids, nil
 }
 
 func (r *Repo) Delete(ctx context.Context, id uuid.UUID) error {
