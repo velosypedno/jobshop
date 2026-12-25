@@ -8,6 +8,7 @@ import (
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders/annealing"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders/ga"
+	"github.com/velosypedno/jobshop/internal/backend/registry/builders/greedy"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders/random"
 	"github.com/velosypedno/jobshop/internal/backend/registry/builders/tabu"
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -26,6 +27,7 @@ func New() *Registry {
 func Default() (*Registry, error) {
 	r := New()
 	groups := [][]builders.Builder{
+		greedy.All(),
 		random.All(),
 		annealing.All(),
 		tabu.All(),

@@ -10,13 +10,13 @@ import (
 type machineTimeSlots map[core.MachineID][]core.Period
 type machineTypeIndex map[core.MachineType][]core.MachineID
 
-type session struct {
+type Session struct {
 	occupiedMap      machineTimeSlots
 	machineTypeIndex machineTypeIndex
 	solution         core.Solution
 }
 
-func newSession(machines []*core.Machine) *session {
+func NewSession(machines []*core.Machine) *Session {
 	timeSlotsMap := make(map[core.MachineID][]core.Period, len(machines))
 	typeIdx := make(map[core.MachineType][]core.MachineID)
 
@@ -25,14 +25,22 @@ func newSession(machines []*core.Machine) *session {
 		typeIdx[machine.Type] = append(typeIdx[machine.Type], machine.ID)
 	}
 
-	return &session{
+	return &Session{
 		occupiedMap:      timeSlotsMap,
 		machineTypeIndex: typeIdx,
 		solution:         core.NewSolution(),
 	}
 }
 
-func (s *session) findOpSolution(op *core.Operation) core.OpSolution {
+func newSession(machines []*core.Machine) *Session {
+	return NewSession(machines)
+}
+
+func (s *Session) Solution() core.Solution {
+	return s.solution
+}
+
+func (s *Session) PreviewOpSolution(op *core.Operation) core.OpSolution {
 	startOffset := s.getReadyOffset(op)
 	targetMachineIDs := s.machineTypeIndex[op.MachineType]
 
@@ -50,18 +58,24 @@ func (s *session) findOpSolution(op *core.Operation) core.OpSolution {
 		}
 	}
 
-	opSolution := core.OpSolution{
+	return core.OpSolution{
 		Period:    bestPeriod,
 		MachineID: bestMachineID,
 	}
+}
 
-	s.solution.OperationMap[op.ID] = opSolution
-	s.occupiedMap[bestMachineID] = append(s.occupiedMap[bestMachineID], bestPeriod)
+func (s *Session) CommitOpSolution(opID core.OpID, opSolution core.OpSolution) {
+	s.solution.OperationMap[opID] = opSolution
+	s.occupiedMap[opSolution.MachineID] = append(s.occupiedMap[opSolution.MachineID], opSolution.Period)
+}
 
+func (s *Session) findOpSolution(op *core.Operation) core.OpSolution {
+	opSolution := s.PreviewOpSolution(op)
+	s.CommitOpSolution(op.ID, opSolution)
 	return opSolution
 }
 
-func (s *session) findEarliestGap(startOffset time.Duration, duration time.Duration, occupied []core.Period) core.Period {
+func (s *Session) findEarliestGap(startOffset time.Duration, duration time.Duration, occupied []core.Period) core.Period {
 	sort.Slice(occupied, func(i, j int) bool {
 		return occupied[i].Offset < occupied[j].Offset
 	})
@@ -91,7 +105,7 @@ func (s *session) findEarliestGap(startOffset time.Duration, duration time.Durat
 	}
 }
 
-func (s *session) getReadyOffset(op *core.Operation) time.Duration {
+func (s *Session) getReadyOffset(op *core.Operation) time.Duration {
 	var readyOffset time.Duration
 
 	for _, predecessorID := range op.Predecessors {
