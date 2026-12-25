@@ -13,7 +13,6 @@ import AddBoxIcon from '@mui/icons-material/AddBox'
 import TuneIcon from '@mui/icons-material/Tune'
 import AssignmentIcon from '@mui/icons-material/Assignment'
 import AccountTreeIcon from '@mui/icons-material/AccountTree'
-import InsightsIcon from '@mui/icons-material/Insights'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import MenuIcon from '@mui/icons-material/Menu'
 
@@ -52,16 +51,12 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: 'Pipeline',
+    title: 'Experiments',
     items: [
       { label: 'Problems', to: '/problems', icon: <AssignmentIcon fontSize="small" /> },
       { label: 'Solvers', to: '/solvers', icon: <TuneIcon fontSize="small" /> },
       { label: 'Runs & Solutions', to: '/runs', icon: <AccountTreeIcon fontSize="small" /> },
     ],
-  },
-  {
-    title: 'Monitoring',
-    items: [{ label: 'Dashboards', icon: <InsightsIcon fontSize="small" />, badge: 'Soon' }],
   },
 ]
 

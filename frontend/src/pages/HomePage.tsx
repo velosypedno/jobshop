@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Box, CircularProgress, Typography } from '@mui/material'
 import { ApiErrorAlert } from '../components/common/ApiErrorAlert'
 import { WorkspaceSearchBar } from '../components/home/WorkspaceSearchBar'
-import { PipelineFlowCard } from '../components/home/PipelineFlowCard'
+import { WorkspaceEntitiesCard } from '../components/home/WorkspaceEntitiesCard'
 import { AttentionAndReadiness } from '../components/home/AttentionAndReadiness'
 import { ActivityFeedCard } from '../components/home/ActivityFeedCard'
 import { QuickActionsAndBreakdown } from '../components/home/QuickActionsAndBreakdown'
@@ -89,8 +89,8 @@ export function HomePage() {
 
       {loadError && <ApiErrorAlert error={loadError} onClose={() => setLoadError(null)} />}
 
-      {/* Interactive Connected Pipeline Flow */}
-      <PipelineFlowCard
+      {/* Workspace Entities Overview */}
+      <WorkspaceEntitiesCard
         loading={loading}
         totalConfigs={configs.length}
         validConfigs={validConfigs}
