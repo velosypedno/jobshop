@@ -9,6 +9,7 @@ const (
 	ErrCodeInvalidJSON          ErrorCode = "INVALID_JSON"
 	ErrCodeInvalidFactoryConfig ErrorCode = "INVALID_FACTORY_CONFIG"
 	ErrCodeInvalidOrder         ErrorCode = "INVALID_ORDER"
+	ErrCodeInvalidConstraints   ErrorCode = "INVALID_CONSTRAINTS"
 	ErrCodeInvalidUUID          ErrorCode = "INVALID_UUID"
 	ErrCodeInvalidRequestBody   ErrorCode = "INVALID_REQUEST_BODY"
 	ErrCodeNotFound             ErrorCode = "NOT_FOUND"

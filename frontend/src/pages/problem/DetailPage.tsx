@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useMemo } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { Box, Button, Chip, CircularProgress, TextField, Typography } from '@mui/material'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { ConfirmModal, MetaInfoBox, PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
@@ -174,23 +175,52 @@ export function DetailPage() {
       <PageHeader
         title={problem.name || `Problem ${problem.id.slice(0, 8)}…`}
         action={
-          <Button
-            variant="contained"
-            onClick={() => setShowDeleteModal(true)}
-            sx={{
-              backgroundColor: '#d93025',
-              color: '#fff',
-              borderRadius: '6px',
-              padding: '10px 20px',
-              fontSize: '14px',
-              fontWeight: 500,
-              textTransform: 'none',
-              boxShadow: 'none',
-              '&:hover': { backgroundColor: '#c5221f' },
-            }}
-          >
-            Delete Problem
-          </Button>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              startIcon={<ContentCopyIcon sx={{ fontSize: '16px' }} />}
+              onClick={() =>
+                navigate('/problems/new', {
+                  state: {
+                    factoryConfigId: problem.factory_config_id,
+                    name: problem.name ? `${problem.name} (copy)` : '',
+                    order: problem.order,
+                    constraints: problem.problem.constraints,
+                  },
+                })
+              }
+              sx={{
+                borderColor: '#dadce0',
+                color: '#3c4043',
+                backgroundColor: '#fff',
+                borderRadius: '6px',
+                padding: '9px 16px',
+                fontSize: '14px',
+                fontWeight: 500,
+                textTransform: 'none',
+                '&:hover': { borderColor: '#2e7d32', color: '#2e7d32', backgroundColor: '#f6fbf7' },
+              }}
+            >
+              Clone with Constraints
+            </Button>
+            <Button
+              variant="contained"
+              onClick={() => setShowDeleteModal(true)}
+              sx={{
+                backgroundColor: '#d93025',
+                color: '#fff',
+                borderRadius: '6px',
+                padding: '10px 20px',
+                fontSize: '14px',
+                fontWeight: 500,
+                textTransform: 'none',
+                boxShadow: 'none',
+                '&:hover': { backgroundColor: '#c5221f' },
+              }}
+            >
+              Delete Problem
+            </Button>
+          </Box>
         }
       />
 

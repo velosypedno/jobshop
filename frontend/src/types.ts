@@ -57,9 +57,25 @@ export interface ProblemMachineData {
   name: string
 }
 
+export interface DowntimePeriod {
+  offset: string
+  duration: string
+  offset_seconds?: number
+  duration_seconds?: number
+}
+
+export interface HardConstraintsData {
+  machine_downtime?: Record<string, DowntimePeriod[]>
+}
+
+export interface ProblemConstraints {
+  hard?: HardConstraintsData
+}
+
 export interface ProblemData {
   jobs: ProblemJobData[]
   machines: ProblemMachineData[]
+  constraints?: ProblemConstraints
 }
 
 export interface MachineTypeSummaryItem {

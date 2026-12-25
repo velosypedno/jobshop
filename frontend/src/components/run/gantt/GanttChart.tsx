@@ -454,6 +454,35 @@ export function GanttChart({
             }
           />
 
+          {data.totalDowntimeWindows > 0 && (
+            <Box
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                px: '8px',
+                py: '3px',
+                borderRadius: '6px',
+                border: '1px solid #dadce0',
+                backgroundColor: '#ffffff',
+              }}
+            >
+              <Box
+                sx={{
+                  width: '14px',
+                  height: '12px',
+                  borderRadius: '2px',
+                  border: '1px dashed #64748b',
+                  background:
+                    'repeating-linear-gradient(-45deg, rgba(100,116,139,0.28), rgba(100,116,139,0.28) 3px, rgba(241,245,249,0.7) 3px, rgba(241,245,249,0.7) 6px)',
+                }}
+              />
+              <Typography sx={{ fontSize: '12px', color: '#475569', fontWeight: 500 }}>
+                Downtime ({data.totalDowntimeWindows})
+              </Typography>
+            </Box>
+          )}
+
           {pinnedJobItem && (
             <Chip
               size="small"
@@ -920,6 +949,63 @@ export function GanttChart({
                           Idle — no scheduled operations
                         </Typography>
                       )}
+
+                      {/* Machine Downtime Windows (behind operation blocks) */}
+                      {machine.downtimes.map((dt, dtIdx) => {
+                        if (dt.offsetSec >= safeMakespan) return null
+                        const clippedEnd = Math.min(dt.endSec, safeMakespan)
+                        const visibleDur = clippedEnd - dt.offsetSec
+                        if (visibleDur <= 0) return null
+
+                        const leftPx = (dt.offsetSec / safeMakespan) * timelineWidth
+                        const widthPx = Math.max(3, (visibleDur / safeMakespan) * timelineWidth)
+                        const isClipped = dt.endSec > safeMakespan
+                        const tooltipText = `Downtime · ${dt.machineName}: ${formatOffsetTime(dt.offsetSec)} → ${formatOffsetTime(dt.endSec)} (${formatOffsetTime(dt.durationSec)})${isClipped ? ' · extends beyond makespan' : ''}`
+
+                        return (
+                          <Tooltip key={`dt-${dt.machineId}-${dtIdx}`} title={tooltipText} arrow placement="top">
+                            <Box
+                              sx={{
+                                position: 'absolute',
+                                left: `${leftPx}px`,
+                                top: `${BLOCK_PAD_Y}px`,
+                                width: `${widthPx}px`,
+                                height: `${BLOCK_HEIGHT}px`,
+                                borderRadius: '3px',
+                                background:
+                                  'repeating-linear-gradient(-45deg, rgba(100, 116, 139, 0.22), rgba(100, 116, 139, 0.22) 5px, rgba(226, 232, 240, 0.45) 5px, rgba(226, 232, 240, 0.45) 10px)',
+                                border: '1px dashed #94a3b8',
+                                borderRight: isClipped ? '2px dotted #64748b' : '1px dashed #94a3b8',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                overflow: 'hidden',
+                                zIndex: 1,
+                                boxSizing: 'border-box',
+                              }}
+                            >
+                              {widthPx >= 64 && (
+                                <Typography
+                                  component="span"
+                                  sx={{
+                                    fontSize: '10px',
+                                    fontWeight: 600,
+                                    color: '#475569',
+                                    backgroundColor: 'rgba(255,255,255,0.75)',
+                                    px: '5px',
+                                    py: '1px',
+                                    borderRadius: '3px',
+                                    whiteSpace: 'nowrap',
+                                    userSelect: 'none',
+                                  }}
+                                >
+                                  Downtime
+                                </Typography>
+                              )}
+                            </Box>
+                          </Tooltip>
+                        )
+                      })}
 
                       {/* Operation Blocks */}
                       {machine.ops.map((op) => {

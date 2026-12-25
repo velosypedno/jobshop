@@ -60,7 +60,7 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 		}
 	}
 
-	sess := newSession(s.problem.Machines)
+	sess := NewSession(s.problem.Machines, s.problem.Constraints.Hard.MachineDowntime)
 	var finishOffset time.Duration
 
 	for len(readyList) > 0 {

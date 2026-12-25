@@ -18,6 +18,7 @@ import type { OrderEntry, ProblemData, ProblemSummary } from '../../types'
 import type { FactoryConfigData } from '../factory-config/FactoryConfigViewer'
 import { buildMachineColorMap } from '../../utils/colorUtils'
 import { CopyButton } from '../common/CommonComponents'
+import { formatOffsetTime } from '../run/gantt/ganttModel'
 import { TemplateGraphModal } from './TemplateGraphModal'
 
 interface ProblemSummaryViewerProps {
@@ -80,6 +81,14 @@ export function ProblemSummaryViewer({
 
   const jobs = useMemo(() => problem?.jobs ?? [], [problem])
   const machines = useMemo(() => problem?.machines ?? [], [problem])
+  const downtimeByMachine = useMemo(
+    () => problem?.constraints?.hard?.machine_downtime ?? {},
+    [problem],
+  )
+  const totalDowntimeWindows = useMemo(
+    () => Object.values(downtimeByMachine).reduce((sum, list) => sum + list.length, 0),
+    [downtimeByMachine],
+  )
 
   const machineColorMap = useMemo(
     () => buildMachineColorMap(machines.map((m) => ({ type_id: m.type }))),
@@ -328,11 +337,15 @@ export function ProblemSummaryViewer({
                     <TableCell sx={HEADER_CELL_SX}>Machine ID</TableCell>
                     <TableCell sx={HEADER_CELL_SX}>Type</TableCell>
                     <TableCell sx={HEADER_CELL_SX}>Name</TableCell>
+                    <TableCell sx={HEADER_CELL_SX}>
+                      Downtime Windows{totalDowntimeWindows > 0 ? ` (${totalDowntimeWindows})` : ''}
+                    </TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {machines.map((m) => {
                     const machineColor = machineColorMap[m.type] || '#5f6368'
+                    const windows = downtimeByMachine[String(m.id)] ?? []
                     return (
                       <TableRow key={m.id} sx={{ '&:last-child td': { borderBottom: 'none' } }}>
                         <TableCell
@@ -363,6 +376,38 @@ export function ProblemSummaryViewer({
                         </TableCell>
                         <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px', fontWeight: 500 }}>
                           {m.name}
+                        </TableCell>
+                        <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px' }}>
+                          {windows.length === 0 ? (
+                            <Typography sx={{ fontSize: '12px', color: '#9aa0a6' }}>—</Typography>
+                          ) : (
+                            <Box sx={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              {windows.map((w, idx) => {
+                                const offSec = w.offset_seconds ?? 0
+                                const durSec = w.duration_seconds ?? 0
+                                const label =
+                                  w.offset_seconds !== undefined && w.duration_seconds !== undefined
+                                    ? `${formatOffsetTime(offSec)} → ${formatOffsetTime(offSec + durSec)} (${formatOffsetTime(durSec)})`
+                                    : `${w.offset} (+${w.duration})`
+                                return (
+                                  <Chip
+                                    key={`${m.id}-${idx}-${w.offset}-${w.duration}`}
+                                    label={label}
+                                    size="small"
+                                    sx={{
+                                      height: '22px',
+                                      fontSize: '11.5px',
+                                      fontFamily: 'monospace',
+                                      backgroundColor: '#f1f5f9',
+                                      color: '#475569',
+                                      border: '1px dashed #94a3b8',
+                                      borderRadius: '4px',
+                                    }}
+                                  />
+                                )
+                              })}
+                            </Box>
+                          )}
                         </TableCell>
                       </TableRow>
                     )

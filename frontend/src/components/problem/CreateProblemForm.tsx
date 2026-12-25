@@ -13,18 +13,27 @@ import {
 } from '@mui/material'
 import { ApiErrorAlert } from '../common/ApiErrorAlert'
 import { FactoryConfigErrorPanel } from '../factory-config/FactoryConfigErrorPanel'
+import { ConstraintsErrorPanel } from './ConstraintsErrorPanel'
+import {
+  constraintsFromDowntimeRows,
+  deriveMachinesFromConfig,
+  DowntimeEditor,
+  downtimeRowsFromConstraints,
+  type DowntimeDraftRow,
+} from './DowntimeEditor'
 import { OrderErrorPanel } from './OrderErrorPanel'
 import { OrderFormBuilder } from './OrderFormBuilder'
 import { createProblem, uploadProblem } from '../../api/problems'
 import {
   ApiError,
   ApiErrorCode,
+  isConstraintsError,
   isFactoryConfigError,
   isOrderError,
   toApiError,
 } from '../../api/errors'
 import type { FactoryConfigData } from '../factory-config/FactoryConfigViewer'
-import type { FactoryConfigItem, OrderEntry } from '../../types'
+import type { FactoryConfigItem, OrderEntry, ProblemConstraints } from '../../types'
 
 type CreationMode = 'form' | 'json' | 'upload'
 
@@ -34,6 +43,9 @@ interface CreateProblemFormProps {
   /** Available valid configs when not using fixedConfig. */
   configs?: FactoryConfigItem[]
   initialConfigId?: string
+  initialName?: string
+  initialOrder?: OrderEntry[]
+  initialConstraints?: ProblemConstraints | null
   onCreated: (createdId: string) => void
   onCancel?: () => void
 }
@@ -46,17 +58,29 @@ function getTemplatesForConfig(cfg: FactoryConfigItem | null): FactoryConfigData
 
 function buildInitialAmounts(
   templates: FactoryConfigData['job_templates'],
+  initialOrder?: OrderEntry[],
 ): Record<number, number> {
   const map: Record<number, number> = {}
+  if (initialOrder && initialOrder.length > 0) {
+    for (const t of templates) map[t.id] = 0
+    for (const entry of initialOrder) map[entry.job_template_id] = entry.amount
+    return map
+  }
   for (const t of templates) map[t.id] = 1
   return map
 }
 
-function buildDefaultOrderJson(templates: FactoryConfigData['job_templates']): string {
-  const entries: OrderEntry[] = templates.map((t) => ({
-    job_template_id: t.id,
-    amount: 1,
-  }))
+function buildDefaultOrderJson(
+  templates: FactoryConfigData['job_templates'],
+  initialOrder?: OrderEntry[],
+): string {
+  const entries: OrderEntry[] =
+    initialOrder && initialOrder.length > 0
+      ? initialOrder
+      : templates.map((t) => ({
+          job_template_id: t.id,
+          amount: 1,
+        }))
   return JSON.stringify(entries, null, 2)
 }
 
@@ -64,6 +88,9 @@ export function CreateProblemForm({
   fixedConfig,
   configs = [],
   initialConfigId,
+  initialName = '',
+  initialOrder,
+  initialConstraints,
   onCreated,
   onCancel,
 }: CreateProblemFormProps) {
@@ -77,15 +104,20 @@ export function CreateProblemForm({
   }, [fixedConfig, configs, initialConfigId])
 
   const [selectedConfigId, setSelectedConfigId] = useState(initialSelectedConfig?.id ?? '')
-  const [name, setName] = useState('')
+  const [name, setName] = useState(initialName)
   const [mode, setMode] = useState<CreationMode>('form')
 
   const initialTemplates = getTemplatesForConfig(initialSelectedConfig)
   const [amounts, setAmounts] = useState<Record<number, number>>(() =>
-    buildInitialAmounts(initialTemplates),
+    buildInitialAmounts(initialTemplates, initialOrder),
   )
-  const [jsonText, setJsonText] = useState(() => buildDefaultOrderJson(initialTemplates))
+  const [jsonText, setJsonText] = useState(() =>
+    buildDefaultOrderJson(initialTemplates, initialOrder),
+  )
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [downtimeRows, setDowntimeRows] = useState<DowntimeDraftRow[]>(() =>
+    downtimeRowsFromConstraints(initialConstraints),
+  )
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<ApiError | null>(null)
@@ -96,6 +128,7 @@ export function CreateProblemForm({
   }, [fixedConfig, configs, selectedConfigId])
 
   const templates = useMemo(() => getTemplatesForConfig(activeConfig), [activeConfig])
+  const derivedMachines = useMemo(() => deriveMachinesFromConfig(activeConfig), [activeConfig])
 
   const handleConfigChange = (newId: string) => {
     setSelectedConfigId(newId)
@@ -104,6 +137,7 @@ export function CreateProblemForm({
     const tmpls = getTemplatesForConfig(cfg)
     setAmounts(buildInitialAmounts(tmpls))
     setJsonText(buildDefaultOrderJson(tmpls))
+    setDowntimeRows([])
   }
 
   const jsonSyntaxStatus = useMemo(() => {
@@ -160,6 +194,7 @@ export function CreateProblemForm({
     setSubmitting(true)
 
     const trimmedName = name.trim() || null
+    const constraints = constraintsFromDowntimeRows(downtimeRows)
 
     try {
       if (mode === 'upload') {
@@ -172,10 +207,12 @@ export function CreateProblemForm({
         const formData = new FormData()
         formData.append('factory_config_id', configId)
         if (trimmedName) formData.append('name', trimmedName)
+        if (constraints) formData.append('constraints', JSON.stringify(constraints))
         formData.append('file', selectedFile)
         const created = await uploadProblem(formData)
         setName('')
         setSelectedFile(null)
+        setDowntimeRows([])
         onCreated(created.id)
         return
       }
@@ -218,8 +255,10 @@ export function CreateProblemForm({
         factory_config_id: configId,
         name: trimmedName,
         order,
+        ...(constraints ? { constraints } : {}),
       })
       setName('')
+      setDowntimeRows([])
       onCreated(created.id)
     } catch (err) {
       setSubmitError(toApiError(err, 'Failed to create problem'))
@@ -397,10 +436,22 @@ export function CreateProblemForm({
         </Box>
       )}
 
+      {/* Machine Downtime (Hard Constraints) */}
+      <DowntimeEditor
+        machines={derivedMachines}
+        rows={downtimeRows}
+        onChange={setDowntimeRows}
+      />
+
       {/* Error Display */}
       {submitError &&
         (isOrderError(submitError) ? (
           <OrderErrorPanel
+            details={submitError.details}
+            onClose={() => setSubmitError(null)}
+          />
+        ) : isConstraintsError(submitError) ? (
+          <ConstraintsErrorPanel
             details={submitError.details}
             onClose={() => setSubmitError(null)}
           />

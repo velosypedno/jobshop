@@ -16,12 +16,16 @@ type Session struct {
 	solution         core.Solution
 }
 
-func NewSession(machines []*core.Machine) *Session {
+func NewSession(machines []*core.Machine, downtime core.MachineDowntime) *Session {
 	timeSlotsMap := make(map[core.MachineID][]core.Period, len(machines))
 	typeIdx := make(map[core.MachineType][]core.MachineID)
 
 	for _, machine := range machines {
-		timeSlotsMap[machine.ID] = []core.Period{}
+		if dt := downtime.ForMachine(machine.ID); len(dt) > 0 {
+			timeSlotsMap[machine.ID] = dt
+		} else {
+			timeSlotsMap[machine.ID] = []core.Period{}
+		}
 		typeIdx[machine.Type] = append(typeIdx[machine.Type], machine.ID)
 	}
 
@@ -30,10 +34,6 @@ func NewSession(machines []*core.Machine) *Session {
 		machineTypeIndex: typeIdx,
 		solution:         core.NewSolution(),
 	}
-}
-
-func newSession(machines []*core.Machine) *Session {
-	return NewSession(machines)
 }
 
 func (s *Session) Solution() core.Solution {

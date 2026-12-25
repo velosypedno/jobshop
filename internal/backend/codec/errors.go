@@ -85,6 +85,20 @@ type OrderEntryErrorDTO struct {
 	InvalidAmount      bool               `json:"invalid_amount,omitempty"`
 }
 
+type DowntimePeriodErrorDTO struct {
+	MachineID       core.MachineID `json:"machine_id"`
+	Index           int            `json:"index"`
+	Offset          string         `json:"offset"`
+	Duration        string         `json:"duration"`
+	InvalidOffset   bool           `json:"invalid_offset,omitempty"`
+	InvalidDuration bool           `json:"invalid_duration,omitempty"`
+}
+
+type ConstraintsErrorDTO struct {
+	DowntimePeriodErrors []DowntimePeriodErrorDTO `json:"downtime_period_errors,omitempty"`
+	UnknownMachineIDs    []core.MachineID         `json:"unknown_machine_ids,omitempty"`
+}
+
 func ToFactoryConfigErrorDTO(err *core.FactoryConfigError) *FactoryConfigErrorDTO {
 	if err == nil {
 		return nil
@@ -298,6 +312,30 @@ func ToOrderErrorDTO(err *core.OrderError) *OrderErrorDTO {
 				InvalidAmount:      e.InvalidAmount,
 			}
 		}
+	}
+	return dto
+}
+
+func ToConstraintsErrorDTO(err *core.ConstraintsError) *ConstraintsErrorDTO {
+	if err == nil {
+		return nil
+	}
+	dto := &ConstraintsErrorDTO{}
+	if len(err.DowntimePeriodErrors) > 0 {
+		dto.DowntimePeriodErrors = make([]DowntimePeriodErrorDTO, len(err.DowntimePeriodErrors))
+		for i, pe := range err.DowntimePeriodErrors {
+			dto.DowntimePeriodErrors[i] = DowntimePeriodErrorDTO{
+				MachineID:       pe.MachineID,
+				Index:           pe.Index,
+				Offset:          pe.Offset.String(),
+				Duration:        pe.Duration.String(),
+				InvalidOffset:   pe.InvalidOffset,
+				InvalidDuration: pe.InvalidDuration,
+			}
+		}
+	}
+	if len(err.UnknownMachineIDs) > 0 {
+		dto.UnknownMachineIDs = append([]core.MachineID(nil), err.UnknownMachineIDs...)
 	}
 	return dto
 }

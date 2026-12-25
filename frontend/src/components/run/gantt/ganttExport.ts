@@ -113,6 +113,12 @@ export function buildGanttSvg({
     `<path d="M 0 1 L 10 5 L 0 9 z" fill="#3c4043"/>`,
     `</marker>`,
   )
+  parts.push(
+    `<pattern id="gantt-downtime-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">`,
+    `<rect width="10" height="10" fill="#f1f5f9"/>`,
+    `<rect width="5" height="10" fill="#cbd5e1" opacity="0.65"/>`,
+    `</pattern>`,
+  )
   parts.push('</defs>')
 
   // Document canvas background
@@ -281,6 +287,33 @@ export function buildGanttSvg({
       `<text x="${endX.toFixed(1)}" y="${chartY + 15.5}" text-anchor="middle" font-family="${MONO_FONT}" font-size="10" font-weight="700" fill="#137333">${escapeXml(formatOffsetTime(data.makespanSec))}</text>`,
     )
   }
+
+  // Machine Downtime Windows (behind operation blocks)
+  data.machines.forEach((m, idx) => {
+    const ry = rowsTopY + idx * rowH
+    for (const dt of m.downtimes) {
+      if (dt.offsetSec >= safeMakespan) continue
+      const clippedEnd = Math.min(dt.endSec, safeMakespan)
+      const visibleDur = clippedEnd - dt.offsetSec
+      if (visibleDur <= 0) continue
+
+      const x = secToX(dt.offsetSec)
+      const w = Math.max(3, (visibleDur / safeMakespan) * timelineInnerW)
+      const y = ry + blockPadY
+
+      parts.push(
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${blockH}" rx="3" fill="url(#gantt-downtime-hatch)" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 2"/>`,
+      )
+      if (w >= 64) {
+        parts.push(
+          `<rect x="${(x + w / 2 - 26).toFixed(1)}" y="${(y + blockH / 2 - 8).toFixed(1)}" width="52" height="16" rx="3" fill="rgba(255,255,255,0.82)"/>`,
+        )
+        parts.push(
+          `<text x="${(x + w / 2).toFixed(1)}" y="${(y + blockH / 2 + 3.5).toFixed(1)}" text-anchor="middle" font-family="${SANS_FONT}" font-size="10" font-weight="600" fill="#475569">Downtime</text>`,
+        )
+      }
+    }
+  })
 
   // Operation Blocks (clean 3px radius, 2-line labels)
   data.machines.forEach((m, idx) => {

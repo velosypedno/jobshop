@@ -94,3 +94,35 @@ func TestFactoryConfigErrorRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, orig, decoded)
 }
+
+func TestProblemConstraintsRoundTrip(t *testing.T) {
+	dt, err := core.NewMachineDowntime(map[core.MachineID][]core.Period{
+		1: {
+			{Offset: 3 * time.Hour, Duration: 4 * time.Hour},
+			{Offset: 10 * time.Hour, Duration: 30 * time.Minute},
+		},
+	})
+	require.NoError(t, err)
+
+	prob := core.Problem{
+		Machines: []*core.Machine{{ID: 1, Type: 1, Name: "CNC-1"}},
+		Jobs:     []*core.Job{},
+		Constraints: core.Constraints{
+			Hard: core.HardConstraints{MachineDowntime: dt},
+		},
+	}
+
+	raw, err := EncodeProblem(prob)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"machine_downtime"`)
+	assert.Contains(t, string(raw), `"offset_seconds":10800`)
+
+	decoded, err := DecodeProblem(raw)
+	require.NoError(t, err)
+	assert.Equal(t, prob.Constraints.Hard.MachineDowntime.All(), decoded.Constraints.Hard.MachineDowntime.All())
+
+	// Also verify decoding from duration-only JSON and merging overlaps.
+	c, err := DecodeConstraints([]byte(`{"hard":{"machine_downtime":{"1":[{"offset":"1h","duration":"2h"},{"offset":"2h","duration":"2h"}]}}}`))
+	require.NoError(t, err)
+	assert.Equal(t, []core.Period{{Offset: 1 * time.Hour, Duration: 3 * time.Hour}}, c.Hard.MachineDowntime.ForMachine(1))
+}

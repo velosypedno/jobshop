@@ -44,6 +44,7 @@ func (s *Service) CreateFromOrderJSON(
 	factoryConfigID uuid.UUID,
 	name *string,
 	rawOrder json.RawMessage,
+	rawConstraints json.RawMessage,
 ) (uuid.UUID, error) {
 	order, err := codec.DecodeOrder(rawOrder)
 	if err != nil {
@@ -52,7 +53,11 @@ func (s *Service) CreateFromOrderJSON(
 			Message: fmt.Sprintf("failed to parse order json: %v", err),
 		}
 	}
-	return s.createWithOrder(ctx, factoryConfigID, name, order)
+	constraints, err := decodeConstraintsForCreate(rawConstraints)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return s.createWithOrder(ctx, factoryConfigID, name, order, constraints)
 }
 
 func (s *Service) CreateFromOrderReader(
@@ -60,6 +65,7 @@ func (s *Service) CreateFromOrderReader(
 	factoryConfigID uuid.UUID,
 	name *string,
 	r io.Reader,
+	rawConstraints json.RawMessage,
 ) (uuid.UUID, error) {
 	order, err := codec.DecodeOrdersFileReader(r)
 	if err != nil {
@@ -68,7 +74,30 @@ func (s *Service) CreateFromOrderReader(
 			Message: fmt.Sprintf("failed to parse order json: %v", err),
 		}
 	}
-	return s.createWithOrder(ctx, factoryConfigID, name, order)
+	constraints, err := decodeConstraintsForCreate(rawConstraints)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return s.createWithOrder(ctx, factoryConfigID, name, order, constraints)
+}
+
+func decodeConstraintsForCreate(raw json.RawMessage) (core.Constraints, error) {
+	constraints, err := codec.DecodeConstraints(raw)
+	if err != nil {
+		var cErr *core.ConstraintsError
+		if errors.As(err, &cErr) {
+			return core.Constraints{}, &domain.ValidationError{
+				Err:     domain.ErrInvalidConstraints,
+				Message: cErr.Error(),
+				Details: cErr,
+			}
+		}
+		return core.Constraints{}, &domain.ValidationError{
+			Err:     domain.ErrInvalidInput,
+			Message: fmt.Sprintf("failed to parse constraints json: %v", err),
+		}
+	}
+	return constraints, nil
 }
 
 func (s *Service) createWithOrder(
@@ -76,6 +105,7 @@ func (s *Service) createWithOrder(
 	factoryConfigID uuid.UUID,
 	name *string,
 	order core.Order,
+	constraints core.Constraints,
 ) (uuid.UUID, error) {
 	cfgRecord, err := s.factoryConfigRepo.GetByID(ctx, factoryConfigID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -121,6 +151,21 @@ func (s *Service) createWithOrder(
 			}
 		}
 		return uuid.Nil, fmt.Errorf("build problem: %w", err)
+	}
+
+	if !constraints.IsEmpty() {
+		prob, err = prob.WithConstraints(constraints)
+		if err != nil {
+			var cErr *core.ConstraintsError
+			if errors.As(err, &cErr) {
+				return uuid.Nil, &domain.ValidationError{
+					Err:     domain.ErrInvalidConstraints,
+					Message: cErr.Error(),
+					Details: cErr,
+				}
+			}
+			return uuid.Nil, fmt.Errorf("apply constraints: %w", err)
+		}
 	}
 
 	var normalizedName *string

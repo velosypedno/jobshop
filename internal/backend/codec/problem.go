@@ -9,8 +9,9 @@ import (
 )
 
 type problemDTO struct {
-	Jobs     []jobDTO     `json:"jobs"`
-	Machines []machineDTO `json:"machines"`
+	Jobs        []jobDTO        `json:"jobs"`
+	Machines    []machineDTO    `json:"machines"`
+	Constraints *constraintsDTO `json:"constraints,omitempty"`
 }
 
 type jobDTO struct {
@@ -36,8 +37,9 @@ type machineDTO struct {
 
 func EncodeProblem(p core.Problem) ([]byte, error) {
 	dto := problemDTO{
-		Jobs:     make([]jobDTO, len(p.Jobs)),
-		Machines: make([]machineDTO, len(p.Machines)),
+		Jobs:        make([]jobDTO, len(p.Jobs)),
+		Machines:    make([]machineDTO, len(p.Machines)),
+		Constraints: toConstraintsDTO(p.Constraints),
 	}
 
 	for i, job := range p.Jobs {
@@ -128,8 +130,14 @@ func DecodeProblem(data []byte) (core.Problem, error) {
 		machines[i] = &m
 	}
 
+	constraints, err := fromConstraintsDTO(dto.Constraints)
+	if err != nil {
+		return core.Problem{}, err
+	}
+
 	return core.Problem{
-		Jobs:     jobs,
-		Machines: machines,
+		Jobs:        jobs,
+		Machines:    machines,
+		Constraints: constraints,
 	}, nil
 }

@@ -24,12 +24,21 @@ export interface GanttOpBlock {
   color: JobColorPalette
 }
 
+export interface GanttDowntimeBlock {
+  machineId: number
+  machineName: string
+  offsetSec: number
+  durationSec: number
+  endSec: number
+}
+
 export interface GanttMachineRow {
   machineId: number
   machineName: string
   machineType?: number
   machineTypeColor: string
   ops: GanttOpBlock[]
+  downtimes: GanttDowntimeBlock[]
   busySec: number
   utilizationPct: number
   isIdle: boolean
@@ -70,6 +79,7 @@ export interface GanttData {
   makespanSec: number
   totalOps: number
   maxOpsPerMachine: number
+  totalDowntimeWindows: number
 }
 
 const GOLDEN_ANGLE = 137.50776405003785
@@ -115,6 +125,42 @@ export function formatOffsetTime(seconds: number): string {
 export function formatHoursDecimal(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '0.00h'
   return `${(seconds / 3600).toFixed(2)}h`
+}
+
+function parseGoDurationSeconds(raw: string): number {
+  const s = raw.trim()
+  if (!s || s === '0') return 0
+  const re = /([0-9]+(?:\.[0-9]+)?)(ns|us|µs|μs|ms|s|m|h)/g
+  let total = 0
+  let matched = false
+  let m: RegExpExecArray | null
+  while ((m = re.exec(s)) !== null) {
+    matched = true
+    const val = Number(m[1])
+    switch (m[2]) {
+      case 'h':
+        total += val * 3600
+        break
+      case 'm':
+        total += val * 60
+        break
+      case 's':
+        total += val
+        break
+      case 'ms':
+        total += val / 1000
+        break
+      case 'us':
+      case 'µs':
+      case 'μs':
+        total += val / 1e6
+        break
+      case 'ns':
+        total += val / 1e9
+        break
+    }
+  }
+  return matched ? total : 0
 }
 
 interface StepSpec {
@@ -327,9 +373,11 @@ export function buildGanttData(
   }
 
   const makespanSec = Math.max(computedMakespan, solution.objectives?.makespan_seconds ?? 0)
+  const rawDowntimeMap = problemData?.constraints?.hard?.machine_downtime ?? {}
 
   const machines: GanttMachineRow[] = []
   let maxOpsPerMachine = 0
+  let totalDowntimeWindows = 0
   for (const [machineId, ops] of opsByMachine.entries()) {
     ops.sort((a, b) => a.offsetSec - b.offsetSec || a.opId - b.opId)
     if (ops.length > maxOpsPerMachine) {
@@ -338,12 +386,41 @@ export function buildGanttData(
     const busySec = ops.reduce((sum, op) => sum + op.durationSec, 0)
     const utilizationPct = makespanSec > 0 ? Math.min(100, (busySec / makespanSec) * 100) : 0
     const mMeta = machineMetaById.get(machineId)
+    const machineName = mMeta ? `${mMeta.name} (#${machineId})` : `Machine #${machineId}`
+
+    const rawPeriods = rawDowntimeMap[String(machineId)] ?? []
+    const downtimes: GanttDowntimeBlock[] = rawPeriods
+      .map((p) => {
+        const offsetSec = Math.max(
+          0,
+          p.offset_seconds !== undefined ? p.offset_seconds : parseGoDurationSeconds(p.offset),
+        )
+        const durationSec = Math.max(
+          0,
+          p.duration_seconds !== undefined
+            ? p.duration_seconds
+            : parseGoDurationSeconds(p.duration),
+        )
+        return {
+          machineId,
+          machineName,
+          offsetSec,
+          durationSec,
+          endSec: offsetSec + durationSec,
+        }
+      })
+      .filter((d) => d.durationSec > 0)
+      .sort((a, b) => a.offsetSec - b.offsetSec)
+
+    totalDowntimeWindows += downtimes.length
+
     machines.push({
       machineId,
-      machineName: mMeta ? `${mMeta.name} (#${machineId})` : `Machine #${machineId}`,
+      machineName,
       machineType: mMeta?.type,
       machineTypeColor: mMeta?.type !== undefined ? getMachineColor(mMeta.type) : '#64748b',
       ops,
+      downtimes,
       busySec,
       utilizationPct,
       isIdle: ops.length === 0,
@@ -382,5 +459,6 @@ export function buildGanttData(
     makespanSec,
     totalOps: opsById.size,
     maxOpsPerMachine,
+    totalDowntimeWindows,
   }
 }

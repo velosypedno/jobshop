@@ -3,6 +3,7 @@ export const ApiErrorCode = {
   INVALID_JSON: 'INVALID_JSON',
   INVALID_FACTORY_CONFIG: 'INVALID_FACTORY_CONFIG',
   INVALID_ORDER: 'INVALID_ORDER',
+  INVALID_CONSTRAINTS: 'INVALID_CONSTRAINTS',
   INVALID_UUID: 'INVALID_UUID',
   INVALID_REQUEST_BODY: 'INVALID_REQUEST_BODY',
   NOT_FOUND: 'NOT_FOUND',
@@ -93,6 +94,20 @@ export interface OrderErrorDetails {
   entry_errors?: OrderEntryError[]
 }
 
+export interface DowntimePeriodError {
+  machine_id: number
+  index: number
+  offset: string
+  duration: string
+  invalid_offset?: boolean
+  invalid_duration?: boolean
+}
+
+export interface ConstraintsErrorDetails {
+  downtime_period_errors?: DowntimePeriodError[]
+  unknown_machine_ids?: number[]
+}
+
 export interface ParamValidationError {
   field?: string
   code: string
@@ -114,6 +129,7 @@ const ERROR_CODE_TITLES: Record<ApiErrorCode, string> = {
   [ApiErrorCode.INVALID_JSON]: 'Invalid JSON Format',
   [ApiErrorCode.INVALID_FACTORY_CONFIG]: 'Invalid Factory Configuration',
   [ApiErrorCode.INVALID_ORDER]: 'Invalid Order',
+  [ApiErrorCode.INVALID_CONSTRAINTS]: 'Invalid Problem Constraints',
   [ApiErrorCode.INVALID_UUID]: 'Invalid Identifier',
   [ApiErrorCode.INVALID_REQUEST_BODY]: 'Invalid Request Body',
   [ApiErrorCode.NOT_FOUND]: 'Resource Not Found',
@@ -174,6 +190,17 @@ export function isOrderError(
   return (
     err instanceof ApiError &&
     err.code === ApiErrorCode.INVALID_ORDER &&
+    typeof err.details === 'object' &&
+    err.details !== null
+  )
+}
+
+export function isConstraintsError(
+  err: unknown,
+): err is ApiError & { details: ConstraintsErrorDetails } {
+  return (
+    err instanceof ApiError &&
+    err.code === ApiErrorCode.INVALID_CONSTRAINTS &&
     typeof err.details === 'object' &&
     err.details !== null
   )

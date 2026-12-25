@@ -1,6 +1,7 @@
 package problem
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -34,7 +35,12 @@ func NewUploadHandler(svc problemCreator, logger *zap.Logger) gin.HandlerFunc {
 			name = &nameParam
 		}
 
-		id, err := svc.CreateFromOrderReader(c.Request.Context(), factoryConfigID, name, file)
+		var rawConstraints json.RawMessage
+		if constraintsParam := c.PostForm("constraints"); constraintsParam != "" {
+			rawConstraints = json.RawMessage(constraintsParam)
+		}
+
+		id, err := svc.CreateFromOrderReader(c.Request.Context(), factoryConfigID, name, file, rawConstraints)
 		if err != nil {
 			respondProblemCreateError(c, err, logger)
 			return

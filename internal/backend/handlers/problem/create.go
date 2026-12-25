@@ -19,14 +19,15 @@ import (
 )
 
 type problemCreator interface {
-	CreateFromOrderJSON(ctx context.Context, factoryConfigID uuid.UUID, name *string, rawOrder json.RawMessage) (uuid.UUID, error)
-	CreateFromOrderReader(ctx context.Context, factoryConfigID uuid.UUID, name *string, r io.Reader) (uuid.UUID, error)
+	CreateFromOrderJSON(ctx context.Context, factoryConfigID uuid.UUID, name *string, rawOrder json.RawMessage, rawConstraints json.RawMessage) (uuid.UUID, error)
+	CreateFromOrderReader(ctx context.Context, factoryConfigID uuid.UUID, name *string, r io.Reader, rawConstraints json.RawMessage) (uuid.UUID, error)
 }
 
 type createProblemRequestBody struct {
 	FactoryConfigID string          `json:"factory_config_id"`
 	Name            *string         `json:"name"`
 	Order           json.RawMessage `json:"order"`
+	Constraints     json.RawMessage `json:"constraints,omitempty"`
 }
 
 type createProblemResponse struct {
@@ -64,6 +65,17 @@ func respondProblemCreateError(c *gin.Context, err error, logger *zap.Logger) {
 		}
 		logger.Warn("invalid order for problem creation", zap.Error(err))
 		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidOrder, err.Error(), details)
+	case errors.Is(err, domain.ErrInvalidConstraints):
+		var details any
+		if errors.As(err, &valErr) {
+			if cErr, ok := valErr.Details.(*core.ConstraintsError); ok {
+				details = codec.ToConstraintsErrorDTO(cErr)
+			} else {
+				details = valErr.Details
+			}
+		}
+		logger.Warn("invalid constraints for problem creation", zap.Error(err))
+		handlers.RespondError(c, http.StatusUnprocessableEntity, handlers.ErrCodeInvalidConstraints, err.Error(), details)
 	default:
 		logger.Error("failed to create problem", zap.Error(err))
 		handlers.RespondError(c, http.StatusInternalServerError, handlers.ErrCodeInternalError, "failed to create problem", nil)
@@ -93,7 +105,7 @@ func NewCreateHandler(svc problemCreator, logger *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
-		id, err := svc.CreateFromOrderJSON(c.Request.Context(), factoryConfigID, req.Name, req.Order)
+		id, err := svc.CreateFromOrderJSON(c.Request.Context(), factoryConfigID, req.Name, req.Order, req.Constraints)
 		if err != nil {
 			respondProblemCreateError(c, err, logger)
 			return

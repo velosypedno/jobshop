@@ -212,3 +212,46 @@ type OrderEntryError struct {
 func (e OrderEntryError) HasErrors() bool {
 	return e.UnknownJobTemplate || e.InvalidAmount
 }
+
+type DowntimePeriodError struct {
+	MachineID       MachineID
+	Index           int
+	Offset          time.Duration
+	Duration        time.Duration
+	InvalidOffset   bool
+	InvalidDuration bool
+}
+
+func (e DowntimePeriodError) HasErrors() bool {
+	return e.InvalidOffset || e.InvalidDuration
+}
+
+type ConstraintsError struct {
+	DowntimePeriodErrors []DowntimePeriodError
+	UnknownMachineIDs    []MachineID
+}
+
+func (e *ConstraintsError) HasErrors() bool {
+	return len(e.DowntimePeriodErrors) > 0 || len(e.UnknownMachineIDs) > 0
+}
+
+func (e *ConstraintsError) Error() string {
+	var parts []string
+
+	for _, pe := range e.DowntimePeriodErrors {
+		var reasons []string
+		if pe.InvalidOffset {
+			reasons = append(reasons, fmt.Sprintf("invalid offset %s (must be >= 0)", pe.Offset))
+		}
+		if pe.InvalidDuration {
+			reasons = append(reasons, fmt.Sprintf("invalid duration %s (must be > 0)", pe.Duration))
+		}
+		parts = append(parts, fmt.Sprintf("downtime[machine=%d, index=%d]: %s", pe.MachineID, pe.Index, strings.Join(reasons, ", ")))
+	}
+
+	if len(e.UnknownMachineIDs) > 0 {
+		parts = append(parts, fmt.Sprintf("unknown machine ids %v", e.UnknownMachineIDs))
+	}
+
+	return fmt.Sprintf("constraints errors: %s", strings.Join(parts, "; "))
+}

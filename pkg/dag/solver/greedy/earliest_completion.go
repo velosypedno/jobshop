@@ -55,7 +55,7 @@ func (s *EarliestCompletionSolver) Solve(problem *core.Problem) core.SolveResult
 		}
 	}
 
-	sess := sim.NewSession(problem.Machines)
+	sess := sim.NewSession(problem.Machines, problem.Constraints.Hard.MachineDowntime)
 
 	for len(readyList) > 0 {
 		bestIdx := 0

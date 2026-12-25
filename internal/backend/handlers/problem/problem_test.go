@@ -36,23 +36,25 @@ func (m *mockFactoryConfigRepo) GetByID(_ context.Context, _ uuid.UUID) (domain.
 }
 
 type mockProblemRepo struct {
-	createCalled bool
-	createdName  *string
-	createID     uuid.UUID
-	createErr    error
-	record       domain.Problem
-	getErr       error
-	listRecords  []domain.Problem
-	listErr      error
-	updatedName  *string
-	updateErr    error
-	deletedID    uuid.UUID
-	deleteErr    error
+	createCalled   bool
+	createdName    *string
+	createdProblem core.Problem
+	createID       uuid.UUID
+	createErr      error
+	record         domain.Problem
+	getErr         error
+	listRecords    []domain.Problem
+	listErr        error
+	updatedName    *string
+	updateErr      error
+	deletedID      uuid.UUID
+	deleteErr      error
 }
 
-func (m *mockProblemRepo) Create(_ context.Context, _ uuid.UUID, name *string, _ core.Order, _ core.Problem) (uuid.UUID, error) {
+func (m *mockProblemRepo) Create(_ context.Context, _ uuid.UUID, name *string, _ core.Order, prob core.Problem) (uuid.UUID, error) {
 	m.createCalled = true
 	m.createdName = name
+	m.createdProblem = prob
 	if m.createErr != nil {
 		return uuid.Nil, m.createErr
 	}
@@ -231,6 +233,75 @@ func TestCreateProblemHandler(t *testing.T) {
 			{Index: 0, JobTemplateID: 101, Amount: 0, InvalidAmount: true},
 			{Index: 1, JobTemplateID: 999, Amount: -1, UnknownJobTemplate: true, InvalidAmount: true},
 		}, resp.Details.EntryErrors)
+	})
+
+	t.Run("ValidConstraintsNormalizedAndSaved", func(t *testing.T) {
+		cfgID := uuid.New()
+		probID := uuid.New()
+		cfgRepo := &mockFactoryConfigRepo{record: validFactoryConfigRecord(cfgID)}
+		probRepo := &mockProblemRepo{createID: probID}
+
+		router := gin.New()
+		router.POST("/api/v1/problems", NewCreateHandler(probservice.New(cfgRepo, probRepo), logger))
+
+		body := `{
+			"factory_config_id":"` + cfgID.String() + `",
+			"name":"With Maintenance",
+			"order":[{"job_template_id":101,"amount":1}],
+			"constraints":{
+				"hard":{
+					"machine_downtime":{
+						"1":[
+							{"offset":"3h","duration":"2h"},
+							{"offset":"5h","duration":"2h"}
+						]
+					}
+				}
+			}
+		}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusCreated, rec.Code)
+		require.True(t, probRepo.createCalled)
+		assert.Equal(t, []core.Period{{Offset: 3 * time.Hour, Duration: 4 * time.Hour}}, probRepo.createdProblem.Constraints.Hard.MachineDowntime.ForMachine(1))
+	})
+
+	t.Run("UnknownMachineIDInConstraintsReturns422", func(t *testing.T) {
+		cfgID := uuid.New()
+		cfgRepo := &mockFactoryConfigRepo{record: validFactoryConfigRecord(cfgID)}
+		probRepo := &mockProblemRepo{}
+
+		router := gin.New()
+		router.POST("/api/v1/problems", NewCreateHandler(probservice.New(cfgRepo, probRepo), logger))
+
+		body := `{
+			"factory_config_id":"` + cfgID.String() + `",
+			"order":[{"job_template_id":101,"amount":1}],
+			"constraints":{
+				"hard":{
+					"machine_downtime":{
+						"99":[{"offset":"1h","duration":"1h"}]
+					}
+				}
+			}
+		}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/problems", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+		assert.False(t, probRepo.createCalled)
+		var resp struct {
+			Error   handlers.ErrorCode        `json:"error"`
+			Details codec.ConstraintsErrorDTO `json:"details"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, handlers.ErrCodeInvalidConstraints, resp.Error)
+		assert.Equal(t, []core.MachineID{99}, resp.Details.UnknownMachineIDs)
 	})
 }
 

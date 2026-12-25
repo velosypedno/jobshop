@@ -8,8 +8,9 @@ import (
 
 // readonly
 type Problem struct {
-	Jobs     []*Job
-	Machines []*Machine
+	Jobs        []*Job
+	Machines    []*Machine
+	Constraints Constraints
 }
 
 type Manufactory struct {

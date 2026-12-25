@@ -1,4 +1,4 @@
-import type { OrderEntry, PaginatedResponse, ProblemItem } from '../types'
+import type { OrderEntry, PaginatedResponse, ProblemConstraints, ProblemItem } from '../types'
 import { parseApiError } from './errors'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '')
@@ -51,6 +51,7 @@ export interface CreateProblemPayload {
   factory_config_id: string
   name?: string | null
   order: OrderEntry[]
+  constraints?: ProblemConstraints
 }
 
 export async function createProblem(payload: CreateProblemPayload): Promise<{ id: string }> {

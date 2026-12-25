@@ -105,3 +105,40 @@ func TestEarliestCompletionIsDeterministicAndHandlesEmpty(t *testing.T) {
 		assert.Equal(t, first, solver.Solve(problem).Solution.OperationMap)
 	}
 }
+
+func TestEarliestCompletionRespectsMachineDowntime(t *testing.T) {
+	// Machine 1 is down [0, 1h). Machine 2 is available at 0.
+	// Op 1 (MachineType 1, 10m) must go to [1h, 1h10m) on Machine 1.
+	// Op 2 (MachineType 2, 20m) finishes at 20m on Machine 2 (chosen first).
+	dt, err := core.NewMachineDowntime(map[core.MachineID][]core.Period{
+		1: {{Offset: 0, Duration: 1 * time.Hour}},
+	})
+	require.NoError(t, err)
+
+	base := &core.Problem{
+		Machines: []*core.Machine{
+			{ID: 1, Type: 1, Name: "M1"},
+			{ID: 2, Type: 2, Name: "M2"},
+		},
+		Jobs: []*core.Job{
+			{
+				ID: 1,
+				Ops: map[core.OpID]*core.Operation{
+					1: {ID: 1, MachineType: 1, ProcessingTime: 10 * time.Minute},
+					2: {ID: 2, MachineType: 2, ProcessingTime: 20 * time.Minute},
+				},
+			},
+		},
+	}
+	problem, err := base.WithConstraints(core.Constraints{
+		Hard: core.HardConstraints{MachineDowntime: dt},
+	})
+	require.NoError(t, err)
+
+	res := NewEarliestCompletion().Solve(problem)
+	require.Len(t, res.Solution.OperationMap, 2)
+	assert.Equal(t, 1*time.Hour, res.Solution.OperationMap[1].Period.Offset)
+	assert.Equal(t, 1*time.Hour+10*time.Minute, res.Solution.OperationMap[1].Period.End())
+	assert.Equal(t, time.Duration(0), res.Solution.OperationMap[2].Period.Offset)
+	assert.Equal(t, 20*time.Minute, res.Solution.OperationMap[2].Period.End())
+}
