@@ -428,10 +428,11 @@ export function ExpandBatchModal({
                         px: '10px',
                         py: '9px',
                         borderBottom: '1px solid #f1f3f4',
+                        borderLeft: `4px solid ${famStyle.accent}`,
                         cursor: disabled ? 'default' : 'pointer',
                         opacity: disabled ? 0.65 : 1,
-                        backgroundColor: !disabled && checked ? '#f1f8f2' : 'transparent',
-                        '&:hover': disabled ? undefined : { backgroundColor: '#f8f9fa' },
+                        backgroundColor: !disabled && checked ? famStyle.rowHoverBg : famStyle.rowBg,
+                        '&:hover': disabled ? undefined : { backgroundColor: famStyle.rowHoverBg },
                       }}
                     >
                       <Checkbox

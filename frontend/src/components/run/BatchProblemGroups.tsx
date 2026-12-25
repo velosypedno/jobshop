@@ -597,11 +597,18 @@ export function BatchProblemGroups({
                           key={rs.id}
                           hover
                           sx={{
-                            backgroundColor: isWinner ? '#f4fbf4' : 'inherit',
+                            backgroundColor: famStyle ? famStyle.rowBg : isWinner ? '#f4fbf4' : 'inherit',
+                            '&:hover': famStyle ? { backgroundColor: `${famStyle.rowHoverBg} !important` } : undefined,
                             '&:last-child td': { borderBottom: 0 },
                           }}
                         >
-                          <TableCell>
+                          <TableCell
+                            sx={
+                              famStyle
+                                ? { boxShadow: `inset 4px 0 0 ${famStyle.accent}` }
+                                : undefined
+                            }
+                          >
                             {rank !== null ? (
                               <Chip
                                 size="small"

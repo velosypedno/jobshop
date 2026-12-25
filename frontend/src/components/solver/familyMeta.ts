@@ -5,6 +5,9 @@ export interface FamilyStyle {
   bg: string
   color: string
   border: string
+  accent: string
+  rowBg: string
+  rowHoverBg: string
 }
 
 function hashString(input: string): number {
@@ -32,6 +35,9 @@ export function getFamilyStyle(family: string): FamilyStyle {
     bg: `hsl(${hue.toFixed(1)}, 70%, 94%)`,
     color: `hsl(${hue.toFixed(1)}, 65%, 32%)`,
     border: `hsl(${hue.toFixed(1)}, 55%, 80%)`,
+    accent: `hsl(${hue.toFixed(1)}, 65%, 48%)`,
+    rowBg: `hsla(${hue.toFixed(1)}, 70%, 50%, 0.06)`,
+    rowHoverBg: `hsla(${hue.toFixed(1)}, 70%, 50%, 0.12)`,
   }
 }
 
