@@ -1,7 +1,6 @@
 package ga
 
 import (
-	"fmt"
 	"math/rand/v2"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -39,33 +38,8 @@ func (s *DefaultSolver) Meta() core.SolverMeta {
 	return DefaultMeta
 }
 
-func (s *DefaultSolver) Type() string {
-	return "Genetic Algorithm"
-}
-
 func (s *DefaultSolver) Name() string {
 	return s.name
-}
-
-func (s *DefaultSolver) Description() string {
-	return fmt.Sprintf(
-		"Optimization using Evolutionary Computing with Priority Weighting.\n"+
-			"It evolves a population of weight vectors using selection, one-point crossover,\n"+
-			"and mutation to find the most efficient production sequence.\n\n"+
-			"| %-18s | %-10s |\n"+
-			"|:-------------------|-----------:|\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10.2f |\n"+
-			"| %-18s | %10.2f |\n"+
-			"| %-18s | %10.2f |",
-		"Parameter", "Value",
-		"Population Size", s.PopulationSize,
-		"Generations", s.Generations,
-		"Mutation Rate", s.MutationRate,
-		"Crossover Rate", s.CrossoverRate,
-		"Elitism Ratio", s.ElitismRatio,
-	)
 }
 
 func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {

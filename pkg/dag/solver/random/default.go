@@ -25,16 +25,8 @@ func (s *DefaultSolver) Meta() core.SolverMeta {
 	return DefaultMeta
 }
 
-func (s *DefaultSolver) Type() string {
-	return "Random Solver"
-}
-
 func (s *DefaultSolver) Name() string {
 	return "Random Solver"
-}
-
-func (s *DefaultSolver) Description() string {
-	return "Assigns random priority weights to operations to generate a schedule."
 }
 
 func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {

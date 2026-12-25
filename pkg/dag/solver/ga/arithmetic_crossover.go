@@ -1,7 +1,6 @@
 package ga
 
 import (
-	"fmt"
 	"math/rand/v2"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -39,32 +38,8 @@ func (s *ArithmeticCrossoverSolver) Meta() core.SolverMeta {
 	return ArithmeticCrossoverMeta
 }
 
-func (s *ArithmeticCrossoverSolver) Type() string {
-	return "Genetic Algorithm (Arithmetic Crossover)"
-}
-
 func (s *ArithmeticCrossoverSolver) Name() string {
 	return s.name
-}
-
-func (s *ArithmeticCrossoverSolver) Description() string {
-	return fmt.Sprintf(
-		"Optimization using Evolutionary Computing with Priority Weighting and Arithmetic Mean Crossover.\n"+
-			"Each child gene is computed as the arithmetic mean of the corresponding parent weights.\n\n"+
-			"| %-18s | %-10s |\n"+
-			"|:-------------------|-----------:|\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10.2f |\n"+
-			"| %-18s | %10.2f |\n"+
-			"| %-18s | %10.2f |",
-		"Parameter", "Value",
-		"Population Size", s.PopulationSize,
-		"Generations", s.Generations,
-		"Mutation Rate", s.MutationRate,
-		"Crossover Rate", s.CrossoverRate,
-		"Elitism Ratio", s.ElitismRatio,
-	)
 }
 
 func (s *ArithmeticCrossoverSolver) Solve(problem *core.Problem) core.SolveResult {

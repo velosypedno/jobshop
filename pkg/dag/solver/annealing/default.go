@@ -1,7 +1,6 @@
 package annealing
 
 import (
-	"fmt"
 	"math"
 	"math/rand/v2"
 
@@ -67,33 +66,8 @@ func (s *DefaultSolver) Meta() core.SolverMeta {
 	return DefaultMeta
 }
 
-func (s *DefaultSolver) Type() string {
-	return "Simulated Annealing"
-}
-
 func (s *DefaultSolver) Name() string {
 	return s.name
-}
-
-func (s *DefaultSolver) Description() string {
-	return fmt.Sprintf(
-		"Optimization using thermodynamic annealing with Priority Weighting.\n"+
-			"It evolves a vector of weights for each operation. The simulator picks the\n"+
-			"best candidate from the ReadyList based on these priorities.\n\n"+
-			"| %-18s | %-10s |\n"+
-			"|:-------------------|-----------:|\n"+
-			"| %-18s | %10.2f |\n"+
-			"| %-18s | %10.4f |\n"+
-			"| %-18s | %10.4f |\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10d |",
-		"Parameter", "Value",
-		"Initial Temp", s.InitialTemp,
-		"Min Temp", s.MinTemp,
-		"Alpha (Cooling)", s.Alpha,
-		"Iterations / T", s.Iterations,
-		"Swaps Per Mutate", s.SwapsPerMutation,
-	)
 }
 
 func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {

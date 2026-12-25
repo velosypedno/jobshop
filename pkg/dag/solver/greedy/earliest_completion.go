@@ -23,16 +23,8 @@ func (s *EarliestCompletionSolver) Meta() core.SolverMeta {
 	return EarliestCompletionMeta
 }
 
-func (s *EarliestCompletionSolver) Type() string {
-	return "Greedy Solver"
-}
-
 func (s *EarliestCompletionSolver) Name() string {
 	return "Greedy Earliest Completion"
-}
-
-func (s *EarliestCompletionSolver) Description() string {
-	return "At each step, evaluates all currently ready operations across all jobs and schedules the one with the minimum earliest completion time."
 }
 
 func (s *EarliestCompletionSolver) Solve(problem *core.Problem) core.SolveResult {

@@ -10,9 +10,6 @@ import (
 )
 
 func TestEarliestCompletionPicksMinimumCompletionAcrossJobs(t *testing.T) {
-	// Single machine of type 1, two independent ready ops:
-	// Op 1 takes 30m, Op 2 takes 10m.
-	// Greedy ECT must schedule Op 2 first (End=10m) before Op 1 (End=30m -> placed at 10m..40m).
 	problem := &core.Problem{
 		Machines: []*core.Machine{
 			{ID: 1, Type: 1, Name: "CNC-1"},
@@ -50,11 +47,6 @@ func TestEarliestCompletionPicksMinimumCompletionAcrossJobs(t *testing.T) {
 }
 
 func TestEarliestCompletionRespectsDAGPrecedenceAndParallelMachines(t *testing.T) {
-	// Diamond DAG:
-	//   Op 1 (5m, T1) -> Op 2 (20m, T2)
-	//   Op 1 (5m, T1) -> Op 3 (10m, T2)
-	//   Op 2, Op 3 -> Op 4 (5m, T1)
-	// Two machines of type T2 allow Op 2 and Op 3 to run in parallel right at t=5m.
 	problem := &core.Problem{
 		Machines: []*core.Machine{
 			{ID: 1, Type: 1, Name: "M1"},

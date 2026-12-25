@@ -66,7 +66,5 @@ type SolveResult struct {
 type Solver interface {
 	Solve(*Problem) SolveResult
 	Meta() SolverMeta
-	Type() string
 	Name() string
-	Description() string
 }

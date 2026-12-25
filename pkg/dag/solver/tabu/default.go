@@ -1,7 +1,6 @@
 package tabu
 
 import (
-	"fmt"
 	"math/rand/v2"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -60,28 +59,8 @@ func (s *DefaultSolver) Meta() core.SolverMeta {
 	return DefaultMeta
 }
 
-func (s *DefaultSolver) Type() string {
-	return "Tabu Search"
-}
-
 func (s *DefaultSolver) Name() string {
 	return s.name
-}
-
-func (s *DefaultSolver) Description() string {
-	return fmt.Sprintf(
-		"Optimization using Tabu Search with short-term memory.\n"+
-			"It prevents the algorithm from returning to recently visited states.\n\n"+
-			"| %-18s | %-10s |\n"+
-			"|:-------------------|-----------:|\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10d |\n"+
-			"| %-18s | %10d |",
-		"Parameter", "Value",
-		"Tabu List Size", s.TabuSize,
-		"Max Iterations", s.MaxIterations,
-		"Neighbors/Step", s.NeighborsCount,
-	)
 }
 
 type tabuMove struct {
