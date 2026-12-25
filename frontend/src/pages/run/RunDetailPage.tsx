@@ -21,6 +21,7 @@ import {
 import { SolutionViewer } from '../../components/run/SolutionViewer'
 import { SolutionTelemetryPanel } from '../../components/run/telemetry/SolutionTelemetryPanel'
 import { getFamilyStyle } from '../../components/solver/familyMeta'
+import { SolverInfoCard } from '../../components/solver/SolverInfoCard'
 import { deleteRun, fetchRunById } from '../../api/runs'
 import { fetchProblemById } from '../../api/problems'
 import { fetchSolverById } from '../../api/solvers'
@@ -275,6 +276,8 @@ export function RunDetailPage() {
                 : []),
             ]}
           />
+
+          <SolverInfoCard solver={solver} solverId={run.solver_id} />
 
           <SectionCard title="Solution">
             {!run.solution ? (

@@ -25,9 +25,11 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import type { RunSetItem, SolverItem } from '../../types'
 import { getFamilyStyle } from '../solver/familyMeta'
+import { SolverParamsChips } from '../solver/SolverParamsChips'
 import { AggregateStatusChip, formatRuntimeMs } from './StatusChips'
 
-export type BatchRankMetric = 'median' | 'best' | 'mean' | 'runtime'
+export type BatchRankMetric = 'mean' | 'median' | 'best' | 'runtime'
+export type BatchTableView = 'detailed' | 'compact'
 
 interface BatchProblemGroupsProps {
   runSets: RunSetItem[]
@@ -101,8 +103,10 @@ export function BatchProblemGroups({
   solverById,
   onDelete,
 }: BatchProblemGroupsProps) {
-  const [metric, setMetric] = useState<BatchRankMetric>('median')
+  const [metric, setMetric] = useState<BatchRankMetric>('mean')
+  const [viewMode, setViewMode] = useState<BatchTableView>('detailed')
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const isCompact = viewMode === 'compact'
 
   const { groups, leaderboard, scoredProblemsCount } = useMemo(() => {
     const byProblem = new Map<string, RunSetItem[]>()
@@ -261,23 +265,53 @@ export function BatchProblemGroups({
               },
             }}
           >
+            <ToggleButton value="mean">Mean Makespan</ToggleButton>
             <ToggleButton value="median">Median Makespan</ToggleButton>
             <ToggleButton value="best">Best Makespan</ToggleButton>
-            <ToggleButton value="mean">Mean Makespan</ToggleButton>
             <ToggleButton value="runtime">Mean Runtime</ToggleButton>
           </ToggleButtonGroup>
         </Box>
 
-        {groups.length > 1 && (
-          <Button
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <ToggleButtonGroup
             size="small"
-            variant="text"
-            onClick={handleToggleAll}
-            sx={{ textTransform: 'none', fontSize: '12.5px', color: '#5f6368' }}
+            exclusive
+            value={viewMode}
+            onChange={(_, next: BatchTableView | null) => {
+              if (next) setViewMode(next)
+            }}
+            sx={{
+              '& .MuiToggleButton-root': {
+                textTransform: 'none',
+                px: '10px',
+                py: '4px',
+                fontSize: '12px',
+                fontWeight: 500,
+                color: '#5f6368',
+                '&.Mui-selected': {
+                  backgroundColor: '#e8f0fe',
+                  color: '#1a73e8',
+                  fontWeight: 600,
+                  '&:hover': { backgroundColor: '#d2e3fc' },
+                },
+              },
+            }}
           >
-            {allCollapsed ? 'Expand All Problems' : 'Collapse All Problems'}
-          </Button>
-        )}
+            <ToggleButton value="detailed">Detailed</ToggleButton>
+            <ToggleButton value="compact">Compact</ToggleButton>
+          </ToggleButtonGroup>
+
+          {groups.length > 1 && (
+            <Button
+              size="small"
+              variant="text"
+              onClick={handleToggleAll}
+              sx={{ textTransform: 'none', fontSize: '12.5px', color: '#5f6368' }}
+            >
+              {allCollapsed ? 'Expand All Problems' : 'Collapse All Problems'}
+            </Button>
+          )}
+        </Box>
       </Box>
 
       {/* Overall Solver Leaderboard */}
@@ -483,45 +517,57 @@ export function BatchProblemGroups({
                       <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
                         Solver
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
-                        Status
-                      </TableCell>
-                      <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043', minWidth: '130px' }}>
-                        Progress
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 600,
-                          fontSize: '12px',
-                          color: metric === 'best' ? '#2e7d32' : '#3c4043',
-                        }}
-                      >
-                        Best
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 600,
-                          fontSize: '12px',
-                          color: metric === 'median' ? '#2e7d32' : '#3c4043',
-                        }}
-                      >
-                        Median
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 600,
-                          fontSize: '12px',
-                          color: metric === 'mean' ? '#2e7d32' : '#3c4043',
-                        }}
-                      >
-                        Mean
-                      </TableCell>
+                      {!isCompact && (
+                        <>
+                          <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
+                            Status
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043', minWidth: '130px' }}>
+                            Progress
+                          </TableCell>
+                        </>
+                      )}
+                      {(!isCompact || metric === 'best') && (
+                        <TableCell
+                          sx={{
+                            fontWeight: 600,
+                            fontSize: '12px',
+                            color: metric === 'best' ? '#2e7d32' : '#3c4043',
+                          }}
+                        >
+                          Best
+                        </TableCell>
+                      )}
+                      {(!isCompact || metric === 'median') && (
+                        <TableCell
+                          sx={{
+                            fontWeight: 600,
+                            fontSize: '12px',
+                            color: metric === 'median' ? '#2e7d32' : '#3c4043',
+                          }}
+                        >
+                          Median
+                        </TableCell>
+                      )}
+                      {(!isCompact || metric === 'mean' || metric === 'runtime') && (
+                        <TableCell
+                          sx={{
+                            fontWeight: 600,
+                            fontSize: '12px',
+                            color: metric === 'mean' ? '#2e7d32' : '#3c4043',
+                          }}
+                        >
+                          Mean
+                        </TableCell>
+                      )}
                       <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
                         Δ vs #1
                       </TableCell>
-                      <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
-                        Util
-                      </TableCell>
+                      {!isCompact && (
+                        <TableCell sx={{ fontWeight: 600, fontSize: '12px', color: '#3c4043' }}>
+                          Util
+                        </TableCell>
+                      )}
                       <TableCell
                         sx={{
                           fontWeight: 600,
@@ -588,78 +634,105 @@ export function BatchProblemGroups({
                             )}
                           </TableCell>
 
-                          <TableCell>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                              <Typography
-                                component={Link}
-                                to={`/run-sets/${rs.id}`}
-                                sx={{
-                                  fontSize: '13px',
-                                  fontWeight: isWinner ? 700 : 600,
-                                  color: '#202124',
-                                  textDecoration: 'none',
-                                  '&:hover': { color: '#2e7d32', textDecoration: 'underline' },
-                                }}
-                              >
-                                {solverLabel}
-                              </Typography>
-                              {famStyle && (
-                                <Chip
-                                  size="small"
-                                  label={famStyle.label}
+                          <TableCell sx={{ maxWidth: isCompact ? 'none' : '420px' }}>
+                            <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <Typography
+                                  component={Link}
+                                  to={`/run-sets/${rs.id}`}
                                   sx={{
-                                    height: '18px',
-                                    fontSize: '10px',
-                                    fontWeight: 600,
-                                    backgroundColor: famStyle.bg,
-                                    color: famStyle.color,
-                                    borderRadius: '4px',
+                                    fontSize: '13px',
+                                    fontWeight: isWinner ? 700 : 600,
+                                    color: '#202124',
+                                    textDecoration: 'none',
+                                    '&:hover': { color: '#2e7d32', textDecoration: 'underline' },
                                   }}
-                                />
-                              )}
-                            </Box>
-                          </TableCell>
-
-                          <TableCell>
-                            <AggregateStatusChip status={rs.status} />
-                          </TableCell>
-
-                          <TableCell>
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                              <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontFamily: 'monospace', color: '#3c4043' }}>
-                                <span>
-                                  {rs.counts.completed}/{rs.planned_runs}
-                                  {rs.counts.failed > 0 ? ` (${rs.counts.failed} err)` : ''}
-                                </span>
-                                <span>{pct}%</span>
+                                >
+                                  {solverLabel}
+                                </Typography>
+                                {famStyle && (
+                                  <Chip
+                                    size="small"
+                                    label={famStyle.label}
+                                    sx={{
+                                      height: '18px',
+                                      fontSize: '10px',
+                                      fontWeight: 600,
+                                      backgroundColor: famStyle.bg,
+                                      color: famStyle.color,
+                                      borderRadius: '4px',
+                                    }}
+                                  />
+                                )}
+                                {solverObj?.subtype && (
+                                  <Chip
+                                    size="small"
+                                    label={solverObj.subtype}
+                                    sx={{
+                                      height: '18px',
+                                      fontSize: '10px',
+                                      fontFamily: 'monospace',
+                                      backgroundColor: '#f1f3f4',
+                                      color: '#5f6368',
+                                      borderRadius: '4px',
+                                    }}
+                                  />
+                                )}
                               </Box>
-                              <LinearProgress
-                                variant="determinate"
-                                value={pct}
-                                sx={{
-                                  height: '5px',
-                                  borderRadius: '999px',
-                                  backgroundColor: '#e8eaed',
-                                  '& .MuiLinearProgress-bar': {
-                                    backgroundColor: rs.counts.failed > 0 ? '#f29900' : '#2e7d32',
-                                    borderRadius: '999px',
-                                  },
-                                }}
-                              />
+                              {solverObj && <SolverParamsChips params={solverObj.params} />}
                             </Box>
                           </TableCell>
 
-                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: metric === 'best' ? 700 : 500, color: '#2e7d32' }}>
-                            {rs.stats ? rs.stats.best_makespan_display : '—'}
-                          </TableCell>
+                          {!isCompact && (
+                            <>
+                              <TableCell>
+                                <AggregateStatusChip status={rs.status} />
+                              </TableCell>
 
-                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: metric === 'median' ? 700 : 500, color: '#202124' }}>
-                            {rs.stats ? rs.stats.median_makespan_display : '—'}
-                          </TableCell>
+                              <TableCell>
+                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                  <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontFamily: 'monospace', color: '#3c4043' }}>
+                                    <span>
+                                      {rs.counts.completed}/{rs.planned_runs}
+                                      {rs.counts.failed > 0 ? ` (${rs.counts.failed} err)` : ''}
+                                    </span>
+                                    <span>{pct}%</span>
+                                  </Box>
+                                  <LinearProgress
+                                    variant="determinate"
+                                    value={pct}
+                                    sx={{
+                                      height: '5px',
+                                      borderRadius: '999px',
+                                      backgroundColor: '#e8eaed',
+                                      '& .MuiLinearProgress-bar': {
+                                        backgroundColor: rs.counts.failed > 0 ? '#f29900' : '#2e7d32',
+                                        borderRadius: '999px',
+                                      },
+                                    }}
+                                  />
+                                </Box>
+                              </TableCell>
+                            </>
+                          )}
 
-                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: metric === 'mean' ? 700 : 400, color: '#5f6368' }}>
-                            {rs.stats ? rs.stats.mean_makespan_display : '—'}
-                          </TableCell>
+                          {(!isCompact || metric === 'best') && (
+                            <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: metric === 'best' ? 700 : 500, color: '#2e7d32' }}>
+                              {rs.stats ? rs.stats.best_makespan_display : '—'}
+                            </TableCell>
+                          )}
+
+                          {(!isCompact || metric === 'median') && (
+                            <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: metric === 'median' ? 700 : 500, color: '#202124' }}>
+                              {rs.stats ? rs.stats.median_makespan_display : '—'}
+                            </TableCell>
+                          )}
+
+                          {(!isCompact || metric === 'mean' || metric === 'runtime') && (
+                            <TableCell sx={{ fontFamily: 'monospace', fontSize: '12.5px', fontWeight: metric === 'mean' ? 700 : 400, color: metric === 'mean' ? '#202124' : '#5f6368' }}>
+                              {rs.stats ? rs.stats.mean_makespan_display : '—'}
+                            </TableCell>
+                          )}
 
                           <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px' }}>
                             {gapPct === null ? (
@@ -684,9 +757,11 @@ export function BatchProblemGroups({
                             )}
                           </TableCell>
 
-                          <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px', color: '#5f6368' }}>
-                            {rs.stats ? `${(rs.stats.mean_utilization * 100).toFixed(1)}%` : '—'}
-                          </TableCell>
+                          {!isCompact && (
+                            <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px', color: '#5f6368' }}>
+                              {rs.stats ? `${(rs.stats.mean_utilization * 100).toFixed(1)}%` : '—'}
+                            </TableCell>
+                          )}
 
                           <TableCell sx={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: metric === 'runtime' ? 700 : 400, color: '#5f6368' }}>
                             {rs.stats ? formatRuntimeMs(Math.round(rs.stats.mean_runtime_ms)) : '—'}

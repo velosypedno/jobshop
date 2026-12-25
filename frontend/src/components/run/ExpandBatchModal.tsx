@@ -19,6 +19,8 @@ import CloseIcon from '@mui/icons-material/Close'
 import SearchIcon from '@mui/icons-material/Search'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { ApiErrorAlert } from '../common/ApiErrorAlert'
+import { getFamilyStyle } from '../solver/familyMeta'
+import { SolverParamsChips } from '../solver/SolverParamsChips'
 import { expandBatch, type ExpandBatchResponse } from '../../api/batches'
 import { ApiError, toApiError } from '../../api/errors'
 import type { ProblemItem, RunSetItem, SolverItem } from '../../types'
@@ -122,12 +124,26 @@ export function ExpandBatchModal({
     const q = solverSearch.trim().toLowerCase()
     const list = solvers.filter((s) => {
       if (!q) return true
-      return (
+      if (
         s.name.toLowerCase().includes(q) ||
         s.family.toLowerCase().includes(q) ||
         s.subtype.toLowerCase().includes(q) ||
+        s.version.toLowerCase().includes(q) ||
         s.id.toLowerCase().includes(q)
-      )
+      ) {
+        return true
+      }
+      if (s.params) {
+        return Object.entries(s.params).some(([k, v]) => {
+          const valStr = v === null || v === undefined ? '' : String(v)
+          return (
+            k.toLowerCase().includes(q) ||
+            valStr.toLowerCase().includes(q) ||
+            `${k}=${valStr}`.toLowerCase().includes(q)
+          )
+        })
+      }
+      return false
     })
     return [...list].sort((a, b) => {
       const aRank = existingSolverIds.has(a.id) ? 1 : a.is_available ? 0 : 2
@@ -198,9 +214,9 @@ export function ExpandBatchModal({
     <Dialog
       open={open}
       onClose={submitting ? undefined : onClose}
-      maxWidth="md"
+      maxWidth="xl"
       fullWidth
-      slotProps={{ paper: { sx: { borderRadius: '10px' } } }}
+      slotProps={{ paper: { sx: { borderRadius: '10px', maxWidth: '1320px' } } }}
     >
       <DialogTitle
         sx={{
@@ -231,7 +247,7 @@ export function ExpandBatchModal({
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+            gridTemplateColumns: { xs: '1fr', md: '1fr 1.65fr' },
             gap: '16px',
           }}
         >
@@ -283,7 +299,7 @@ export function ExpandBatchModal({
                 }}
               />
             </Box>
-            <Box sx={{ maxHeight: '260px', overflowY: 'auto' }}>
+            <Box sx={{ maxHeight: 'min(480px, 55vh)', overflowY: 'auto' }}>
               {filteredProblems.length === 0 ? (
                 <Typography sx={{ fontSize: '12px', color: '#80868b', p: '16px', textAlign: 'center' }}>
                   No matching problems
@@ -376,7 +392,7 @@ export function ExpandBatchModal({
               <TextField
                 size="small"
                 fullWidth
-                placeholder="Search solvers..."
+                placeholder="Search solvers by name, family, subtype, or params..."
                 value={solverSearch}
                 onChange={(e) => setSolverSearch(e.target.value)}
                 slotProps={{
@@ -390,7 +406,7 @@ export function ExpandBatchModal({
                 }}
               />
             </Box>
-            <Box sx={{ maxHeight: '260px', overflowY: 'auto' }}>
+            <Box sx={{ maxHeight: 'min(480px, 55vh)', overflowY: 'auto' }}>
               {filteredSolvers.length === 0 ? (
                 <Typography sx={{ fontSize: '12px', color: '#80868b', p: '16px', textAlign: 'center' }}>
                   No matching solvers
@@ -400,16 +416,17 @@ export function ExpandBatchModal({
                   const inBatch = existingSolverIds.has(s.id)
                   const disabled = inBatch || !s.is_available
                   const checked = inBatch || selectedSolverIds.includes(s.id)
+                  const famStyle = getFamilyStyle(s.family)
                   return (
                     <Box
                       key={s.id}
                       onClick={() => !disabled && toggleSolver(s.id)}
                       sx={{
                         display: 'flex',
-                        alignItems: 'center',
+                        alignItems: 'flex-start',
                         gap: '8px',
                         px: '10px',
-                        py: '6px',
+                        py: '9px',
                         borderBottom: '1px solid #f1f3f4',
                         cursor: disabled ? 'default' : 'pointer',
                         opacity: disabled ? 0.65 : 1,
@@ -417,17 +434,46 @@ export function ExpandBatchModal({
                         '&:hover': disabled ? undefined : { backgroundColor: '#f8f9fa' },
                       }}
                     >
-                      <Checkbox size="small" checked={checked} disabled={disabled} sx={{ p: '2px' }} />
+                      <Checkbox
+                        size="small"
+                        checked={checked}
+                        disabled={disabled}
+                        sx={{ p: '2px', mt: '1px' }}
+                      />
                       <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Typography
-                          noWrap
-                          sx={{ fontSize: '13px', fontWeight: 500, color: '#202124' }}
-                        >
-                          {s.name}
-                        </Typography>
-                        <Typography noWrap sx={{ fontSize: '11px', fontFamily: 'monospace', color: '#80868b' }}>
-                          {s.family}/{s.subtype} · {s.version}
-                        </Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#202124' }}>
+                            {s.name}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={famStyle.label}
+                            sx={{
+                              height: '18px',
+                              fontSize: '10px',
+                              fontWeight: 600,
+                              backgroundColor: famStyle.bg,
+                              color: famStyle.color,
+                              borderRadius: '4px',
+                            }}
+                          />
+                          <Chip
+                            size="small"
+                            label={s.subtype}
+                            sx={{
+                              height: '18px',
+                              fontSize: '10px',
+                              fontFamily: 'monospace',
+                              backgroundColor: '#f1f3f4',
+                              color: '#5f6368',
+                              borderRadius: '4px',
+                            }}
+                          />
+                          <Typography sx={{ fontSize: '10.5px', fontFamily: 'monospace', color: '#9aa0a6' }}>
+                            {s.version}
+                          </Typography>
+                        </Box>
+                        <SolverParamsChips params={s.params} />
                       </Box>
                       {inBatch ? (
                         <Chip

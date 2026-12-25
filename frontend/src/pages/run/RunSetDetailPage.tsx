@@ -34,6 +34,7 @@ import {
 import { RunSetAnalyticsPanel } from '../../components/run/charts/RunSetAnalyticsPanel'
 import { RunsTable } from '../../components/run/RunsTable'
 import { getFamilyStyle } from '../../components/solver/familyMeta'
+import { SolverInfoCard } from '../../components/solver/SolverInfoCard'
 import { deleteRunSet, fetchRunSetById, fetchRunSetMetrics, updateRunSetMetadata } from '../../api/runSets'
 import { deleteRun, fetchRunsPage } from '../../api/runs'
 import { fetchProblemById } from '../../api/problems'
@@ -472,6 +473,8 @@ export function RunSetDetailPage() {
               { label: 'Created At', value: new Date(runSet.created_at).toLocaleString() },
             ]}
           />
+
+          <SolverInfoCard solver={solver} solverId={runSet.solver_id} />
 
           {/* Statistical Summary & Distribution */}
           {runSet.stats && (
