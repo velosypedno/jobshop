@@ -98,7 +98,7 @@ export function Sidebar({ open, onToggle }: SidebarProps) {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        transition: 'width 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+        transition: 'width 200ms cubic-bezier(0.4, 0, 0.2, 1)',
         zIndex: 100,
       }}
     >
@@ -111,7 +111,7 @@ export function Sidebar({ open, onToggle }: SidebarProps) {
           alignItems: 'center',
           justifyContent: open ? 'space-between' : 'center',
           flexShrink: 0,
-          transition: 'padding 240ms cubic-bezier(0.4, 0, 0.2, 1)',
+          transition: 'padding 200ms cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
         {open && (

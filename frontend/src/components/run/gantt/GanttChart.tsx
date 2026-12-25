@@ -87,19 +87,32 @@ export function GanttChart({
 
   const data = useMemo(() => buildGanttData(solution, problemData), [solution, problemData])
 
-  // Track viewport width for responsive Fit-to-Width & default zoom calculations
+  // Track viewport width for responsive Fit-to-Width & default zoom calculations.
+  // Debounce ResizeObserver so animated layout shifts (e.g. sidebar toggle) do not
+  // trigger per-frame React re-renders of the entire Gantt chart.
   useEffect(() => {
     const el = scrollContainerRef.current
     if (!el) return
-    const update = () => {
-      if (el.clientWidth > 0) {
-        setContainerWidth(el.clientWidth)
+    let timerId: number | null = null
+    const applyWidth = () => {
+      const next = el.clientWidth
+      if (next > 0) {
+        setContainerWidth((prev) => (prev === next ? prev : next))
       }
     }
-    update()
-    const observer = new ResizeObserver(update)
+    applyWidth()
+    const observer = new ResizeObserver(() => {
+      if (timerId !== null) window.clearTimeout(timerId)
+      timerId = window.setTimeout(() => {
+        timerId = null
+        applyWidth()
+      }, 220)
+    })
     observer.observe(el)
-    return () => observer.disconnect()
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId)
+      observer.disconnect()
+    }
   }, [isFullscreen])
 
   // Close fullscreen on Escape & lock background scroll while fullscreen
@@ -618,10 +631,11 @@ export function GanttChart({
             overflow: 'auto',
             maxHeight: viewportHeightLimit,
             position: 'relative',
+            contain: 'layout style',
           }}
         >
-          <Box
-            sx={{
+          <div
+            style={{
               width: `${LEFT_COL_WIDTH + timelineWidth + TIMELINE_PAD_RIGHT}px`,
               minWidth: '100%',
               position: 'relative',
@@ -660,8 +674,8 @@ export function GanttChart({
               </Box>
 
               {/* Top Ruler Track */}
-              <Box
-                sx={{
+              <div
+                style={{
                   position: 'relative',
                   width: `${timelineWidth + TIMELINE_PAD_RIGHT}px`,
                   flexShrink: 0,
@@ -672,9 +686,9 @@ export function GanttChart({
                 {axis.minor.map((mt) => {
                   const leftPx = (mt / safeMakespan) * timelineWidth
                   return (
-                    <Box
+                    <div
                       key={`top-min-${mt}`}
-                      sx={{
+                      style={{
                         position: 'absolute',
                         left: `${leftPx}px`,
                         bottom: 0,
@@ -692,9 +706,9 @@ export function GanttChart({
                   const leftPx = (tick.seconds / safeMakespan) * timelineWidth
                   const isZero = tick.seconds === 0
                   return (
-                    <Box
+                    <div
                       key={`top-maj-${tick.seconds}`}
-                      sx={{
+                      style={{
                         position: 'absolute',
                         left: `${leftPx}px`,
                         bottom: 0,
@@ -707,43 +721,42 @@ export function GanttChart({
                         pointerEvents: 'none',
                       }}
                     >
-                      <Typography
-                        sx={{
+                      <span
+                        style={{
                           fontSize: '11px',
                           fontFamily: 'monospace',
                           fontVariantNumeric: 'tabular-nums',
                           fontWeight: isZero ? 700 : 500,
                           color: isZero ? '#202124' : '#5f6368',
-                          pl: isZero ? '4px' : 0,
-                          mb: '3px',
+                          paddingLeft: isZero ? '4px' : 0,
+                          marginBottom: '3px',
                           whiteSpace: 'nowrap',
                         }}
                       >
                         {tick.label}
-                      </Typography>
-                      <Box sx={{ width: '1px', height: '7px', backgroundColor: '#80868b' }} />
-                    </Box>
+                      </span>
+                      <div style={{ width: '1px', height: '7px', backgroundColor: '#80868b' }} />
+                    </div>
                   )
                 })}
 
                 {/* Makespan stamp on top ruler */}
                 {data.makespanSec > 0 && (
-                  <Box
-                    sx={{
+                  <div
+                    style={{
                       position: 'absolute',
                       left: `${timelineWidth}px`,
                       top: '3px',
                       transform: 'translateX(-50%)',
-                      px: '6px',
-                      py: '1px',
+                      padding: '1px 6px',
                       borderRadius: '4px',
                       backgroundColor: '#e6f4ea',
                       border: '1px solid #a8dab5',
                       pointerEvents: 'none',
                     }}
                   >
-                    <Typography
-                      sx={{
+                    <span
+                      style={{
                         fontSize: '10px',
                         fontFamily: 'monospace',
                         fontVariantNumeric: 'tabular-nums',
@@ -754,20 +767,19 @@ export function GanttChart({
                       }}
                     >
                       {formatOffsetTime(data.makespanSec)}
-                    </Typography>
-                  </Box>
+                    </span>
+                  </div>
                 )}
 
                 {/* Live crosshair time badge on top ruler */}
                 {crosshair && (
-                  <Box
-                    sx={{
+                  <div
+                    style={{
                       position: 'absolute',
                       left: `${crosshair.xPx}px`,
                       bottom: 0,
                       transform: 'translateX(-50%)',
-                      px: '6px',
-                      py: '2px',
+                      padding: '2px 6px',
                       borderRadius: '4px 4px 0 0',
                       backgroundColor: '#202124',
                       color: '#ffffff',
@@ -775,8 +787,8 @@ export function GanttChart({
                       zIndex: 5,
                     }}
                   >
-                    <Typography
-                      sx={{
+                    <span
+                      style={{
                         fontSize: '10px',
                         fontFamily: 'monospace',
                         fontVariantNumeric: 'tabular-nums',
@@ -786,10 +798,10 @@ export function GanttChart({
                       }}
                     >
                       {formatOffsetTime(crosshair.seconds)}
-                    </Typography>
-                  </Box>
+                    </span>
+                  </div>
                 )}
-              </Box>
+              </div>
             </Box>
 
             {/* Machine Rows Body */}
@@ -866,10 +878,10 @@ export function GanttChart({
                     </Box>
 
                     {/* Timeline Track */}
-                    <Box
+                    <div
                       onMouseMove={handleTimelineMouseMove}
                       onMouseLeave={() => setCrosshair(null)}
-                      sx={{
+                      style={{
                         position: 'relative',
                         width: `${timelineWidth + TIMELINE_PAD_RIGHT}px`,
                         flexShrink: 0,
@@ -880,9 +892,9 @@ export function GanttChart({
                       {axis.minor.map((mt) => {
                         const leftPx = (mt / safeMakespan) * timelineWidth
                         return (
-                          <Box
+                          <div
                             key={`min-${mt}`}
-                            sx={{
+                            style={{
                               position: 'absolute',
                               left: `${leftPx}px`,
                               top: 0,
@@ -900,9 +912,9 @@ export function GanttChart({
                         const leftPx = (tick.seconds / safeMakespan) * timelineWidth
                         const isZero = tick.seconds === 0
                         return (
-                          <Box
+                          <div
                             key={`maj-${tick.seconds}`}
-                            sx={{
+                            style={{
                               position: 'absolute',
                               left: `${leftPx}px`,
                               top: 0,
@@ -919,8 +931,8 @@ export function GanttChart({
 
                       {/* Makespan vertical dashed rule */}
                       {data.makespanSec > 0 && (
-                        <Box
-                          sx={{
+                        <div
+                          style={{
                             position: 'absolute',
                             left: `${timelineWidth}px`,
                             top: 0,
@@ -964,8 +976,8 @@ export function GanttChart({
 
                         return (
                           <Tooltip key={`dt-${dt.machineId}-${dtIdx}`} title={tooltipText} arrow placement="top">
-                            <Box
-                              sx={{
+                            <div
+                              style={{
                                 position: 'absolute',
                                 left: `${leftPx}px`,
                                 top: `${BLOCK_PAD_Y}px`,
@@ -985,24 +997,22 @@ export function GanttChart({
                               }}
                             >
                               {widthPx >= 64 && (
-                                <Typography
-                                  component="span"
-                                  sx={{
+                                <span
+                                  style={{
                                     fontSize: '10px',
                                     fontWeight: 600,
                                     color: '#475569',
                                     backgroundColor: 'rgba(255,255,255,0.75)',
-                                    px: '5px',
-                                    py: '1px',
+                                    padding: '1px 5px',
                                     borderRadius: '3px',
                                     whiteSpace: 'nowrap',
                                     userSelect: 'none',
                                   }}
                                 >
                                   Downtime
-                                </Typography>
+                                </span>
                               )}
-                            </Box>
+                            </div>
                           </Tooltip>
                         )
                       })}
@@ -1021,7 +1031,7 @@ export function GanttChart({
                         const showShortId = !showTwoLines && widthPx >= 28
 
                         return (
-                          <Box
+                          <div
                             key={op.opId}
                             onMouseEnter={(e) =>
                               setHoveredBlock({ op, x: e.clientX, y: e.clientY })
@@ -1031,7 +1041,7 @@ export function GanttChart({
                             }
                             onMouseLeave={() => setHoveredBlock(null)}
                             onClick={() => handleTogglePinJob(op.jobId)}
-                            sx={{
+                            style={{
                               position: 'absolute',
                               left: `${leftPx}px`,
                               top: `${BLOCK_PAD_Y}px`,
@@ -1041,7 +1051,7 @@ export function GanttChart({
                               backgroundColor: op.color.fill,
                               border: `1px solid ${isJobHighlighted ? '#202124' : op.color.border}`,
                               color: op.color.text,
-                              px: showTwoLines ? '7px' : '2px',
+                              padding: showTwoLines ? '0 7px' : '0 2px',
                               display: 'flex',
                               flexDirection: 'column',
                               justifyContent: 'center',
@@ -1057,13 +1067,13 @@ export function GanttChart({
                                   ? '0 0 0 1px #202124'
                                   : 'none',
                               transition: 'opacity 0.1s ease, box-shadow 0.1s ease',
+                              boxSizing: 'border-box',
                             }}
                           >
                             {showTwoLines ? (
                               <>
-                                <Typography
-                                  component="span"
-                                  sx={{
+                                <span
+                                  style={{
                                     fontSize: '11.5px',
                                     fontWeight: 600,
                                     lineHeight: 1.25,
@@ -1075,10 +1085,9 @@ export function GanttChart({
                                   }}
                                 >
                                   {op.opName}
-                                </Typography>
-                                <Typography
-                                  component="span"
-                                  sx={{
+                                </span>
+                                <span
+                                  style={{
                                     fontSize: '10px',
                                     fontFamily: 'monospace',
                                     fontVariantNumeric: 'tabular-nums',
@@ -1088,16 +1097,15 @@ export function GanttChart({
                                     overflow: 'hidden',
                                     textOverflow: 'ellipsis',
                                     color: 'rgba(255,255,255,0.88)',
-                                    mt: '1px',
+                                    marginTop: '1px',
                                   }}
                                 >
                                   #{op.jobId} · {formatOffsetTime(op.durationSec)}
-                                </Typography>
+                                </span>
                               </>
                             ) : showShortId ? (
-                              <Typography
-                                component="span"
-                                sx={{
+                              <span
+                                style={{
                                   fontSize: '10px',
                                   fontFamily: 'monospace',
                                   fontWeight: 600,
@@ -1107,20 +1115,20 @@ export function GanttChart({
                                 }}
                               >
                                 #{op.opId}
-                              </Typography>
+                              </span>
                             ) : null}
-                          </Box>
+                          </div>
                         )
                       })}
-                    </Box>
+                    </div>
                   </Box>
                 )
               })}
 
               {/* Vertical Crosshair Hairline across all rows */}
               {crosshair && (
-                <Box
-                  sx={{
+                <div
+                  style={{
                     position: 'absolute',
                     left: `${LEFT_COL_WIDTH + crosshair.xPx}px`,
                     top: 0,
@@ -1210,8 +1218,8 @@ export function GanttChart({
               </Box>
 
               {/* Bottom Ruler Track */}
-              <Box
-                sx={{
+              <div
+                style={{
                   position: 'relative',
                   width: `${timelineWidth + TIMELINE_PAD_RIGHT}px`,
                   flexShrink: 0,
@@ -1222,9 +1230,9 @@ export function GanttChart({
                 {axis.minor.map((mt) => {
                   const leftPx = (mt / safeMakespan) * timelineWidth
                   return (
-                    <Box
+                    <div
                       key={`bot-min-${mt}`}
-                      sx={{
+                      style={{
                         position: 'absolute',
                         left: `${leftPx}px`,
                         top: 0,
@@ -1242,9 +1250,9 @@ export function GanttChart({
                   const leftPx = (tick.seconds / safeMakespan) * timelineWidth
                   const isZero = tick.seconds === 0
                   return (
-                    <Box
+                    <div
                       key={`bot-maj-${tick.seconds}`}
-                      sx={{
+                      style={{
                         position: 'absolute',
                         left: `${leftPx}px`,
                         top: 0,
@@ -1255,28 +1263,28 @@ export function GanttChart({
                         pointerEvents: 'none',
                       }}
                     >
-                      <Box sx={{ width: '1px', height: '7px', backgroundColor: '#80868b' }} />
-                      <Typography
-                        sx={{
+                      <div style={{ width: '1px', height: '7px', backgroundColor: '#80868b' }} />
+                      <span
+                        style={{
                           fontSize: '11px',
                           fontFamily: 'monospace',
                           fontVariantNumeric: 'tabular-nums',
                           fontWeight: isZero ? 700 : 500,
                           color: isZero ? '#202124' : '#5f6368',
-                          pl: isZero ? '4px' : 0,
-                          mt: '2px',
+                          paddingLeft: isZero ? '4px' : 0,
+                          marginTop: '2px',
                           whiteSpace: 'nowrap',
                         }}
                       >
                         {tick.label}
-                      </Typography>
-                    </Box>
+                      </span>
+                    </div>
                   )
                 })}
 
                 {/* Axis title */}
-                <Typography
-                  sx={{
+                <span
+                  style={{
                     position: 'absolute',
                     left: `${timelineWidth / 2}px`,
                     bottom: '4px',
@@ -1289,10 +1297,10 @@ export function GanttChart({
                   }}
                 >
                   Elapsed Time (offset from 0h)
-                </Typography>
-              </Box>
+                </span>
+              </div>
             </Box>
-          </Box>
+          </div>
         </Box>
 
         {/* Right-side Jobs Legend */}
