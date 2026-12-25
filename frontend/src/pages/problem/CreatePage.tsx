@@ -1,43 +1,80 @@
 import { useEffect, useState, useMemo } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Box, CircularProgress } from '@mui/material'
 import { PageHeader, PageShell, SectionCard } from '../../components/common/CommonComponents'
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert'
 import { useToast } from '../../components/common/ToastContext'
 import { CreateProblemForm } from '../../components/problem/CreateProblemForm'
 import { useBreadcrumbs } from '../../components/layout/BreadcrumbContext'
-import { fetchFactoryConfigs } from '../../api/factoryConfigs'
+import { fetchFactoryConfigById, fetchFactoryConfigs } from '../../api/factoryConfigs'
+import { fetchProblemById } from '../../api/problems'
 import { ApiError, toApiError } from '../../api/errors'
-import type { FactoryConfigItem, OrderEntry, ProblemConstraints } from '../../types'
-
-export interface CloneProblemLocationState {
-  factoryConfigId?: string
-  name?: string
-  order?: OrderEntry[]
-  constraints?: ProblemConstraints
-}
+import type { FactoryConfigItem, ProblemItem } from '../../types'
 
 export function CreatePage() {
   const navigate = useNavigate()
-  const location = useLocation()
   const { showToast } = useToast()
   const [searchParams] = useSearchParams()
-  const cloneState = (location.state as CloneProblemLocationState | null) ?? null
-  const initialConfigId = cloneState?.factoryConfigId || searchParams.get('config') || ''
+  const cloneProblemId = searchParams.get('clone') ?? ''
+  const configParam = searchParams.get('config') ?? ''
 
   const [configs, setConfigs] = useState<FactoryConfigItem[]>([])
+  const [clonedProblem, setClonedProblem] = useState<ProblemItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<ApiError | null>(null)
 
   useEffect(() => {
-    fetchFactoryConfigs()
-      .then((items) => {
+    let cancelled = false
+
+    async function load() {
+      try {
+        const [rawConfigs, sourceProblem] = await Promise.all([
+          fetchFactoryConfigs(),
+          cloneProblemId ? fetchProblemById(cloneProblemId) : Promise.resolve(null),
+        ])
+
+        let validConfigs = rawConfigs.filter((c) => c.is_valid)
+
+        if (
+          sourceProblem &&
+          !validConfigs.some((c) => c.id === sourceProblem.factory_config_id)
+        ) {
+          try {
+            const extraCfg = await fetchFactoryConfigById(sourceProblem.factory_config_id)
+            if (extraCfg.is_valid) {
+              validConfigs = [extraCfg, ...validConfigs]
+            }
+          } catch {
+            // If config is missing/invalid, form falls back gracefully
+          }
+        }
+
+        if (cancelled) return
         setLoadError(null)
-        setConfigs(items.filter((c) => c.is_valid))
-      })
-      .catch((err) => setLoadError(toApiError(err, 'Failed to load factory configurations')))
-      .finally(() => setLoading(false))
-  }, [])
+        setConfigs(validConfigs)
+        setClonedProblem(sourceProblem)
+      } catch (err) {
+        if (cancelled) return
+        setLoadError(
+          toApiError(
+            err,
+            cloneProblemId
+              ? 'Failed to load problem to clone'
+              : 'Failed to load factory configurations',
+          ),
+        )
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [cloneProblemId])
+
+  const initialConfigId = clonedProblem?.factory_config_id || configParam
 
   const initialConfig = useMemo(
     () => configs.find((c) => c.id === initialConfigId) ?? null,
@@ -45,7 +82,18 @@ export function CreatePage() {
   )
 
   const breadcrumbs = useMemo(() => {
-    if (initialConfigId && initialConfig) {
+    if (clonedProblem) {
+      return [
+        { label: 'Home', to: '/' },
+        { label: 'Problems', to: '/problems' },
+        {
+          label: clonedProblem.name || `Problem ${clonedProblem.id.slice(0, 8)}…`,
+          to: `/problems/${clonedProblem.id}`,
+        },
+        { label: 'Clone Problem' },
+      ]
+    }
+    if (configParam && initialConfig) {
       return [
         { label: 'Home', to: '/' },
         { label: 'Configurations', to: '/configs' },
@@ -61,14 +109,14 @@ export function CreatePage() {
       { label: 'Problems', to: '/problems' },
       { label: 'New Problem' },
     ]
-  }, [initialConfigId, initialConfig])
+  }, [clonedProblem, configParam, initialConfig])
 
   useBreadcrumbs(breadcrumbs)
 
   if (loading) {
     return (
       <PageShell>
-        <PageHeader title="Create Problem" />
+        <PageHeader title={cloneProblemId ? 'Clone Problem' : 'Create Problem'} />
         <SectionCard>
           <Box sx={{ display: 'flex', justifyContent: 'center', padding: '40px' }}>
             <CircularProgress sx={{ color: '#2e7d32' }} />
@@ -81,9 +129,9 @@ export function CreatePage() {
   return (
     <PageShell>
       <PageHeader
-        title={cloneState ? 'Clone Problem' : 'Create Problem'}
+        title={clonedProblem ? 'Clone Problem' : 'Create Problem'}
         subtitle={
-          cloneState
+          clonedProblem
             ? 'Adjust order quantities or machine downtime constraints to create a new immutable problem instance.'
             : 'Select a valid factory configuration, define job order quantities, and optionally configure machine downtime.'
         }
@@ -108,11 +156,14 @@ export function CreatePage() {
           </Box>
         ) : (
           <CreateProblemForm
+            key={clonedProblem?.id ?? (configParam || 'new')}
             configs={configs}
             initialConfigId={initialConfigId}
-            initialName={cloneState?.name}
-            initialOrder={cloneState?.order}
-            initialConstraints={cloneState?.constraints}
+            initialName={
+              clonedProblem ? (clonedProblem.name ? `${clonedProblem.name} (copy)` : '') : undefined
+            }
+            initialOrder={clonedProblem?.order}
+            initialConstraints={clonedProblem?.problem?.constraints}
             onCreated={(createdId) => {
               showToast('Problem created successfully', 'success')
               navigate(`/problems/${createdId}`)

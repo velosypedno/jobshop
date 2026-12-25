@@ -14,13 +14,13 @@ import {
 import { ApiErrorAlert } from '../common/ApiErrorAlert'
 import { FactoryConfigErrorPanel } from '../factory-config/FactoryConfigErrorPanel'
 import { ConstraintsErrorPanel } from './ConstraintsErrorPanel'
+import { DowntimeEditor } from './DowntimeEditor'
 import {
   constraintsFromDowntimeRows,
   deriveMachinesFromConfig,
-  DowntimeEditor,
   downtimeRowsFromConstraints,
   type DowntimeDraftRow,
-} from './DowntimeEditor'
+} from './downtimeUtils'
 import { OrderErrorPanel } from './OrderErrorPanel'
 import { OrderFormBuilder } from './OrderFormBuilder'
 import { createProblem, uploadProblem } from '../../api/problems'

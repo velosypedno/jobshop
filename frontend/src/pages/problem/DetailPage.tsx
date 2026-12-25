@@ -177,18 +177,10 @@ export function DetailPage() {
         action={
           <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <Button
+              component={Link}
+              to={`/problems/new?clone=${encodeURIComponent(problem.id)}`}
               variant="outlined"
               startIcon={<ContentCopyIcon sx={{ fontSize: '16px' }} />}
-              onClick={() =>
-                navigate('/problems/new', {
-                  state: {
-                    factoryConfigId: problem.factory_config_id,
-                    name: problem.name ? `${problem.name} (copy)` : '',
-                    order: problem.order,
-                    constraints: problem.problem.constraints,
-                  },
-                })
-              }
               sx={{
                 borderColor: '#dadce0',
                 color: '#3c4043',
