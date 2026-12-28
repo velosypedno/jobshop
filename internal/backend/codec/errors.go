@@ -41,12 +41,30 @@ type JobTemplateErrorDTO struct {
 	Cycles         [][]core.OpTemplateID   `json:"cycles,omitempty"`
 }
 
+type DuplicateMachineTypeErrorDTO struct {
+	MachineType core.MachineType `json:"machine_type"`
+	Indices     []int            `json:"indices"`
+}
+
+type OpModeErrorDTO struct {
+	Index                 int              `json:"index"`
+	MachineType           core.MachineType `json:"machine_type"`
+	ProcessingTime        time.Duration    `json:"processing_time"`
+	InvalidProcessingTime bool             `json:"invalid_processing_time,omitempty"`
+	MissingMachineType    bool             `json:"missing_machine_type,omitempty"`
+}
+
 type OpTemplateErrorDTO struct {
-	MapKey                core.OpTemplateID `json:"map_key"`
-	OpID                  core.OpTemplateID `json:"op_id"`
-	Name                  string            `json:"name"`
-	IDMismatch            bool              `json:"id_mismatch,omitempty"`
-	EmptyName             bool              `json:"empty_name,omitempty"`
+	MapKey                core.OpTemplateID              `json:"map_key"`
+	OpID                  core.OpTemplateID              `json:"op_id"`
+	Name                  string                         `json:"name"`
+	IDMismatch            bool                           `json:"id_mismatch,omitempty"`
+	EmptyName             bool                           `json:"empty_name,omitempty"`
+	EmptyModes            bool                           `json:"empty_modes,omitempty"`
+	DuplicateMachineTypes []DuplicateMachineTypeErrorDTO `json:"duplicate_machine_types,omitempty"`
+	ModeErrors            []OpModeErrorDTO               `json:"mode_errors,omitempty"`
+
+	// Legacy dag-v1 error fields (read-only upcast for previously stored invalid configs).
 	InvalidProcessingTime bool              `json:"invalid_processing_time,omitempty"`
 	ProcessingTime        time.Duration     `json:"processing_time,omitempty"`
 	MissingMachineType    *core.MachineType `json:"missing_machine_type,omitempty"`
@@ -143,16 +161,36 @@ func ToFactoryConfigErrorDTO(err *core.FactoryConfigError) *FactoryConfigErrorDT
 			if len(jt.OpErrors) > 0 {
 				jtDTO.OpErrors = make([]OpTemplateErrorDTO, len(jt.OpErrors))
 				for j, op := range jt.OpErrors {
-					jtDTO.OpErrors[j] = OpTemplateErrorDTO{
-						MapKey:                op.MapKey,
-						OpID:                  op.OpID,
-						Name:                  op.Name,
-						IDMismatch:            op.IDMismatch,
-						EmptyName:             op.EmptyName,
-						InvalidProcessingTime: op.InvalidProcessingTime,
-						ProcessingTime:        op.ProcessingTime,
-						MissingMachineType:    op.MissingMachineType,
+					opDTO := OpTemplateErrorDTO{
+						MapKey:     op.MapKey,
+						OpID:       op.OpID,
+						Name:       op.Name,
+						IDMismatch: op.IDMismatch,
+						EmptyName:  op.EmptyName,
+						EmptyModes: op.EmptyModes,
 					}
+					if len(op.DuplicateMachineTypes) > 0 {
+						opDTO.DuplicateMachineTypes = make([]DuplicateMachineTypeErrorDTO, len(op.DuplicateMachineTypes))
+						for k, dup := range op.DuplicateMachineTypes {
+							opDTO.DuplicateMachineTypes[k] = DuplicateMachineTypeErrorDTO{
+								MachineType: dup.MachineType,
+								Indices:     dup.Indices,
+							}
+						}
+					}
+					if len(op.ModeErrors) > 0 {
+						opDTO.ModeErrors = make([]OpModeErrorDTO, len(op.ModeErrors))
+						for k, me := range op.ModeErrors {
+							opDTO.ModeErrors[k] = OpModeErrorDTO{
+								Index:                 me.Index,
+								MachineType:           me.MachineType,
+								ProcessingTime:        me.ProcessingTime,
+								InvalidProcessingTime: me.InvalidProcessingTime,
+								MissingMachineType:    me.MissingMachineType,
+							}
+						}
+					}
+					jtDTO.OpErrors[j] = opDTO
 				}
 			}
 			if len(jt.UnknownEdgeOps) > 0 {
@@ -227,16 +265,50 @@ func FromFactoryConfigErrorDTO(dto *FactoryConfigErrorDTO) *core.FactoryConfigEr
 			if len(jt.OpErrors) > 0 {
 				jtOut.OpErrors = make([]core.OpTemplateError, len(jt.OpErrors))
 				for j, op := range jt.OpErrors {
-					jtOut.OpErrors[j] = core.OpTemplateError{
-						MapKey:                op.MapKey,
-						OpID:                  op.OpID,
-						Name:                  op.Name,
-						IDMismatch:            op.IDMismatch,
-						EmptyName:             op.EmptyName,
-						InvalidProcessingTime: op.InvalidProcessingTime,
-						ProcessingTime:        op.ProcessingTime,
-						MissingMachineType:    op.MissingMachineType,
+					opOut := core.OpTemplateError{
+						MapKey:     op.MapKey,
+						OpID:       op.OpID,
+						Name:       op.Name,
+						IDMismatch: op.IDMismatch,
+						EmptyName:  op.EmptyName,
+						EmptyModes: op.EmptyModes,
 					}
+					if len(op.DuplicateMachineTypes) > 0 {
+						opOut.DuplicateMachineTypes = make([]core.DuplicateMachineTypeError, len(op.DuplicateMachineTypes))
+						for k, dup := range op.DuplicateMachineTypes {
+							opOut.DuplicateMachineTypes[k] = core.DuplicateMachineTypeError{
+								MachineType: dup.MachineType,
+								Indices:     dup.Indices,
+							}
+						}
+					}
+					if len(op.ModeErrors) > 0 {
+						opOut.ModeErrors = make([]core.OpModeError, len(op.ModeErrors))
+						for k, me := range op.ModeErrors {
+							opOut.ModeErrors[k] = core.OpModeError{
+								Index:                 me.Index,
+								MachineType:           me.MachineType,
+								ProcessingTime:        me.ProcessingTime,
+								InvalidProcessingTime: me.InvalidProcessingTime,
+								MissingMachineType:    me.MissingMachineType,
+							}
+						}
+					} else if op.InvalidProcessingTime || op.MissingMachineType != nil {
+						var mt core.MachineType
+						if op.MissingMachineType != nil {
+							mt = *op.MissingMachineType
+						}
+						opOut.ModeErrors = []core.OpModeError{
+							{
+								Index:                 0,
+								MachineType:           mt,
+								ProcessingTime:        op.ProcessingTime,
+								InvalidProcessingTime: op.InvalidProcessingTime,
+								MissingMachineType:    op.MissingMachineType != nil,
+							},
+						}
+					}
+					jtOut.OpErrors[j] = opOut
 				}
 			}
 			if len(jt.UnknownEdgeOps) > 0 {

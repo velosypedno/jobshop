@@ -15,15 +15,9 @@ import GrainIcon from '@mui/icons-material/Grain'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { DagNetworkGraph } from '../graph/DagNetworkGraph'
+import type { GraphOperation } from '../graph/graphValidationIndex'
 import { OperationsListView } from './OperationsListView'
 import type { JobTemplateError } from '../../api/errors'
-
-interface Operation {
-  id: number
-  name: string
-  machine_type: number
-  processing_time: string
-}
 
 interface Edge {
   from_op_id: number
@@ -33,7 +27,7 @@ interface Edge {
 interface JobTemplate {
   id: number
   name: string
-  operations: Operation[]
+  operations: GraphOperation[]
   edges: Edge[]
 }
 

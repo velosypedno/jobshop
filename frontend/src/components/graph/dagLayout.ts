@@ -1,6 +1,7 @@
 import { MarkerType, type Edge as FlowEdge, type Node } from '@xyflow/react'
 import dagre from 'dagre'
 import {
+  getOpProcessingOptions,
   isEdgeInCycle,
   type GraphEdge,
   type GraphOperation,
@@ -229,12 +230,16 @@ export function buildLayoutedGraph(
 
   for (const op of operations) {
     validNodeIds.add(op.id)
-    const machineColor = machineColorMap[op.machine_type] || '#5f6368'
+    const options = getOpProcessingOptions(op)
+    const primaryType = options[0]?.machine_type
+    const machineColor =
+      primaryType !== undefined ? machineColorMap[primaryType] || '#5f6368' : '#5f6368'
     const opError = validationIndex.opErrorsById.get(op.id)
     const isInCycle = validationIndex.cyclicNodeIds.has(op.id)
     const hasSelfLoop = validationIndex.selfLoopNodeIds.has(op.id)
     const hasIssue = Boolean(opError || isInCycle || hasSelfLoop)
-    const height = hasIssue ? ISSUE_NODE_HEIGHT : NORMAL_NODE_HEIGHT
+    const extraModeHeight = Math.max(0, options.length - 1) * 28
+    const height = (hasIssue ? ISSUE_NODE_HEIGHT : NORMAL_NODE_HEIGHT) + extraModeHeight
 
     const id = String(op.id)
     nodeHeightById.set(id, height)
@@ -245,6 +250,7 @@ export function buildLayoutedGraph(
       data: {
         op,
         machineColor,
+        machineColorMap,
         opError,
         isInCycle,
         hasSelfLoop,

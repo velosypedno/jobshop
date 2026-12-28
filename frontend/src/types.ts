@@ -36,11 +36,15 @@ export interface OrderEntry {
   amount: number
 }
 
+export interface ProcessingOptionData {
+  machine_type: number
+  processing_time: string
+}
+
 export interface ProblemOperationData {
   id: number
   name: string
-  processing_time: string
-  machine_type: number
+  processing_options: ProcessingOptionData[]
   predecessors: number[]
   successors: number[]
 }
@@ -93,6 +97,7 @@ export interface JobNameSummaryItem {
   operations_per_job: number
   total_operations: number
   total_processing_time_seconds: number
+  max_processing_time_seconds?: number
   total_processing_time_display: string
 }
 
@@ -102,6 +107,7 @@ export interface ProblemSummary {
   machines_count: number
   machine_types_count: number
   total_processing_time_seconds: number
+  max_processing_time_seconds?: number
   total_processing_time_display: string
   by_machine_type: MachineTypeSummaryItem[]
   by_job_name: JobNameSummaryItem[]

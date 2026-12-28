@@ -23,6 +23,7 @@ type jobNameSummaryItem struct {
 	OperationsPerJob           int     `json:"operations_per_job"`
 	TotalOperations            int     `json:"total_operations"`
 	TotalProcessingTimeSeconds float64 `json:"total_processing_time_seconds"`
+	MaxProcessingTimeSeconds   float64 `json:"max_processing_time_seconds"`
 	TotalProcessingTimeDisplay string  `json:"total_processing_time_display"`
 }
 
@@ -32,6 +33,7 @@ type problemSummary struct {
 	MachinesCount              int                      `json:"machines_count"`
 	MachineTypesCount          int                      `json:"machine_types_count"`
 	TotalProcessingTimeSeconds float64                  `json:"total_processing_time_seconds"`
+	MaxProcessingTimeSeconds   float64                  `json:"max_processing_time_seconds"`
 	TotalProcessingTimeDisplay string                   `json:"total_processing_time_display"`
 	ByMachineType              []machineTypeSummaryItem `json:"by_machine_type"`
 	ByJobName                  []jobNameSummaryItem     `json:"by_job_name"`
@@ -64,6 +66,13 @@ func formatDurationDisplay(d time.Duration) string {
 	return fmt.Sprintf("%ds", s)
 }
 
+func formatDurationRangeDisplay(minD, maxD time.Duration) string {
+	if minD == maxD {
+		return formatDurationDisplay(minD)
+	}
+	return fmt.Sprintf("%s – %s", formatDurationDisplay(minD), formatDurationDisplay(maxD))
+}
+
 func computeProblemSummary(p core.Problem) problemSummary {
 	type machineAcc struct {
 		name      string
@@ -88,29 +97,45 @@ func computeProblemSummary(p core.Problem) problemSummary {
 		jobsCount int
 		opsPerJob int
 		totalOps  int
-		totalWork time.Duration
+		minWork   time.Duration
+		maxWork   time.Duration
 	}
 	jobMap := make(map[string]*jobAcc)
 
 	totalOps := 0
-	var totalWork time.Duration
+	var totalMinWork time.Duration
+	var totalMaxWork time.Duration
 
 	for _, job := range p.Jobs {
 		jobOpsCount := len(job.Ops)
 		totalOps += jobOpsCount
 
-		var jobWork time.Duration
+		var jobMinWork time.Duration
+		var jobMaxWork time.Duration
 		for _, op := range job.Ops {
-			jobWork += op.ProcessingTime
-			totalWork += op.ProcessingTime
-
-			acc, ok := machineMap[op.MachineType]
-			if !ok {
-				acc = &machineAcc{}
-				machineMap[op.MachineType] = acc
+			if len(op.Modes) > 0 {
+				opMin := op.Modes[0].ProcessingTime
+				opMax := op.Modes[0].ProcessingTime
+				for _, mode := range op.Modes {
+					if mode.ProcessingTime < opMin {
+						opMin = mode.ProcessingTime
+					}
+					if mode.ProcessingTime > opMax {
+						opMax = mode.ProcessingTime
+					}
+					acc, ok := machineMap[mode.MachineType]
+					if !ok {
+						acc = &machineAcc{}
+						machineMap[mode.MachineType] = acc
+					}
+					acc.ops++
+					acc.totalWork += mode.ProcessingTime
+				}
+				jobMinWork += opMin
+				jobMaxWork += opMax
+				totalMinWork += opMin
+				totalMaxWork += opMax
 			}
-			acc.ops++
-			acc.totalWork += op.ProcessingTime
 		}
 
 		name := job.Name
@@ -124,7 +149,8 @@ func computeProblemSummary(p core.Problem) problemSummary {
 		}
 		jAcc.jobsCount++
 		jAcc.totalOps += jobOpsCount
-		jAcc.totalWork += jobWork
+		jAcc.minWork += jobMinWork
+		jAcc.maxWork += jobMaxWork
 	}
 
 	machineTypes := make([]core.MachineType, 0, len(machineMap))
@@ -160,8 +186,9 @@ func computeProblemSummary(p core.Problem) problemSummary {
 			JobsCount:                  acc.jobsCount,
 			OperationsPerJob:           acc.opsPerJob,
 			TotalOperations:            acc.totalOps,
-			TotalProcessingTimeSeconds: acc.totalWork.Seconds(),
-			TotalProcessingTimeDisplay: formatDurationDisplay(acc.totalWork),
+			TotalProcessingTimeSeconds: acc.minWork.Seconds(),
+			MaxProcessingTimeSeconds:   acc.maxWork.Seconds(),
+			TotalProcessingTimeDisplay: formatDurationRangeDisplay(acc.minWork, acc.maxWork),
 		})
 	}
 
@@ -170,8 +197,9 @@ func computeProblemSummary(p core.Problem) problemSummary {
 		OperationsCount:            totalOps,
 		MachinesCount:              len(p.Machines),
 		MachineTypesCount:          len(byMachine),
-		TotalProcessingTimeSeconds: totalWork.Seconds(),
-		TotalProcessingTimeDisplay: formatDurationDisplay(totalWork),
+		TotalProcessingTimeSeconds: totalMinWork.Seconds(),
+		MaxProcessingTimeSeconds:   totalMaxWork.Seconds(),
+		TotalProcessingTimeDisplay: formatDurationRangeDisplay(totalMinWork, totalMaxWork),
 		ByMachineType:              byMachine,
 		ByJobName:                  byJob,
 	}

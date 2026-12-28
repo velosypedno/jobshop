@@ -9,13 +9,14 @@ import { JobTemplateCard } from './JobTemplateCard'
 import { CopyButton } from '../common/CommonComponents'
 import { buildMachineColorMap } from '../../utils/colorUtils'
 import type { FactoryConfigErrorDetails, JobTemplateError } from '../../api/errors'
+import type { GraphOperation } from '../graph/graphValidationIndex'
 
 export interface FactoryConfigData {
   machines: Array<{ type_id: number; type_name: string; count: number }>
   job_templates: Array<{
     id: number
     name: string
-    operations: Array<{ id: number; name: string; machine_type: number; processing_time: string }>
+    operations: GraphOperation[]
     edges: Array<{ from_op_id: number; to_op_id: number }>
   }>
 }

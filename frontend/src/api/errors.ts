@@ -30,12 +30,29 @@ export interface DuplicateJobTemplateIDError {
   indices: number[]
 }
 
+export interface DuplicateMachineTypeError {
+  machine_type: number
+  indices: number[]
+}
+
+export interface OpModeError {
+  index: number
+  machine_type: number
+  processing_time: number // nanoseconds
+  invalid_processing_time?: boolean
+  missing_machine_type?: boolean
+}
+
 export interface OpTemplateError {
   map_key: number
   op_id: number
   name: string
   id_mismatch?: boolean
   empty_name?: boolean
+  empty_modes?: boolean
+  duplicate_machine_types?: DuplicateMachineTypeError[]
+  mode_errors?: OpModeError[]
+  // Legacy dag-v1 fields (in case older stored errors are encountered)
   invalid_processing_time?: boolean
   processing_time?: number // nanoseconds
   missing_machine_type?: number

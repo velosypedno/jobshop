@@ -42,7 +42,7 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 						"id": 1,
 						"name": "Widget",
 						"operations": [
-							{"id": 1, "name": "Cut", "machine_type": 1, "processing_time": "5m"}
+							{"id": 1, "name": "Cut", "processing_options": [{"machine_type": 1, "processing_time": "5m"}]}
 						],
 						"edges": []
 					}
@@ -89,8 +89,8 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 						"id": 1,
 						"name": "Cyclic",
 						"operations": [
-							{"id": 1, "name": "A", "machine_type": 1, "processing_time": "5m"},
-							{"id": 2, "name": "B", "machine_type": 1, "processing_time": "5m"}
+							{"id": 1, "name": "A", "processing_options": [{"machine_type": 1, "processing_time": "5m"}]},
+							{"id": 2, "name": "B", "processing_options": [{"machine_type": 1, "processing_time": "5m"}]}
 						],
 						"edges": [
 							{"from_op_id": 1, "to_op_id": 2},
@@ -152,5 +152,35 @@ func TestCreateFactoryConfigHandler(t *testing.T) {
 		var resp handlers.ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 		assert.Equal(t, handlers.ErrCodeNotFound, resp.Error)
+	})
+
+	t.Run("LegacyV1FormatRejectedForNewConfig", func(t *testing.T) {
+		repo := &mockCreateFactoryConfigRepo{}
+		router := gin.New()
+		router.POST("/api/v1/factory-configs", NewCreateHandler(fcservice.New(repo), logger))
+
+		body := `{
+			"name": "Legacy v1",
+			"config": {
+				"machines": [{"type_id": 1, "type_name": "CNC", "count": 1}],
+				"job_templates": [{
+					"id": 1,
+					"name": "Widget",
+					"operations": [{"id": 1, "name": "Cut", "machine_type": 1, "processing_time": "5m"}],
+					"edges": []
+				}]
+			}
+		}`
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/factory-configs", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.False(t, repo.called)
+		var resp handlers.ErrorResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, handlers.ErrCodeInvalidJSON, resp.Error)
 	})
 }

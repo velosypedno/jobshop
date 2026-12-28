@@ -98,13 +98,38 @@ func NewManufactory(factoryConfig FactoryConfig) (*Manufactory, error) {
 			if strings.TrimSpace(op.Name) == "" {
 				opErr.EmptyName = true
 			}
-			if op.ProcessingTime <= 0 {
-				opErr.InvalidProcessingTime = true
-				opErr.ProcessingTime = op.ProcessingTime
-			}
-			if _, ok := machineTypeSet[op.MachineType]; !ok {
-				mt := op.MachineType
-				opErr.MissingMachineType = &mt
+			if len(op.Modes) == 0 {
+				opErr.EmptyModes = true
+			} else {
+				modeTypeIndices := make(map[MachineType][]int, len(op.Modes))
+				for mIdx, mode := range op.Modes {
+					modeTypeIndices[mode.MachineType] = append(modeTypeIndices[mode.MachineType], mIdx)
+					mErr := OpModeError{
+						Index:          mIdx,
+						MachineType:    mode.MachineType,
+						ProcessingTime: mode.ProcessingTime,
+					}
+					if mode.ProcessingTime <= 0 {
+						mErr.InvalidProcessingTime = true
+					}
+					if _, ok := machineTypeSet[mode.MachineType]; !ok {
+						mErr.MissingMachineType = true
+					}
+					if mErr.HasErrors() {
+						opErr.ModeErrors = append(opErr.ModeErrors, mErr)
+					}
+				}
+				for mt, indices := range modeTypeIndices {
+					if len(indices) > 1 {
+						opErr.DuplicateMachineTypes = append(opErr.DuplicateMachineTypes, DuplicateMachineTypeError{
+							MachineType: mt,
+							Indices:     indices,
+						})
+					}
+				}
+				slices.SortFunc(opErr.DuplicateMachineTypes, func(a, b DuplicateMachineTypeError) int {
+					return cmp.Compare(a.MachineType, b.MachineType)
+				})
 			}
 			if opErr.HasErrors() {
 				jtErr.OpErrors = append(jtErr.OpErrors, opErr)

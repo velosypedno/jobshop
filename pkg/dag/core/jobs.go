@@ -1,7 +1,7 @@
 package core
 
 import (
-	"time"
+	"slices"
 )
 
 type (
@@ -15,9 +15,8 @@ type (
 type Operation struct {
 	ID OpID
 
-	Name           string
-	ProcessingTime time.Duration
-	MachineType    MachineType
+	Name  string
+	Modes []ProcessingOption
 
 	Predecessors []OpID
 	Successors   []OpID
@@ -45,10 +44,9 @@ func createJob(id JobID, template JobGraphTemplate, lastOperationID *OpID) *Job 
 
 		opTempalateIDToActualOpID[operationTemplate.ID] = *lastOperationID
 		job.Ops[*lastOperationID] = &Operation{
-			ID:             *lastOperationID,
-			Name:           operationTemplate.Name,
-			ProcessingTime: operationTemplate.ProcessingTime,
-			MachineType:    operationTemplate.MachineType,
+			ID:    *lastOperationID,
+			Name:  operationTemplate.Name,
+			Modes: slices.Clone(operationTemplate.Modes),
 		}
 		*lastOperationID++
 	}

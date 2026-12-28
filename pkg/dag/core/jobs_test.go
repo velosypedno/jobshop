@@ -17,10 +17,9 @@ func buildLinearTemplate(n int) JobGraphTemplate {
 	t := InitJobTemplate("linear")
 	for i := 1; i <= n; i++ {
 		t.AddOpTemplate(OpTemplate{
-			ID:             OpTemplateID(i),
-			Name:           "op",
-			MachineType:    1,
-			ProcessingTime: time.Second,
+			ID:    OpTemplateID(i),
+			Name:  "op",
+			Modes: []ProcessingOption{{MachineType: 1, ProcessingTime: time.Second}},
 		})
 	}
 	for i := 1; i < n; i++ {
@@ -78,7 +77,11 @@ func TestAddOpTemplate(main *testing.T) {
 	main.Run("StoresOp", func(t *testing.T) {
 		// Arrange
 		tmpl := InitJobTemplate("t")
-		op := OpTemplate{ID: 1, Name: "cut", MachineType: 2, ProcessingTime: 5 * time.Second}
+		op := OpTemplate{
+			ID:    1,
+			Name:  "cut",
+			Modes: []ProcessingOption{{MachineType: 2, ProcessingTime: 5 * time.Second}},
+		}
 
 		// Act
 		tmpl.AddOpTemplate(op)

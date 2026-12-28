@@ -4,12 +4,25 @@ import type {
   OpTemplateError,
   UnknownEdgeOpError,
 } from '../../api/errors'
+import type { ProcessingOptionData } from '../../types'
 
 export interface GraphOperation {
   id: number
   name: string
-  machine_type: number
-  processing_time: string
+  processing_options?: ProcessingOptionData[]
+  // Legacy dag-v1 fallback for raw draft previews
+  machine_type?: number
+  processing_time?: string
+}
+
+export function getOpProcessingOptions(op: GraphOperation): ProcessingOptionData[] {
+  if (op.processing_options && op.processing_options.length > 0) {
+    return op.processing_options
+  }
+  if (op.machine_type !== undefined && op.processing_time !== undefined) {
+    return [{ machine_type: op.machine_type, processing_time: op.processing_time }]
+  }
+  return []
 }
 
 export interface GraphEdge {

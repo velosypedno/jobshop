@@ -31,8 +31,8 @@ func TestArithmeticCrossoverSolverSolveAndTelemetry(t *testing.T) {
 				ID:   0,
 				Name: "Part A",
 				Ops: map[core.OpID]*core.Operation{
-					0: {ID: 0, Name: "Cut", MachineType: 1, ProcessingTime: 5 * time.Minute, Successors: []core.OpID{1}},
-					1: {ID: 1, Name: "Polish", MachineType: 1, ProcessingTime: 3 * time.Minute, Predecessors: []core.OpID{0}},
+					0: {ID: 0, Name: "Cut", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}, Successors: []core.OpID{1}},
+					1: {ID: 1, Name: "Polish", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 3 * time.Minute}}, Predecessors: []core.OpID{0}},
 				},
 			},
 		},

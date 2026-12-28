@@ -99,8 +99,8 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 					"id": 1,
 					"name": "Widget",
 					"operations": [
-						{"id": 1, "name": "Cut", "machine_type": 1, "processing_time": "5m"},
-						{"id": 2, "name": "Polish", "machine_type": 1, "processing_time": "10m"}
+						{"id": 1, "name": "Cut", "processing_options": [{"machine_type": 1, "processing_time": "5m"}]},
+						{"id": 2, "name": "Polish", "processing_options": [{"machine_type": 1, "processing_time": "10m"}]}
 					],
 					"edges": [
 						{"from_op_id": 1, "to_op_id": 2}
@@ -145,8 +145,8 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 					"id": 10,
 					"name": "CyclicJob",
 					"operations": [
-						{"id": 1, "name": "Op1", "machine_type": 1, "processing_time": "-5s"},
-						{"id": 2, "name": "Op2", "machine_type": 99, "processing_time": "10s"}
+						{"id": 1, "name": "Op1", "processing_options": [{"machine_type": 1, "processing_time": "-5s"}]},
+						{"id": 2, "name": "Op2", "processing_options": [{"machine_type": 99, "processing_time": "10s"}]}
 					],
 					"edges": [
 						{"from_op_id": 1, "to_op_id": 2},
@@ -181,22 +181,33 @@ func TestUploadFactoryConfigHandler(t *testing.T) {
 		assert.Equal(t, core.JobTemplateID(10), jtErr.JobTemplateID)
 		assert.Equal(t, [][]core.OpTemplateID{{1, 2}}, jtErr.Cycles)
 
-		mt1 := core.MachineType(1)
-		mt99 := core.MachineType(99)
 		assert.Equal(t, []codec.OpTemplateErrorDTO{
 			{
-				MapKey:                1,
-				OpID:                  1,
-				Name:                  "Op1",
-				InvalidProcessingTime: true,
-				ProcessingTime:        -5 * time.Second,
-				MissingMachineType:    &mt1,
+				MapKey: 1,
+				OpID:   1,
+				Name:   "Op1",
+				ModeErrors: []codec.OpModeErrorDTO{
+					{
+						Index:                 0,
+						MachineType:           1,
+						ProcessingTime:        -5 * time.Second,
+						InvalidProcessingTime: true,
+						MissingMachineType:    true,
+					},
+				},
 			},
 			{
-				MapKey:             2,
-				OpID:               2,
-				Name:               "Op2",
-				MissingMachineType: &mt99,
+				MapKey: 2,
+				OpID:   2,
+				Name:   "Op2",
+				ModeErrors: []codec.OpModeErrorDTO{
+					{
+						Index:              0,
+						MachineType:        99,
+						ProcessingTime:     10 * time.Second,
+						MissingMachineType: true,
+					},
+				},
 			},
 		}, jtErr.OpErrors)
 	})

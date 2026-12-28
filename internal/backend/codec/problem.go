@@ -3,7 +3,6 @@ package codec
 import (
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
@@ -21,12 +20,15 @@ type jobDTO struct {
 }
 
 type operationDTO struct {
-	ID             int    `json:"id"`
-	Name           string `json:"name"`
-	ProcessingTime string `json:"processing_time"`
-	MachineType    uint   `json:"machine_type"`
-	Predecessors   []int  `json:"predecessors"`
-	Successors     []int  `json:"successors"`
+	ID                int                   `json:"id"`
+	Name              string                `json:"name"`
+	ProcessingOptions []processingOptionDTO `json:"processing_options,omitempty"`
+	Predecessors      []int                 `json:"predecessors"`
+	Successors        []int                 `json:"successors"`
+
+	// Legacy dag-v1 fields (supported only during backward-compatible reads).
+	MachineType    *int    `json:"machine_type,omitempty"`
+	ProcessingTime *string `json:"processing_time,omitempty"`
 }
 
 type machineDTO struct {
@@ -54,12 +56,11 @@ func EncodeProblem(p core.Problem) ([]byte, error) {
 				succs[j] = int(id)
 			}
 			opsMap[fmt.Sprintf("%d", opID)] = operationDTO{
-				ID:             int(op.ID),
-				Name:           op.Name,
-				ProcessingTime: op.ProcessingTime.String(),
-				MachineType:    uint(op.MachineType),
-				Predecessors:   preds,
-				Successors:     succs,
+				ID:                int(op.ID),
+				Name:              op.Name,
+				ProcessingOptions: encodeProcessingOptions(op.Modes),
+				Predecessors:      preds,
+				Successors:        succs,
 			}
 		}
 
@@ -91,7 +92,13 @@ func DecodeProblem(data []byte) (core.Problem, error) {
 	for i, jDTO := range dto.Jobs {
 		ops := make(map[core.OpID]*core.Operation, len(jDTO.Ops))
 		for _, opDTO := range jDTO.Ops {
-			dur, err := time.ParseDuration(opDTO.ProcessingTime)
+			modes, err := decodeProcessingOptions(
+				opDTO.Name,
+				opDTO.ProcessingOptions,
+				opDTO.MachineType,
+				opDTO.ProcessingTime,
+				false,
+			)
 			if err != nil {
 				return core.Problem{}, err
 			}
@@ -108,12 +115,11 @@ func DecodeProblem(data []byte) (core.Problem, error) {
 
 			opID := core.OpID(opDTO.ID)
 			ops[opID] = &core.Operation{
-				ID:             opID,
-				Name:           opDTO.Name,
-				ProcessingTime: dur,
-				MachineType:    core.MachineType(opDTO.MachineType),
-				Predecessors:   preds,
-				Successors:     succs,
+				ID:           opID,
+				Name:         opDTO.Name,
+				Modes:        modes,
+				Predecessors: preds,
+				Successors:   succs,
 			}
 		}
 

@@ -24,7 +24,7 @@ func New(db *sql.DB) *Repo {
 func (r *Repo) Create(ctx context.Context, params domain.CreateFactoryConfigParams) (uuid.UUID, error) {
 	id := uuid.New()
 	createdAt := time.Now()
-	const version = "dag-v1"
+	const version = "dag-v2"
 
 	jsonData, err := codec.EncodeFactoryConfig(params.Config)
 	if err != nil {

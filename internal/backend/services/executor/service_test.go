@@ -169,7 +169,7 @@ func TestExecutorRecoversStartupAndWakesOnNewPendingRuns(t *testing.T) {
 				ID:   0,
 				Name: "Part A",
 				Ops: map[core.OpID]*core.Operation{
-					0: {ID: 0, Name: "Cut", MachineType: 1, ProcessingTime: 10 * time.Minute},
+					0: {ID: 0, Name: "Cut", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 10 * time.Minute}}},
 				},
 			},
 		},

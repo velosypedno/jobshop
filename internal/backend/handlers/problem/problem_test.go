@@ -107,7 +107,7 @@ func validFactoryConfigRecord(id uuid.UUID) domain.FactoryConfig {
 					ID:   101,
 					Name: "Bracket",
 					Ops: map[core.OpTemplateID]core.OpTemplate{
-						1: {ID: 1, Name: "Cut", MachineType: 1, ProcessingTime: 5 * time.Minute},
+						1: {ID: 1, Name: "Cut", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}},
 					},
 				},
 			},

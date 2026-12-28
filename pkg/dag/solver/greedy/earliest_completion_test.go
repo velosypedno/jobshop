@@ -19,14 +19,14 @@ func TestEarliestCompletionPicksMinimumCompletionAcrossJobs(t *testing.T) {
 				ID:   1,
 				Name: "LongJob",
 				Ops: map[core.OpID]*core.Operation{
-					1: {ID: 1, Name: "Long", MachineType: 1, ProcessingTime: 30 * time.Minute},
+					1: {ID: 1, Name: "Long", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 30 * time.Minute}}},
 				},
 			},
 			{
 				ID:   2,
 				Name: "ShortJob",
 				Ops: map[core.OpID]*core.Operation{
-					2: {ID: 2, Name: "Short", MachineType: 1, ProcessingTime: 10 * time.Minute},
+					2: {ID: 2, Name: "Short", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 10 * time.Minute}}},
 				},
 			},
 		},
@@ -58,10 +58,10 @@ func TestEarliestCompletionRespectsDAGPrecedenceAndParallelMachines(t *testing.T
 				ID:   1,
 				Name: "Diamond",
 				Ops: map[core.OpID]*core.Operation{
-					1: {ID: 1, Name: "Start", MachineType: 1, ProcessingTime: 5 * time.Minute, Successors: []core.OpID{2, 3}},
-					2: {ID: 2, Name: "BranchA", MachineType: 2, ProcessingTime: 20 * time.Minute, Predecessors: []core.OpID{1}, Successors: []core.OpID{4}},
-					3: {ID: 3, Name: "BranchB", MachineType: 2, ProcessingTime: 10 * time.Minute, Predecessors: []core.OpID{1}, Successors: []core.OpID{4}},
-					4: {ID: 4, Name: "Finish", MachineType: 1, ProcessingTime: 5 * time.Minute, Predecessors: []core.OpID{2, 3}},
+					1: {ID: 1, Name: "Start", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}, Successors: []core.OpID{2, 3}},
+					2: {ID: 2, Name: "BranchA", Modes: []core.ProcessingOption{{MachineType: 2, ProcessingTime: 20 * time.Minute}}, Predecessors: []core.OpID{1}, Successors: []core.OpID{4}},
+					3: {ID: 3, Name: "BranchB", Modes: []core.ProcessingOption{{MachineType: 2, ProcessingTime: 10 * time.Minute}}, Predecessors: []core.OpID{1}, Successors: []core.OpID{4}},
+					4: {ID: 4, Name: "Finish", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}, Predecessors: []core.OpID{2, 3}},
 				},
 			},
 		},
@@ -92,9 +92,9 @@ func TestEarliestCompletionIsDeterministicAndHandlesEmpty(t *testing.T) {
 			{
 				ID: 1,
 				Ops: map[core.OpID]*core.Operation{
-					10: {ID: 10, MachineType: 1, ProcessingTime: 5 * time.Minute},
-					20: {ID: 20, MachineType: 1, ProcessingTime: 5 * time.Minute},
-					30: {ID: 30, MachineType: 1, ProcessingTime: 5 * time.Minute},
+					10: {ID: 10, Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}},
+					20: {ID: 20, Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}},
+					30: {ID: 30, Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}},
 				},
 			},
 		},
@@ -124,8 +124,8 @@ func TestEarliestCompletionRespectsMachineDowntime(t *testing.T) {
 			{
 				ID: 1,
 				Ops: map[core.OpID]*core.Operation{
-					1: {ID: 1, MachineType: 1, ProcessingTime: 10 * time.Minute},
-					2: {ID: 2, MachineType: 2, ProcessingTime: 20 * time.Minute},
+					1: {ID: 1, Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 10 * time.Minute}}},
+					2: {ID: 2, Modes: []core.ProcessingOption{{MachineType: 2, ProcessingTime: 20 * time.Minute}}},
 				},
 			},
 		},

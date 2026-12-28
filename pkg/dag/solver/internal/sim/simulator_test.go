@@ -27,8 +27,8 @@ func TestFactorySimulatorRespectsMachineDowntime(t *testing.T) {
 			{
 				ID: 1,
 				Ops: map[core.OpID]*core.Operation{
-					0: {ID: 0, Name: "Op0", MachineType: 1, ProcessingTime: 20 * time.Minute},
-					1: {ID: 1, Name: "Op1", MachineType: 1, ProcessingTime: 20 * time.Minute},
+					0: {ID: 0, Name: "Op0", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 20 * time.Minute}}},
+					1: {ID: 1, Name: "Op1", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 20 * time.Minute}}},
 				},
 			},
 		},
@@ -65,7 +65,7 @@ func TestFactorySimulatorPrefersAvailableParallelMachineOverDownMachine(t *testi
 			{
 				ID: 1,
 				Ops: map[core.OpID]*core.Operation{
-					0: {ID: 0, Name: "Op0", MachineType: 1, ProcessingTime: 15 * time.Minute},
+					0: {ID: 0, Name: "Op0", Modes: []core.ProcessingOption{{MachineType: 1, ProcessingTime: 15 * time.Minute}}},
 				},
 			},
 		},
@@ -80,4 +80,57 @@ func TestFactorySimulatorPrefersAvailableParallelMachineOverDownMachine(t *testi
 	assert.Equal(t, core.MachineID(2), opSol.MachineID)
 	assert.Equal(t, time.Duration(0), opSol.Period.Offset)
 	assert.Equal(t, 15*time.Minute, opSol.Period.End())
+}
+
+func TestFactorySimulatorSelectsBestAlternativeModeAndBreaksTiesByDuration(t *testing.T) {
+	// Type 1 (Assembler, ID=1): Op0 takes 1h, Op1 takes 1h.
+	// Type 2 (Industrial Assembler, ID=2): Op0 takes 30m, Op1 takes 30m.
+	// Op0 runs first -> chooses Industrial Assembler [0, 30m).
+	// Op1 runs next:
+	//   - On Assembler (ID=1): [0, 1h) -> End = 1h, Duration = 1h
+	//   - On Industrial Assembler (ID=2): [30m, 1h) -> End = 1h, Duration = 30m
+	// Equal End (1h) -> tie-breaker prefers shorter Duration (30m) on Industrial Assembler (ID=2)!
+	// Op2 runs third (60m on Type 1, 50m on Type 2):
+	//   - On Type 1 (ID=1): [0, 1h) -> End = 1h
+	//   - On Type 2 (ID=2): [1h, 1h50m) -> End = 1h50m
+	// Chooses Assembler (ID=1) [0, 1h) for earliest completion!
+	problem := &core.Problem{
+		Machines: []*core.Machine{
+			{ID: 1, Type: 1, Name: "Assembler"},
+			{ID: 2, Type: 2, Name: "Industrial Assembler"},
+		},
+		Jobs: []*core.Job{
+			{
+				ID: 1,
+				Ops: map[core.OpID]*core.Operation{
+					0: {ID: 0, Name: "Op0", Modes: []core.ProcessingOption{
+						{MachineType: 1, ProcessingTime: 1 * time.Hour},
+						{MachineType: 2, ProcessingTime: 30 * time.Minute},
+					}},
+					1: {ID: 1, Name: "Op1", Modes: []core.ProcessingOption{
+						{MachineType: 1, ProcessingTime: 1 * time.Hour},
+						{MachineType: 2, ProcessingTime: 30 * time.Minute},
+					}},
+					2: {ID: 2, Name: "Op2", Modes: []core.ProcessingOption{
+						{MachineType: 1, ProcessingTime: 1 * time.Hour},
+						{MachineType: 2, ProcessingTime: 50 * time.Minute},
+					}},
+				},
+			},
+		},
+	}
+
+	res := NewFactorySimulator(problem).Simulate([]float64{0.1, 0.2, 0.3})
+	require.Len(t, res.Solution.OperationMap, 3)
+
+	assert.Equal(t, core.MachineID(2), res.Solution.OperationMap[0].MachineID)
+	assert.Equal(t, core.Period{Offset: 0, Duration: 30 * time.Minute}, res.Solution.OperationMap[0].Period)
+
+	assert.Equal(t, core.MachineID(2), res.Solution.OperationMap[1].MachineID)
+	assert.Equal(t, core.Period{Offset: 30 * time.Minute, Duration: 30 * time.Minute}, res.Solution.OperationMap[1].Period)
+
+	assert.Equal(t, core.MachineID(1), res.Solution.OperationMap[2].MachineID)
+	assert.Equal(t, core.Period{Offset: 0, Duration: 1 * time.Hour}, res.Solution.OperationMap[2].Period)
+
+	assert.Equal(t, (1 * time.Hour).Seconds(), res.Cost)
 }

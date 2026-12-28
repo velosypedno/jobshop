@@ -60,11 +60,21 @@ func (e *FactoryConfigError) Error() string {
 			if op.EmptyName {
 				opReasons = append(opReasons, "empty name")
 			}
-			if op.InvalidProcessingTime {
-				opReasons = append(opReasons, fmt.Sprintf("invalid processing time %s", op.ProcessingTime))
+			if op.EmptyModes {
+				opReasons = append(opReasons, "no processing options")
 			}
-			if op.MissingMachineType != nil {
-				opReasons = append(opReasons, fmt.Sprintf("missing machine type %d", *op.MissingMachineType))
+			for _, dup := range op.DuplicateMachineTypes {
+				opReasons = append(opReasons, fmt.Sprintf("duplicate machine type %d at mode indices %v", dup.MachineType, dup.Indices))
+			}
+			for _, me := range op.ModeErrors {
+				var mReasons []string
+				if me.InvalidProcessingTime {
+					mReasons = append(mReasons, fmt.Sprintf("invalid processing time %s", me.ProcessingTime))
+				}
+				if me.MissingMachineType {
+					mReasons = append(mReasons, fmt.Sprintf("missing machine type %d", me.MachineType))
+				}
+				opReasons = append(opReasons, fmt.Sprintf("mode[%d]: %s", me.Index, strings.Join(mReasons, ", ")))
 			}
 			jtParts = append(jtParts, fmt.Sprintf("op[key=%d, id=%d]: %s", op.MapKey, op.OpID, strings.Join(opReasons, ", ")))
 		}
@@ -129,22 +139,40 @@ func (e JobTemplateError) HasErrors() bool {
 		len(e.Cycles) > 0
 }
 
+type DuplicateMachineTypeError struct {
+	MachineType MachineType
+	Indices     []int
+}
+
+type OpModeError struct {
+	Index                 int
+	MachineType           MachineType
+	ProcessingTime        time.Duration
+	InvalidProcessingTime bool
+	MissingMachineType    bool
+}
+
+func (e OpModeError) HasErrors() bool {
+	return e.InvalidProcessingTime || e.MissingMachineType
+}
+
 type OpTemplateError struct {
 	MapKey                OpTemplateID
 	OpID                  OpTemplateID
 	Name                  string
 	IDMismatch            bool
 	EmptyName             bool
-	InvalidProcessingTime bool
-	ProcessingTime        time.Duration
-	MissingMachineType    *MachineType
+	EmptyModes            bool
+	DuplicateMachineTypes []DuplicateMachineTypeError
+	ModeErrors            []OpModeError
 }
 
 func (e OpTemplateError) HasErrors() bool {
 	return e.IDMismatch ||
 		e.EmptyName ||
-		e.InvalidProcessingTime ||
-		e.MissingMachineType != nil
+		e.EmptyModes ||
+		len(e.DuplicateMachineTypes) > 0 ||
+		len(e.ModeErrors) > 0
 }
 
 type UnknownEdgeOpError struct {

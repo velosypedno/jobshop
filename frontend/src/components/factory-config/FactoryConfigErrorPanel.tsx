@@ -119,12 +119,34 @@ function OpErrorItem({ op }: { op: OpTemplateError }) {
       </Typography>
       {op.id_mismatch && <IssueTag label={`Map key (${op.map_key}) != Op ID (${op.op_id})`} />}
       {op.empty_name && <IssueTag label="Empty name" />}
-      {op.invalid_processing_time && (
+      {op.empty_modes && <IssueTag label="No processing options defined" />}
+      {op.duplicate_machine_types?.map((dup) => (
+        <IssueTag
+          key={`dup-mt-${dup.machine_type}`}
+          label={`Duplicate machine type ${dup.machine_type} at option indices [${dup.indices.join(', ')}]`}
+        />
+      ))}
+      {op.mode_errors?.map((me) => (
+        <Box
+          key={`mode-err-${me.index}`}
+          sx={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}
+        >
+          {me.invalid_processing_time && (
+            <IssueTag
+              label={`Option #${me.index}: invalid processing time (${formatDurationNs(me.processing_time ?? 0)})`}
+            />
+          )}
+          {me.missing_machine_type && (
+            <IssueTag label={`Option #${me.index}: missing machine type ${me.machine_type}`} />
+          )}
+        </Box>
+      ))}
+      {!op.mode_errors?.length && op.invalid_processing_time && (
         <IssueTag
           label={`Invalid processing time (${formatDurationNs(op.processing_time ?? 0)})`}
         />
       )}
-      {op.missing_machine_type !== undefined && (
+      {!op.mode_errors?.length && op.missing_machine_type !== undefined && (
         <IssueTag label={`Missing machine type ${op.missing_machine_type}`} />
       )}
     </IssueRow>

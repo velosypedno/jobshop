@@ -33,7 +33,7 @@ func TestValidateFactoryConfigHandler(t *testing.T) {
 					"id": 1,
 					"name": "Widget",
 					"operations": [
-						{"id": 1, "name": "Cut", "machine_type": 1, "processing_time": "5m"}
+						{"id": 1, "name": "Cut", "processing_options": [{"machine_type": 1, "processing_time": "5m"}]}
 					],
 					"edges": []
 				}
@@ -64,7 +64,7 @@ func TestValidateFactoryConfigHandler(t *testing.T) {
 					"id": 1,
 					"name": "SelfLoop",
 					"operations": [
-						{"id": 7, "name": "Op7", "machine_type": 1, "processing_time": "5m"}
+						{"id": 7, "name": "Op7", "processing_options": [{"machine_type": 1, "processing_time": "5m"}]}
 					],
 					"edges": [
 						{"from_op_id": 7, "to_op_id": 7}

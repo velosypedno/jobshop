@@ -43,8 +43,7 @@ export function GanttJobTemplatePanel({
       .map((op) => ({
         id: op.id,
         name: op.name,
-        machine_type: op.machine_type,
-        processing_time: op.processing_time,
+        processing_options: op.processing_options,
       }))
       .sort((a, b) => a.id - b.id)
 

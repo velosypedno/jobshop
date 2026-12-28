@@ -60,7 +60,7 @@ func (s *Service) CreateFromReader(
 	parentID *uuid.UUID,
 	r io.Reader,
 ) (CreateResult, error) {
-	config, err := codec.DecodeFactoryConfigReader(r)
+	config, err := codec.DecodeNewFactoryConfigReader(r)
 	if err != nil {
 		return CreateResult{}, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,
@@ -98,7 +98,7 @@ func (s *Service) CreateFromReader(
 }
 
 func (s *Service) ValidateFromReader(r io.Reader) (ValidateResult, error) {
-	config, err := codec.DecodeFactoryConfigReader(r)
+	config, err := codec.DecodeNewFactoryConfigReader(r)
 	if err != nil {
 		return ValidateResult{}, &domain.ValidationError{
 			Err:     domain.ErrInvalidInput,

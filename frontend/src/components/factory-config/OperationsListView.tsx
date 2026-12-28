@@ -12,9 +12,10 @@ import {
   Typography,
 } from '@mui/material'
 import TimerIcon from '@mui/icons-material/Timer'
-import type { JobTemplateError } from '../../api/errors'
+import type { JobTemplateError, OpModeError } from '../../api/errors'
 import {
   buildGraphValidationIndex,
+  getOpProcessingOptions,
   isEdgeInCycle,
   type GraphEdge,
   type GraphOperation,
@@ -235,22 +236,30 @@ export function OperationsListView({
               <TableRow>
                 <TableCell sx={HEADER_CELL_SX}>ID</TableCell>
                 <TableCell sx={HEADER_CELL_SX}>Operation</TableCell>
-                <TableCell sx={HEADER_CELL_SX}>Machine</TableCell>
-                <TableCell sx={HEADER_CELL_SX}>Duration</TableCell>
+                <TableCell sx={HEADER_CELL_SX}>Processing Options</TableCell>
                 <TableCell sx={HEADER_CELL_SX}>Flow (In / Out)</TableCell>
                 <TableCell sx={HEADER_CELL_SX}>Status</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {operations.map((op, idx) => {
+                const options = getOpProcessingOptions(op)
                 const opError = validationIndex.opErrorsById.get(op.id)
                 const isInCycle = validationIndex.cyclicNodeIds.has(op.id)
                 const hasSelfLoop = validationIndex.selfLoopNodeIds.has(op.id)
                 const hasIssue = Boolean(opError || isInCycle || hasSelfLoop)
 
-                const machineColor = machineColorMap[op.machine_type] || '#5f6368'
-                const machineName = machineNameMap[op.machine_type]
-                const isMissingMachine = opError?.missing_machine_type !== undefined
+                const primaryType = options[0]?.machine_type
+                const machineColor =
+                  primaryType !== undefined ? machineColorMap[primaryType] || '#5f6368' : '#5f6368'
+
+                const modeErrorByIndex = new Map<number, OpModeError>()
+                for (const me of opError?.mode_errors ?? []) {
+                  modeErrorByIndex.set(me.index, me)
+                }
+                const duplicateTypes = new Set<number>(
+                  (opError?.duplicate_machine_types ?? []).map((d) => d.machine_type),
+                )
 
                 const preds = incomingMap.get(op.id) ?? []
                 const succs = outgoingMap.get(op.id) ?? []
@@ -259,8 +268,18 @@ export function OperationsListView({
                 if (hasSelfLoop) issueTags.push('Self-loop')
                 else if (isInCycle) issueTags.push('Cycle')
                 if (opError?.empty_name) issueTags.push('Empty name')
-                if (opError?.invalid_processing_time) issueTags.push('Invalid time')
-                if (isMissingMachine) issueTags.push('Missing machine')
+                if (opError?.empty_modes) issueTags.push('No options')
+                if (opError?.duplicate_machine_types?.length) {
+                  issueTags.push('Duplicate machine type')
+                }
+                const hasInvalidTime =
+                  Boolean(opError?.invalid_processing_time) ||
+                  Boolean(opError?.mode_errors?.some((m) => m.invalid_processing_time))
+                const hasMissingMachine =
+                  opError?.missing_machine_type !== undefined ||
+                  Boolean(opError?.mode_errors?.some((m) => m.missing_machine_type))
+                if (hasInvalidTime) issueTags.push('Invalid time')
+                if (hasMissingMachine) issueTags.push('Missing machine')
 
                 return (
                   <TableRow
@@ -307,63 +326,80 @@ export function OperationsListView({
                       </Typography>
                     </TableCell>
 
-                    <TableCell
-                      sx={{
-                        borderBottom: '1px solid #f1f3f4',
-                        py: '10px',
-                        px: '14px',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      <Chip
-                        label={
-                          isMissingMachine
-                            ? `Type ${op.machine_type} (missing)`
-                            : machineName
-                              ? `Type ${op.machine_type} · ${machineName}`
-                              : `Type ${op.machine_type}`
-                        }
-                        size="small"
-                        sx={{
-                          height: '22px',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          borderRadius: '4px',
-                          backgroundColor: isMissingMachine ? '#fce8e6' : `${machineColor}15`,
-                          color: isMissingMachine ? '#c5221f' : machineColor,
-                          border: `1px solid ${isMissingMachine ? '#f28b82' : `${machineColor}40`}`,
-                        }}
-                      />
-                    </TableCell>
+                    <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px' }}>
+                      {options.length === 0 ? (
+                        <Typography sx={{ fontSize: '12px', color: '#c5221f', fontStyle: 'italic' }}>
+                          No options
+                        </Typography>
+                      ) : (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                          {options.map((opt, optIdx) => {
+                            const mColor = machineColorMap[opt.machine_type] || '#5f6368'
+                            const mName = machineNameMap[opt.machine_type]
+                            const mErr = modeErrorByIndex.get(optIdx)
+                            const isMissing =
+                              Boolean(mErr?.missing_machine_type) ||
+                              (options.length === 1 && opError?.missing_machine_type !== undefined)
+                            const isDup = duplicateTypes.has(opt.machine_type)
+                            const isTimeBad =
+                              Boolean(mErr?.invalid_processing_time) ||
+                              (options.length === 1 && Boolean(opError?.invalid_processing_time))
 
-                    <TableCell
-                      sx={{
-                        borderBottom: '1px solid #f1f3f4',
-                        py: '10px',
-                        px: '14px',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      <Chip
-                        icon={
-                          <TimerIcon
-                            style={{
-                              fontSize: '14px',
-                              color: opError?.invalid_processing_time ? '#c5221f' : '#2e7d32',
-                            }}
-                          />
-                        }
-                        label={op.processing_time}
-                        size="small"
-                        sx={{
-                          height: '22px',
-                          fontSize: '12px',
-                          fontWeight: 500,
-                          borderRadius: '4px',
-                          backgroundColor: opError?.invalid_processing_time ? '#fce8e6' : '#e8f5e9',
-                          color: opError?.invalid_processing_time ? '#c5221f' : '#2e7d32',
-                        }}
-                      />
+                            return (
+                              <Box
+                                key={`${opt.machine_type}-${optIdx}`}
+                                sx={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <Chip
+                                  label={
+                                    isMissing
+                                      ? `Type ${opt.machine_type} (missing)`
+                                      : mName
+                                        ? `Type ${opt.machine_type} · ${mName}`
+                                        : `Type ${opt.machine_type}`
+                                  }
+                                  size="small"
+                                  sx={{
+                                    height: '22px',
+                                    fontSize: '11px',
+                                    fontWeight: 600,
+                                    borderRadius: '4px',
+                                    backgroundColor:
+                                      isMissing || isDup ? '#fce8e6' : `${mColor}15`,
+                                    color: isMissing || isDup ? '#c5221f' : mColor,
+                                    border: `1px solid ${isMissing || isDup ? '#f28b82' : `${mColor}40`}`,
+                                  }}
+                                />
+                                <Chip
+                                  icon={
+                                    <TimerIcon
+                                      style={{
+                                        fontSize: '14px',
+                                        color: isTimeBad ? '#c5221f' : '#2e7d32',
+                                      }}
+                                    />
+                                  }
+                                  label={opt.processing_time}
+                                  size="small"
+                                  sx={{
+                                    height: '22px',
+                                    fontSize: '12px',
+                                    fontWeight: 500,
+                                    borderRadius: '4px',
+                                    backgroundColor: isTimeBad ? '#fce8e6' : '#e8f5e9',
+                                    color: isTimeBad ? '#c5221f' : '#2e7d32',
+                                  }}
+                                />
+                              </Box>
+                            )
+                          })}
+                        </Box>
+                      )}
                     </TableCell>
 
                     <TableCell sx={{ borderBottom: '1px solid #f1f3f4', py: '10px', px: '14px' }}>

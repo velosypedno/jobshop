@@ -21,8 +21,11 @@ func validFactoryConfig() FactoryConfig {
 				ID:   10,
 				Name: "Widget",
 				Ops: map[OpTemplateID]OpTemplate{
-					1: {ID: 1, Name: "Cut", MachineType: 1, ProcessingTime: 5 * time.Minute},
-					2: {ID: 2, Name: "Drill", MachineType: 2, ProcessingTime: 10 * time.Minute},
+					1: {ID: 1, Name: "Cut", Modes: []ProcessingOption{{MachineType: 1, ProcessingTime: 5 * time.Minute}}},
+					2: {ID: 2, Name: "Drill", Modes: []ProcessingOption{
+						{MachineType: 2, ProcessingTime: 10 * time.Minute},
+						{MachineType: 1, ProcessingTime: 15 * time.Minute},
+					}},
 				},
 				Edges: []OpTemplateDependencyEdge{
 					{From: 1, To: 2},
@@ -66,7 +69,7 @@ func TestNewManufactory(main *testing.T) {
 					ID:   1,
 					Name: "Job",
 					Ops: map[OpTemplateID]OpTemplate{
-						1: {ID: 1, Name: "Cut", MachineType: 1, ProcessingTime: time.Minute},
+						1: {ID: 1, Name: "Cut", Modes: []ProcessingOption{{MachineType: 1, ProcessingTime: time.Minute}}},
 					},
 				},
 			},
@@ -85,8 +88,9 @@ func TestNewManufactory(main *testing.T) {
 
 		require.Len(t, cfgErr.JobTemplateErrors, 1)
 		require.Len(t, cfgErr.JobTemplateErrors[0].OpErrors, 1)
-		expectedType := MachineType(1)
-		assert.Equal(t, &expectedType, cfgErr.JobTemplateErrors[0].OpErrors[0].MissingMachineType)
+		assert.Equal(t, []OpModeError{
+			{Index: 0, MachineType: 1, ProcessingTime: time.Minute, MissingMachineType: true},
+		}, cfgErr.JobTemplateErrors[0].OpErrors[0].ModeErrors)
 	})
 
 	main.Run("DuplicateJobTemplateIDsPreserveBothTemplateErrors", func(t *testing.T) {
@@ -99,7 +103,7 @@ func TestNewManufactory(main *testing.T) {
 					ID:   7,
 					Name: "",
 					Ops: map[OpTemplateID]OpTemplate{
-						1: {ID: 1, Name: "Op1", MachineType: 1, ProcessingTime: time.Second},
+						1: {ID: 1, Name: "Op1", Modes: []ProcessingOption{{MachineType: 1, ProcessingTime: time.Second}}},
 					},
 				},
 				{
@@ -139,13 +143,17 @@ func TestNewManufactory(main *testing.T) {
 					Name: "BrokenTemplate",
 					Ops: map[OpTemplateID]OpTemplate{
 						// key mismatch + empty name + invalid duration + missing machine type
-						1: {ID: 999, Name: " ", MachineType: 99, ProcessingTime: -5 * time.Second},
+						1: {ID: 999, Name: " ", Modes: []ProcessingOption{{MachineType: 99, ProcessingTime: -5 * time.Second}}},
 						// valid op in cycle with 3
-						2: {ID: 2, Name: "Op2", MachineType: 1, ProcessingTime: time.Minute},
-						// op with zero duration + missing machine type (type 2 had Count=0)
-						3: {ID: 3, Name: "Op3", MachineType: 2, ProcessingTime: 0},
-						// self-loop op
-						4: {ID: 4, Name: "Op4", MachineType: 1, ProcessingTime: time.Minute},
+						2: {ID: 2, Name: "Op2", Modes: []ProcessingOption{{MachineType: 1, ProcessingTime: time.Minute}}},
+						// op with zero duration + missing machine type (type 2 had Count=0) + duplicate machine type
+						3: {ID: 3, Name: "Op3", Modes: []ProcessingOption{
+							{MachineType: 2, ProcessingTime: 0},
+							{MachineType: 1, ProcessingTime: time.Minute},
+							{MachineType: 1, ProcessingTime: 2 * time.Minute},
+						}},
+						// self-loop op with empty modes
+						4: {ID: 4, Name: "Op4", Modes: nil},
 					},
 					Edges: []OpTemplateDependencyEdge{
 						{From: 2, To: 3},   // 0
@@ -191,26 +199,45 @@ func TestNewManufactory(main *testing.T) {
 		assert.False(t, jt0.EmptyName)
 		assert.False(t, jt0.EmptyOps)
 
-		mt99 := MachineType(99)
-		mt2 := MachineType(2)
 		assert.Equal(t, []OpTemplateError{
 			{
-				MapKey:                1,
-				OpID:                  999,
-				Name:                  " ",
-				IDMismatch:            true,
-				EmptyName:             true,
-				InvalidProcessingTime: true,
-				ProcessingTime:        -5 * time.Second,
-				MissingMachineType:    &mt99,
+				MapKey:     1,
+				OpID:       999,
+				Name:       " ",
+				IDMismatch: true,
+				EmptyName:  true,
+				ModeErrors: []OpModeError{
+					{
+						Index:                 0,
+						MachineType:           99,
+						ProcessingTime:        -5 * time.Second,
+						InvalidProcessingTime: true,
+						MissingMachineType:    true,
+					},
+				},
 			},
 			{
-				MapKey:                3,
-				OpID:                  3,
-				Name:                  "Op3",
-				InvalidProcessingTime: true,
-				ProcessingTime:        0,
-				MissingMachineType:    &mt2,
+				MapKey: 3,
+				OpID:   3,
+				Name:   "Op3",
+				DuplicateMachineTypes: []DuplicateMachineTypeError{
+					{MachineType: 1, Indices: []int{1, 2}},
+				},
+				ModeErrors: []OpModeError{
+					{
+						Index:                 0,
+						MachineType:           2,
+						ProcessingTime:        0,
+						InvalidProcessingTime: true,
+						MissingMachineType:    true,
+					},
+				},
+			},
+			{
+				MapKey:     4,
+				OpID:       4,
+				Name:       "Op4",
+				EmptyModes: true,
 			},
 		}, jt0.OpErrors)
 

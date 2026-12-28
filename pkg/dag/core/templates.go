@@ -11,12 +11,16 @@ type (
 	JobTemplateID int
 )
 
+type ProcessingOption struct {
+	MachineType    MachineType
+	ProcessingTime time.Duration
+}
+
 type OpTemplate struct {
 	ID OpTemplateID
 
-	Name           string
-	MachineType    MachineType
-	ProcessingTime time.Duration
+	Name  string
+	Modes []ProcessingOption
 }
 
 type OpTemplateDependencyEdge struct {

@@ -1,12 +1,13 @@
 import { memo } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { Box, Chip, Typography } from '@mui/material'
-import type { OpTemplateError } from '../../api/errors'
-import type { GraphOperation } from './graphValidationIndex'
+import type { OpModeError, OpTemplateError } from '../../api/errors'
+import { getOpProcessingOptions, type GraphOperation } from './graphValidationIndex'
 
 export interface MachineNodeData {
   op: GraphOperation
   machineColor: string
+  machineColorMap: Record<number, string>
   opError?: OpTemplateError
   isInCycle: boolean
   hasSelfLoop: boolean
@@ -14,19 +15,43 @@ export interface MachineNodeData {
 }
 
 export const MachineNode = memo(({ data }: NodeProps) => {
-  const { op, machineColor, opError, isInCycle, hasSelfLoop } = data as MachineNodeData
+  const { op, machineColor, machineColorMap, opError, isInCycle, hasSelfLoop } =
+    data as MachineNodeData
+  const options = getOpProcessingOptions(op)
   const hasIssue = Boolean(opError || isInCycle || hasSelfLoop)
   const borderColor = hasIssue ? '#d93025' : '#dadce0'
   const accentColor = hasIssue ? '#d93025' : machineColor
+
+  const modeErrorByIndex = new Map<number, OpModeError>()
+  for (const me of opError?.mode_errors ?? []) {
+    modeErrorByIndex.set(me.index, me)
+  }
+  const duplicateTypes = new Set<number>(
+    (opError?.duplicate_machine_types ?? []).map((d) => d.machine_type),
+  )
 
   const issueTags: string[] = []
   if (hasSelfLoop) issueTags.push('Self-loop')
   else if (isInCycle) issueTags.push('Cycle')
   if (opError?.empty_name) issueTags.push('Empty name')
-  if (opError?.invalid_processing_time) issueTags.push('Invalid time')
-  if (opError?.missing_machine_type !== undefined) {
-    issueTags.push(`Missing machine #${opError.missing_machine_type}`)
-  }
+  if (opError?.empty_modes) issueTags.push('No options')
+  if (opError?.duplicate_machine_types?.length) issueTags.push('Duplicate machine type')
+  const hasInvalidTime =
+    Boolean(opError?.invalid_processing_time) ||
+    Boolean(opError?.mode_errors?.some((m) => m.invalid_processing_time))
+  const hasMissingMachine =
+    opError?.missing_machine_type !== undefined ||
+    Boolean(opError?.mode_errors?.some((m) => m.missing_machine_type))
+  if (hasInvalidTime) issueTags.push('Invalid time')
+  if (hasMissingMachine) issueTags.push('Missing machine')
+
+  const isSingleMode = options.length === 1
+  const singleOpt = isSingleMode ? options[0] : null
+  const singleModeErr = isSingleMode ? modeErrorByIndex.get(0) : undefined
+  const singleMissing =
+    Boolean(singleModeErr?.missing_machine_type) || opError?.missing_machine_type !== undefined
+  const singleInvalidTime =
+    Boolean(singleModeErr?.invalid_processing_time) || Boolean(opError?.invalid_processing_time)
 
   return (
     <Box
@@ -77,19 +102,33 @@ export const MachineNode = memo(({ data }: NodeProps) => {
         <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#5f6368' }}>
           Op #{op.id}
         </Typography>
-        <Typography
-          sx={{
-            fontSize: '10px',
-            fontWeight: 600,
-            color: opError?.missing_machine_type !== undefined ? '#c5221f' : machineColor,
-            backgroundColor:
-              opError?.missing_machine_type !== undefined ? '#fce8e6' : `${machineColor}15`,
-            padding: '2px 6px',
-            borderRadius: '4px',
-          }}
-        >
-          Type {op.machine_type}
-        </Typography>
+        {singleOpt ? (
+          <Typography
+            sx={{
+              fontSize: '10px',
+              fontWeight: 600,
+              color: singleMissing ? '#c5221f' : machineColor,
+              backgroundColor: singleMissing ? '#fce8e6' : `${machineColor}15`,
+              padding: '2px 6px',
+              borderRadius: '4px',
+            }}
+          >
+            Type {singleOpt.machine_type}
+          </Typography>
+        ) : (
+          <Typography
+            sx={{
+              fontSize: '10px',
+              fontWeight: 600,
+              color: options.length === 0 ? '#c5221f' : '#3c4043',
+              backgroundColor: options.length === 0 ? '#fce8e6' : '#f1f3f4',
+              padding: '2px 6px',
+              borderRadius: '4px',
+            }}
+          >
+            {options.length === 0 ? '0 modes' : `${options.length} modes`}
+          </Typography>
+        )}
       </Box>
 
       <Typography
@@ -105,15 +144,70 @@ export const MachineNode = memo(({ data }: NodeProps) => {
         {op.name.trim() ? op.name : '(empty name)'}
       </Typography>
 
-      <Typography
-        sx={{
-          fontSize: '12px',
-          color: opError?.invalid_processing_time ? '#c5221f' : '#2e7d32',
-          fontWeight: 500,
-        }}
-      >
-        ⏱ {op.processing_time}
-      </Typography>
+      {singleOpt ? (
+        <Typography
+          sx={{
+            fontSize: '12px',
+            color: singleInvalidTime ? '#c5221f' : '#2e7d32',
+            fontWeight: 500,
+          }}
+        >
+          ⏱ {singleOpt.processing_time}
+        </Typography>
+      ) : options.length > 1 ? (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          {options.map((opt, idx) => {
+            const mColor = machineColorMap[opt.machine_type] || '#5f6368'
+            const mErr = modeErrorByIndex.get(idx)
+            const isDup = duplicateTypes.has(opt.machine_type)
+            const typeErr = Boolean(mErr?.missing_machine_type) || isDup
+            const timeErr = Boolean(mErr?.invalid_processing_time)
+
+            return (
+              <Box
+                key={`${opt.machine_type}-${idx}`}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '6px',
+                  px: '6px',
+                  py: '2px',
+                  borderRadius: '4px',
+                  backgroundColor: typeErr ? '#fce8e6' : `${mColor}12`,
+                  border: `1px solid ${typeErr ? '#f28b82' : `${mColor}35`}`,
+                }}
+              >
+                <Typography
+                  sx={{
+                    fontSize: '10.5px',
+                    fontWeight: 600,
+                    color: typeErr ? '#c5221f' : mColor,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Type {opt.machine_type}
+                </Typography>
+                <Typography
+                  sx={{
+                    fontSize: '11px',
+                    fontFamily: 'monospace',
+                    fontWeight: 600,
+                    color: timeErr ? '#c5221f' : '#2e7d32',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  ⏱ {opt.processing_time}
+                </Typography>
+              </Box>
+            )
+          })}
+        </Box>
+      ) : (
+        <Typography sx={{ fontSize: '11.5px', color: '#c5221f', fontStyle: 'italic' }}>
+          No processing options
+        </Typography>
+      )}
 
       {issueTags.length > 0 && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '4px', mt: '8px' }}>

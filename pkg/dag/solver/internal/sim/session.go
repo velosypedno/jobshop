@@ -42,19 +42,21 @@ func (s *Session) Solution() core.Solution {
 
 func (s *Session) PreviewOpSolution(op *core.Operation) core.OpSolution {
 	startOffset := s.getReadyOffset(op)
-	targetMachineIDs := s.machineTypeIndex[op.MachineType]
 
 	var bestMachineID core.MachineID
 	var bestPeriod core.Period
 	firstFound := false
 
-	for _, mID := range targetMachineIDs {
-		currentPeriod := s.findEarliestGap(startOffset, op.ProcessingTime, s.occupiedMap[mID])
+	for _, mode := range op.Modes {
+		targetMachineIDs := s.machineTypeIndex[mode.MachineType]
+		for _, mID := range targetMachineIDs {
+			currentPeriod := s.findEarliestGap(startOffset, mode.ProcessingTime, s.occupiedMap[mID])
 
-		if !firstFound || currentPeriod.End() < bestPeriod.End() {
-			bestPeriod = currentPeriod
-			bestMachineID = mID
-			firstFound = true
+			if !firstFound || isBetterPeriod(currentPeriod, bestPeriod) {
+				bestPeriod = currentPeriod
+				bestMachineID = mID
+				firstFound = true
+			}
 		}
 	}
 
@@ -62,6 +64,15 @@ func (s *Session) PreviewOpSolution(op *core.Operation) core.OpSolution {
 		Period:    bestPeriod,
 		MachineID: bestMachineID,
 	}
+}
+
+// isBetterPeriod prefers the earliest completion time (End); on ties, prefers shorter
+// processing time (Duration) so machine capacity is conserved.
+func isBetterPeriod(cand, best core.Period) bool {
+	if cand.End() != best.End() {
+		return cand.End() < best.End()
+	}
+	return cand.Duration < best.Duration
 }
 
 func (s *Session) CommitOpSolution(opID core.OpID, opSolution core.OpSolution) {
