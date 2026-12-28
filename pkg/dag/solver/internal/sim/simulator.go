@@ -11,10 +11,16 @@ type SimulationResult struct {
 	Solution core.Solution
 }
 
+type compiledMode struct {
+	duration       time.Duration
+	machineIndices []int
+}
+
 type FactorySimulator struct {
 	ops              []*core.Operation
-	problem          *core.Problem
+	opModes          [][]compiledMode
 	initialInDegrees []int
+	initialReady     []core.OpID
 	inDegreesBuf     []int
 	readyListBuf     []core.OpID
 	session          *Session
@@ -33,18 +39,36 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 		}
 	}
 
+	session := newSessionWithOps(problem.Machines, problem.Constraints.Hard.MachineDowntime, opsAmount)
+
 	initialInDegrees := make([]int, opsAmount)
+	initialReady := make([]core.OpID, 0, opsAmount)
+	opModes := make([][]compiledMode, opsAmount)
+
 	for i, op := range ops {
-		initialInDegrees[i] = len(op.Predecessors)
+		deg := len(op.Predecessors)
+		initialInDegrees[i] = deg
+		if deg == 0 {
+			initialReady = append(initialReady, core.OpID(i))
+		}
+		modes := make([]compiledMode, len(op.Modes))
+		for mIdx, mode := range op.Modes {
+			modes[mIdx] = compiledMode{
+				duration:       mode.ProcessingTime,
+				machineIndices: session.typeToMachineIdx[mode.MachineType],
+			}
+		}
+		opModes[i] = modes
 	}
 
 	return &FactorySimulator{
 		ops:              ops,
-		problem:          problem,
+		opModes:          opModes,
 		initialInDegrees: initialInDegrees,
+		initialReady:     initialReady,
 		inDegreesBuf:     make([]int, opsAmount),
 		readyListBuf:     make([]core.OpID, 0, opsAmount),
-		session:          NewSession(problem.Machines, problem.Constraints.Hard.MachineDowntime),
+		session:          session,
 	}
 }
 
@@ -62,34 +86,30 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 	}
 
 	copy(s.inDegreesBuf, s.initialInDegrees)
-
-	readyList := s.readyListBuf[:0]
-	for index, deg := range s.inDegreesBuf {
-		if deg == 0 {
-			readyList = append(readyList, core.OpID(index))
-		}
-	}
+	readyList := append(s.readyListBuf[:0], s.initialReady...)
 
 	s.session.Reset()
 	var finishOffset time.Duration
 
 	for len(readyList) > 0 {
 		mostPrioritized := 0
+		bestWeight := weights[readyList[0]]
 		for i := 1; i < len(readyList); i++ {
-			if weights[readyList[i]] < weights[readyList[mostPrioritized]] {
+			if w := weights[readyList[i]]; w < bestWeight {
+				bestWeight = w
 				mostPrioritized = i
 			}
 		}
 		opIdx := readyList[mostPrioritized]
 		op := s.ops[opIdx]
 
-		readyList[mostPrioritized] = readyList[len(readyList)-1]
-		readyList = readyList[:len(readyList)-1]
+		last := len(readyList) - 1
+		readyList[mostPrioritized] = readyList[last]
+		readyList = readyList[:last]
 
-		opSolution := s.session.findOpSolution(op)
-
-		if opSolution.Period.End() > finishOffset {
-			finishOffset = opSolution.Period.End()
+		period := s.session.scheduleOp(op, s.opModes[opIdx])
+		if end := period.Offset + period.Duration; end > finishOffset {
+			finishOffset = end
 		}
 
 		for _, successorOpID := range op.Successors {
