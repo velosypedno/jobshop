@@ -23,7 +23,7 @@ type FactorySimulator struct {
 	initialReady     []core.OpID
 	inDegreesBuf     []int
 	readyListBuf     []core.OpID
-	session          *Session
+	session          *session
 }
 
 func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
@@ -39,7 +39,7 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 		}
 	}
 
-	session := newSessionWithOps(problem.Machines, problem.Constraints.Hard.MachineDowntime, opsAmount)
+	sess := newSession(problem.Machines, problem.Constraints.Hard.MachineDowntime, opsAmount)
 
 	initialInDegrees := make([]int, opsAmount)
 	initialReady := make([]core.OpID, 0, opsAmount)
@@ -55,7 +55,7 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 		for mIdx, mode := range op.Modes {
 			modes[mIdx] = compiledMode{
 				duration:       mode.ProcessingTime,
-				machineIndices: session.typeToMachineIdx[mode.MachineType],
+				machineIndices: sess.typeToMachineIdx[mode.MachineType],
 			}
 		}
 		opModes[i] = modes
@@ -68,7 +68,7 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 		initialReady:     initialReady,
 		inDegreesBuf:     make([]int, opsAmount),
 		readyListBuf:     make([]core.OpID, 0, opsAmount),
-		session:          session,
+		session:          sess,
 	}
 }
 
@@ -88,7 +88,8 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 	copy(s.inDegreesBuf, s.initialInDegrees)
 	readyList := append(s.readyListBuf[:0], s.initialReady...)
 
-	s.session.Reset()
+	s.session.reset()
+	opMap := make(map[core.OpID]core.OpSolution, total)
 	var finishOffset time.Duration
 
 	for len(readyList) > 0 {
@@ -107,7 +108,11 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 		readyList[mostPrioritized] = readyList[last]
 		readyList = readyList[:last]
 
-		period := s.session.scheduleOp(op, s.opModes[opIdx])
+		period, machineID := s.session.scheduleOp(op, s.opModes[opIdx])
+		opMap[op.ID] = core.OpSolution{
+			Period:    period,
+			MachineID: machineID,
+		}
 		if end := period.Offset + period.Duration; end > finishOffset {
 			finishOffset = end
 		}
@@ -122,6 +127,6 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 
 	return &SimulationResult{
 		Cost:     finishOffset.Seconds(),
-		Solution: s.session.solution,
+		Solution: core.Solution{OperationMap: opMap},
 	}
 }

@@ -2,7 +2,6 @@ package greedy
 
 import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
 )
 
 // EarliestCompletionMeta is the immutable identity of the greedy Earliest Completion Time solver.
@@ -55,16 +54,16 @@ func (s *EarliestCompletionSolver) Solve(problem *core.Problem) core.SolveResult
 		}
 	}
 
-	sess := sim.NewSession(problem.Machines, problem.Constraints.Hard.MachineDowntime)
+	sess := newGreedySession(problem.Machines, problem.Constraints.Hard.MachineDowntime)
 
 	for len(readyList) > 0 {
 		bestIdx := 0
 		bestOp := opsByID[readyList[0]]
-		bestSol := sess.PreviewOpSolution(bestOp)
+		bestSol := sess.previewOpSolution(bestOp)
 
 		for i := 1; i < len(readyList); i++ {
 			candOp := opsByID[readyList[i]]
-			candSol := sess.PreviewOpSolution(candOp)
+			candSol := sess.previewOpSolution(candOp)
 			if isBetterPlacement(candSol, candOp.ID, bestSol, bestOp.ID) {
 				bestIdx = i
 				bestOp = candOp
@@ -75,7 +74,7 @@ func (s *EarliestCompletionSolver) Solve(problem *core.Problem) core.SolveResult
 		readyList[bestIdx] = readyList[len(readyList)-1]
 		readyList = readyList[:len(readyList)-1]
 
-		sess.CommitOpSolution(bestOp.ID, bestSol)
+		sess.commitOpSolution(bestOp.ID, bestSol)
 
 		for _, succID := range bestOp.Successors {
 			inDegrees[succID]--
@@ -86,7 +85,7 @@ func (s *EarliestCompletionSolver) Solve(problem *core.Problem) core.SolveResult
 	}
 
 	return core.SolveResult{
-		Solution:  sess.Solution(),
+		Solution:  sess.solution,
 		Telemetry: nil,
 	}
 }
