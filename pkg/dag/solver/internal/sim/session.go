@@ -2,7 +2,6 @@ package sim
 
 import (
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/velosypedno/jobshop/pkg/dag/core"
@@ -78,8 +77,6 @@ func (s *Session) PreviewOpSolution(op *core.Operation) core.OpSolution {
 	}
 }
 
-// isBetterPeriod prefers the earliest completion time (End); on ties, prefers shorter
-// processing time (Duration) so machine capacity is conserved.
 func isBetterPeriod(cand, best core.Period) bool {
 	if cand.End() != best.End() {
 		return cand.End() < best.End()
@@ -89,7 +86,19 @@ func isBetterPeriod(cand, best core.Period) bool {
 
 func (s *Session) CommitOpSolution(opID core.OpID, opSolution core.OpSolution) {
 	s.solution.OperationMap[opID] = opSolution
-	s.occupiedMap[opSolution.MachineID] = append(s.occupiedMap[opSolution.MachineID], opSolution.Period)
+	s.occupiedMap[opSolution.MachineID] = insertSortedPeriod(s.occupiedMap[opSolution.MachineID], opSolution.Period)
+}
+
+func insertSortedPeriod(slice []core.Period, p core.Period) []core.Period {
+	n := len(slice)
+	slice = append(slice, p)
+	i := n
+	for i > 0 && slice[i-1].Offset > p.Offset {
+		slice[i] = slice[i-1]
+		i--
+	}
+	slice[i] = p
+	return slice
 }
 
 func (s *Session) findOpSolution(op *core.Operation) core.OpSolution {
@@ -99,10 +108,6 @@ func (s *Session) findOpSolution(op *core.Operation) core.OpSolution {
 }
 
 func (s *Session) findEarliestGap(startOffset time.Duration, duration time.Duration, occupied []core.Period) core.Period {
-	sort.Slice(occupied, func(i, j int) bool {
-		return occupied[i].Offset < occupied[j].Offset
-	})
-
 	candidateOffset := startOffset
 
 	for _, slot := range occupied {
