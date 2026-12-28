@@ -89,3 +89,25 @@ func BenchmarkFactorySimulatorSimulate(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkFactorySimulatorEvaluate(b *testing.B) {
+	prob := buildBenchProblem(b)
+	simulator := NewFactorySimulator(prob)
+	n := simulator.TotalOperations()
+	rng := rand.New(rand.NewPCG(42, 99))
+	weights := make([]float64, n)
+	for i := range weights {
+		weights[i] = rng.Float64()
+	}
+
+	_ = simulator.Evaluate(weights)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		eval := simulator.Evaluate(weights)
+		if eval.Cost <= 0 {
+			b.Fatal("unexpected zero cost")
+		}
+	}
+}

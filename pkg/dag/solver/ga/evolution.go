@@ -53,7 +53,7 @@ var _ core.Telemetry = Telemetry{}
 type gaIndividual struct {
 	weights []float64
 	fitness float64
-	result  *sim.SimulationResult
+	eval    sim.EvaluationResult
 }
 
 type evolutionConfig struct {
@@ -98,12 +98,12 @@ func runEvolution(problem *core.Problem, cfg evolutionConfig) core.SolveResult {
 			weights[j] = rand.Float64()
 		}
 
-		res := simulator.Simulate(weights)
+		eval := simulator.Evaluate(weights)
 		totalEvals++
 		population[i] = &gaIndividual{
 			weights: weights,
-			result:  res,
-			fitness: 1.0 / (res.Cost + 1.0),
+			eval:    eval,
+			fitness: 1.0 / (eval.Cost + 1.0),
 		}
 	}
 
@@ -120,11 +120,11 @@ func runEvolution(problem *core.Problem, cfg evolutionConfig) core.SolveResult {
 	globalBest := -1.0
 
 	recordGeneration := func(genIdx int, pop []*gaIndividual) {
-		best := pop[0].result.Cost
-		worst := pop[0].result.Cost
+		best := pop[0].eval.Cost
+		worst := pop[0].eval.Cost
 		sum := 0.0
 		for _, ind := range pop {
-			c := ind.result.Cost
+			c := ind.eval.Cost
 			if c < best {
 				best = c
 			}
@@ -165,12 +165,12 @@ func runEvolution(problem *core.Problem, cfg evolutionConfig) core.SolveResult {
 			childWeights := cfg.crossoverFn(p1, p2, cfg.crossoverRate)
 			mutateGaussian(childWeights, cfg.mutationRate)
 
-			res := simulator.Simulate(childWeights)
+			eval := simulator.Evaluate(childWeights)
 			totalEvals++
 			newPopulation = append(newPopulation, &gaIndividual{
 				weights: childWeights,
-				result:  res,
-				fitness: 1.0 / (res.Cost + 1.0),
+				eval:    eval,
+				fitness: 1.0 / (eval.Cost + 1.0),
 			})
 		}
 
@@ -186,8 +186,10 @@ func runEvolution(problem *core.Problem, cfg evolutionConfig) core.SolveResult {
 		return improvedAtGen[i]
 	})
 
+	bestRes := simulator.Simulate(population[0].weights)
+
 	return core.SolveResult{
-		Solution: population[0].result.Solution,
+		Solution: bestRes.Solution,
 		Telemetry: Telemetry{
 			meta:             cfg.meta,
 			TotalGenerations: cfg.generations,

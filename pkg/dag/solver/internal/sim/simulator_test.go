@@ -173,10 +173,17 @@ func TestFactorySimulatorResetProducesIndependentConsistentSolutions(t *testing.
 	require.NoError(t, err)
 
 	sim := NewFactorySimulator(prob)
-	res1 := sim.Simulate([]float64{0.1, 0.5, 0.9})
-	res2 := sim.Simulate([]float64{0.9, 0.1, 0.5})
-	res3 := sim.Simulate([]float64{0.1, 0.5, 0.9})
+	w1 := []float64{0.1, 0.5, 0.9}
+	w2 := []float64{0.9, 0.1, 0.5}
 
+	eval1 := sim.Evaluate(w1)
+	res1 := sim.Simulate(w1)
+	eval2 := sim.Evaluate(w2)
+	res2 := sim.Simulate(w2)
+	res3 := sim.Simulate(w1)
+
+	assert.Equal(t, res1.Cost, eval1.Cost)
+	assert.Equal(t, res2.Cost, eval2.Cost)
 	assert.Equal(t, res1.Cost, res3.Cost)
 	assert.Equal(t, res1.Solution, res3.Solution)
 	assert.NotEqual(t, res1.Solution, res2.Solution)

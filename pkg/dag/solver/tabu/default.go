@@ -97,8 +97,9 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 		currentWeights[i] = rand.Float64()
 	}
 
-	currentRes := simulator.Simulate(currentWeights)
-	bestRes := currentRes
+	currentEval := simulator.Evaluate(currentWeights)
+	bestWeights := currentWeights
+	bestEval := currentEval
 	totalEvals := 1
 
 	tabuList := make(map[tabuMove]int)
@@ -108,7 +109,8 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 	improvedAtIter := make([]bool, 0, s.MaxIterations)
 
 	for iter := 0; iter < s.MaxIterations; iter++ {
-		var bestNeighborRes *sim.SimulationResult
+		hasBestNeighbor := false
+		var bestNeighborEval sim.EvaluationResult
 		var bestNeighborWeights []float64
 		var chosenMove tabuMove
 		chosenWasAspiration := false
@@ -125,17 +127,18 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 			copy(candidateWeights, currentWeights)
 			candidateWeights[i], candidateWeights[j] = candidateWeights[j], candidateWeights[i]
 
-			res := simulator.Simulate(candidateWeights)
+			eval := simulator.Evaluate(candidateWeights)
 			totalEvals++
 
 			isTabu := tabuList[m] > iter
-			if isTabu && res.Cost >= bestRes.Cost {
+			if isTabu && eval.Cost >= bestEval.Cost {
 				tabuBlockedMoves++
 				continue
 			}
 
-			if bestNeighborRes == nil || res.Cost < bestNeighborRes.Cost {
-				bestNeighborRes = res
+			if !hasBestNeighbor || eval.Cost < bestNeighborEval.Cost {
+				hasBestNeighbor = true
+				bestNeighborEval = eval
 				bestNeighborWeights = candidateWeights
 				chosenMove = m
 				chosenWasAspiration = isTabu
@@ -143,15 +146,16 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 		}
 
 		iterImproved := false
-		if bestNeighborRes != nil {
+		if hasBestNeighbor {
 			currentWeights = bestNeighborWeights
-			currentRes = bestNeighborRes
+			currentEval = bestNeighborEval
 			tabuList[chosenMove] = iter + s.TabuSize
 			if chosenWasAspiration {
 				aspirationOverrides++
 			}
-			if currentRes.Cost < bestRes.Cost {
-				bestRes = currentRes
+			if currentEval.Cost < bestEval.Cost {
+				bestWeights = currentWeights
+				bestEval = currentEval
 				iterImproved = true
 			}
 		}
@@ -165,8 +169,8 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 
 		rawIters = append(rawIters, IterationTelemetry{
 			Iteration:              iter + 1,
-			CurrentMakespanSeconds: currentRes.Cost,
-			BestMakespanSeconds:    bestRes.Cost,
+			CurrentMakespanSeconds: currentEval.Cost,
+			BestMakespanSeconds:    bestEval.Cost,
 			ActiveTabuCount:        activeTabu,
 			AspirationUsed:         chosenWasAspiration,
 		})
@@ -176,6 +180,8 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 	sampledIters, downsampled := telemetry.Downsample(rawIters, telemetry.DefaultMaxPoints, func(i int) bool {
 		return improvedAtIter[i]
 	})
+
+	bestRes := simulator.Simulate(bestWeights)
 
 	return core.SolveResult{
 		Solution: bestRes.Solution,

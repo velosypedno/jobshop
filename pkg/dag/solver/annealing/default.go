@@ -93,11 +93,13 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 		currentWeights[i] = rand.Float64()
 	}
 
-	currentRes := simulator.Simulate(currentWeights)
-	bestRes := currentRes
+	currentEval := simulator.Evaluate(currentWeights)
+	bestWeights := currentWeights
+	bestEval := currentEval
 	totalEvals := 1
 
 	if s.Alpha <= 0 || s.Alpha >= 1 || s.MinTemp <= 0 || s.InitialTemp <= s.MinTemp || s.Iterations <= 0 {
+		bestRes := simulator.Simulate(bestWeights)
 		return core.SolveResult{
 			Solution: bestRes.Solution,
 			Telemetry: Telemetry{
@@ -126,11 +128,11 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 
 		for i := 0; i < s.Iterations; i++ {
 			nextWeights := s.mutate(currentWeights)
-			nextRes := simulator.Simulate(nextWeights)
+			nextEval := simulator.Evaluate(nextWeights)
 			totalEvals++
 
-			isImproving := nextRes.Cost < currentRes.Cost
-			if s.shouldAccept(currentRes.Cost, nextRes.Cost, temp) {
+			isImproving := nextEval.Cost < currentEval.Cost
+			if s.shouldAccept(currentEval.Cost, nextEval.Cost, temp) {
 				stepAccepted++
 				acceptedTotal++
 				if isImproving {
@@ -139,9 +141,10 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 					worseningTotal++
 				}
 				currentWeights = nextWeights
-				currentRes = nextRes
-				if currentRes.Cost < bestRes.Cost {
-					bestRes = currentRes
+				currentEval = nextEval
+				if currentEval.Cost < bestEval.Cost {
+					bestWeights = currentWeights
+					bestEval = currentEval
 					stepBestImproved = true
 				}
 			} else {
@@ -152,8 +155,8 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 		rawSteps = append(rawSteps, StepTelemetry{
 			Step:                   stepIdx,
 			Temperature:            temp,
-			CurrentMakespanSeconds: currentRes.Cost,
-			BestMakespanSeconds:    bestRes.Cost,
+			CurrentMakespanSeconds: currentEval.Cost,
+			BestMakespanSeconds:    bestEval.Cost,
 			AcceptanceRate:         float64(stepAccepted) / float64(s.Iterations),
 		})
 		improvedAtStep = append(improvedAtStep, stepBestImproved)
@@ -164,6 +167,8 @@ func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
 	sampledSteps, downsampled := telemetry.Downsample(rawSteps, telemetry.DefaultMaxPoints, func(i int) bool {
 		return improvedAtStep[i]
 	})
+
+	bestRes := simulator.Simulate(bestWeights)
 
 	return core.SolveResult{
 		Solution: bestRes.Solution,

@@ -6,6 +6,10 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
+type EvaluationResult struct {
+	Cost float64
+}
+
 type SimulationResult struct {
 	Cost     float64
 	Solution core.Solution
@@ -74,6 +78,52 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 
 func (s *FactorySimulator) TotalOperations() int {
 	return len(s.ops)
+}
+
+func (s *FactorySimulator) Evaluate(weights []float64) EvaluationResult {
+	total := len(s.ops)
+	if total == 0 {
+		return EvaluationResult{}
+	}
+
+	copy(s.inDegreesBuf, s.initialInDegrees)
+	readyList := append(s.readyListBuf[:0], s.initialReady...)
+
+	s.session.reset()
+	var finishOffset time.Duration
+
+	for len(readyList) > 0 {
+		mostPrioritized := 0
+		bestWeight := weights[readyList[0]]
+		for i := 1; i < len(readyList); i++ {
+			if w := weights[readyList[i]]; w < bestWeight {
+				bestWeight = w
+				mostPrioritized = i
+			}
+		}
+		opIdx := readyList[mostPrioritized]
+		op := s.ops[opIdx]
+
+		last := len(readyList) - 1
+		readyList[mostPrioritized] = readyList[last]
+		readyList = readyList[:last]
+
+		period, _ := s.session.scheduleOp(op, s.opModes[opIdx])
+		if end := period.Offset + period.Duration; end > finishOffset {
+			finishOffset = end
+		}
+
+		for _, successorOpID := range op.Successors {
+			s.inDegreesBuf[successorOpID]--
+			if s.inDegreesBuf[successorOpID] == 0 {
+				readyList = append(readyList, successorOpID)
+			}
+		}
+	}
+
+	return EvaluationResult{
+		Cost: finishOffset.Seconds(),
+	}
 }
 
 // Simulate constructs a schedule using the provided priority weights for each operation.
