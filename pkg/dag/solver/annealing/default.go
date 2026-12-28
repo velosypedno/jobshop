@@ -1,38 +1,8 @@
 package annealing
 
 import (
-	"math"
-	"math/rand/v2"
-
 	"github.com/velosypedno/jobshop/pkg/dag/core"
-	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/sim"
-	"github.com/velosypedno/jobshop/pkg/dag/solver/internal/telemetry"
 )
-
-type StepTelemetry struct {
-	Step                   int
-	Temperature            float64
-	CurrentMakespanSeconds float64
-	BestMakespanSeconds    float64
-	AcceptanceRate         float64
-}
-
-type Telemetry struct {
-	TotalSteps             int
-	TotalEvaluations       int
-	AcceptedMoves          int
-	ImprovingMoves         int
-	WorseningAcceptedMoves int
-	RejectedMoves          int
-	Downsampled            bool
-	Steps                  []StepTelemetry
-}
-
-var _ core.Telemetry = Telemetry{}
-
-func (Telemetry) TelemetryMeta() core.SolverMeta {
-	return DefaultMeta
-}
 
 // DefaultMeta is the immutable identity of the default Simulated Annealing solver.
 // IMMUTABILITY RULE: Never change Family, Subtype, or Version once published.
@@ -71,143 +41,15 @@ func (s *DefaultSolver) Name() string {
 }
 
 func (s *DefaultSolver) Solve(problem *core.Problem) core.SolveResult {
-	simulator := sim.NewFactorySimulator(problem)
-	n := simulator.TotalOperations()
-	if n == 0 {
-		return core.SolveResult{Solution: core.NewSolution()}
-	}
-	if n == 1 {
-		res := simulator.Simulate([]float64{0})
-		return core.SolveResult{
-			Solution: res.Solution,
-			Telemetry: Telemetry{
-				TotalSteps:       0,
-				TotalEvaluations: 1,
-				Steps:            []StepTelemetry{},
-			},
-		}
-	}
-
-	currentWeights := make([]float64, n)
-	for i := range currentWeights {
-		currentWeights[i] = rand.Float64()
-	}
-
-	currentEval := simulator.Evaluate(currentWeights)
-	bestWeights := currentWeights
-	bestEval := currentEval
-	totalEvals := 1
-
-	if s.Alpha <= 0 || s.Alpha >= 1 || s.MinTemp <= 0 || s.InitialTemp <= s.MinTemp || s.Iterations <= 0 {
-		bestRes := simulator.Simulate(bestWeights)
-		return core.SolveResult{
-			Solution: bestRes.Solution,
-			Telemetry: Telemetry{
-				TotalSteps:       0,
-				TotalEvaluations: totalEvals,
-				Steps:            []StepTelemetry{},
-			},
-		}
-	}
-
-	var (
-		acceptedTotal  int
-		improvingTotal int
-		worseningTotal int
-		rejectedTotal  int
-		rawSteps       []StepTelemetry
-		improvedAtStep []bool
-	)
-
-	temp := s.InitialTemp
-	stepIdx := 0
-	for temp > s.MinTemp {
-		stepIdx++
-		stepAccepted := 0
-		stepBestImproved := false
-
-		for i := 0; i < s.Iterations; i++ {
-			nextWeights := s.mutate(currentWeights)
-			nextEval := simulator.Evaluate(nextWeights)
-			totalEvals++
-
-			isImproving := nextEval.Cost < currentEval.Cost
-			if s.shouldAccept(currentEval.Cost, nextEval.Cost, temp) {
-				stepAccepted++
-				acceptedTotal++
-				if isImproving {
-					improvingTotal++
-				} else {
-					worseningTotal++
-				}
-				currentWeights = nextWeights
-				currentEval = nextEval
-				if currentEval.Cost < bestEval.Cost {
-					bestWeights = currentWeights
-					bestEval = currentEval
-					stepBestImproved = true
-				}
-			} else {
-				rejectedTotal++
-			}
-		}
-
-		rawSteps = append(rawSteps, StepTelemetry{
-			Step:                   stepIdx,
-			Temperature:            temp,
-			CurrentMakespanSeconds: currentEval.Cost,
-			BestMakespanSeconds:    bestEval.Cost,
-			AcceptanceRate:         float64(stepAccepted) / float64(s.Iterations),
-		})
-		improvedAtStep = append(improvedAtStep, stepBestImproved)
-
-		temp *= s.Alpha
-	}
-
-	sampledSteps, downsampled := telemetry.Downsample(rawSteps, telemetry.DefaultMaxPoints, func(i int) bool {
-		return improvedAtStep[i]
-	})
-
-	bestRes := simulator.Simulate(bestWeights)
-
-	return core.SolveResult{
-		Solution: bestRes.Solution,
-		Telemetry: Telemetry{
-			TotalSteps:             len(rawSteps),
-			TotalEvaluations:       totalEvals,
-			AcceptedMoves:          acceptedTotal,
-			ImprovingMoves:         improvingTotal,
-			WorseningAcceptedMoves: worseningTotal,
-			RejectedMoves:          rejectedTotal,
-			Downsampled:            downsampled,
-			Steps:                  sampledSteps,
-		},
-	}
-}
-
-func (s *DefaultSolver) mutate(weights []float64) []float64 {
-	next := make([]float64, len(weights))
-	copy(next, weights)
-
 	swaps := s.SwapsPerMutation
-	if swaps <= 0 {
-		swaps = 1
-	}
-
-	n := len(next)
-	for i := 0; i < swaps; i++ {
-		idx1 := rand.IntN(n)
-		idx2 := rand.IntN(n)
-		next[idx1], next[idx2] = next[idx2], next[idx1]
-	}
-
-	return next
-}
-
-func (s *DefaultSolver) shouldAccept(current, next, temp float64) bool {
-	if next < current {
-		return true
-	}
-	probability := math.Exp((current - next) / temp)
-	return rand.Float64() < probability
+	return runAnnealing(problem, annealingConfig{
+		meta:        DefaultMeta,
+		initialTemp: s.InitialTemp,
+		minTemp:     s.MinTemp,
+		alpha:       s.Alpha,
+		iterations:  s.Iterations,
+		swapsFn: func(_ float64) int {
+			return swaps
+		},
+	})
 }

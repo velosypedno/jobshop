@@ -68,7 +68,11 @@ function resolveTelemetry(
   solver: SolverItem | null,
 ): ResolvedTelemetry {
   const key = solver ? `${solver.family}/${solver.subtype}/${solver.version}` : ''
-  if (key === 'simulated_annealing/default/2026.12.17.1' && isAnnealingTelemetry(telemetry)) {
+  if (
+    (key === 'simulated_annealing/default/2026.12.17.1' ||
+      key === 'simulated_annealing/adaptive_swaps/2026.12.28.1') &&
+    isAnnealingTelemetry(telemetry)
+  ) {
     return { kind: 'annealing', data: telemetry }
   }
   if (

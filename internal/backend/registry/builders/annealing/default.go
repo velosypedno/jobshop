@@ -11,6 +11,7 @@ import (
 func All() []builders.Builder {
 	return []builders.Builder{
 		defaultBuilder{},
+		adaptiveSwapsBuilder{},
 	}
 }
 

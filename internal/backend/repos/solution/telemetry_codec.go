@@ -138,7 +138,7 @@ func decodeTelemetry(meta core.SolverMeta, raw []byte) (core.Telemetry, error) {
 	}
 
 	switch meta {
-	case annealing.DefaultMeta:
+	case annealing.DefaultMeta, annealing.AdaptiveSwapsMeta:
 		var dto dbAnnealingTelemetry
 		if err := json.Unmarshal(raw, &dto); err != nil {
 			return nil, fmt.Errorf("decode annealing telemetry: %w", err)
@@ -153,16 +153,17 @@ func decodeTelemetry(meta core.SolverMeta, raw []byte) (core.Telemetry, error) {
 				AcceptanceRate:         s.AcceptanceRate,
 			}
 		}
-		return annealing.Telemetry{
-			TotalSteps:             dto.TotalSteps,
-			TotalEvaluations:       dto.TotalEvaluations,
-			AcceptedMoves:          dto.AcceptedMoves,
-			ImprovingMoves:         dto.ImprovingMoves,
-			WorseningAcceptedMoves: dto.WorseningAcceptedMoves,
-			RejectedMoves:          dto.RejectedMoves,
-			Downsampled:            dto.Downsampled,
-			Steps:                  steps,
-		}, nil
+		return annealing.NewTelemetry(
+			meta,
+			dto.TotalSteps,
+			dto.TotalEvaluations,
+			dto.AcceptedMoves,
+			dto.ImprovingMoves,
+			dto.WorseningAcceptedMoves,
+			dto.RejectedMoves,
+			dto.Downsampled,
+			steps,
+		), nil
 
 	case ga.DefaultMeta, ga.ArithmeticCrossoverMeta:
 		var dto dbGaTelemetry

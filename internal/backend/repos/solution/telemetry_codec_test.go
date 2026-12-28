@@ -23,21 +23,43 @@ func TestTelemetryCodecRoundTrip(t *testing.T) {
 	})
 
 	t.Run("annealing round-trip", func(t *testing.T) {
-		orig := annealing.Telemetry{
-			TotalSteps:             10,
-			TotalEvaluations:       500,
-			AcceptedMoves:          200,
-			ImprovingMoves:         40,
-			WorseningAcceptedMoves: 160,
-			RejectedMoves:          300,
-			Downsampled:            false,
-			Steps: []annealing.StepTelemetry{
+		orig := annealing.NewTelemetry(
+			annealing.DefaultMeta,
+			10,
+			500,
+			200,
+			40,
+			160,
+			300,
+			false,
+			[]annealing.StepTelemetry{
 				{Step: 1, Temperature: 100.0, CurrentMakespanSeconds: 600, BestMakespanSeconds: 580, AcceptanceRate: 0.75},
 			},
-		}
+		)
 		raw, err := encodeTelemetry(orig)
 		require.NoError(t, err)
 		decoded, err := decodeTelemetry(annealing.DefaultMeta, raw)
+		require.NoError(t, err)
+		assert.Equal(t, orig, decoded)
+	})
+
+	t.Run("annealing adaptive_swaps round-trip", func(t *testing.T) {
+		orig := annealing.NewTelemetry(
+			annealing.AdaptiveSwapsMeta,
+			12,
+			600,
+			220,
+			55,
+			165,
+			380,
+			false,
+			[]annealing.StepTelemetry{
+				{Step: 1, Temperature: 100.0, CurrentMakespanSeconds: 590, BestMakespanSeconds: 570, AcceptanceRate: 0.72},
+			},
+		)
+		raw, err := encodeTelemetry(orig)
+		require.NoError(t, err)
+		decoded, err := decodeTelemetry(annealing.AdaptiveSwapsMeta, raw)
 		require.NoError(t, err)
 		assert.Equal(t, orig, decoded)
 	})

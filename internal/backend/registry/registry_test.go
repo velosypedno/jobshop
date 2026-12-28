@@ -41,7 +41,7 @@ func TestDefaultRegistry(t *testing.T) {
 	require.NoError(t, err)
 
 	list := reg.List()
-	require.Len(t, list, 6)
+	require.Len(t, list, 7)
 
 	assert.Equal(t, core.SolverFamilyGeneticAlgorithm, list[0].Family)
 	assert.Equal(t, "arithmetic_crossover", list[0].Subtype)
@@ -51,7 +51,10 @@ func TestDefaultRegistry(t *testing.T) {
 	assert.Equal(t, "earliest_completion", list[2].Subtype)
 	assert.Equal(t, core.SolverFamilyRandom, list[3].Family)
 	assert.Equal(t, core.SolverFamilySimulatedAnnealing, list[4].Family)
-	assert.Equal(t, core.SolverFamilyTabuSearch, list[5].Family)
+	assert.Equal(t, "adaptive_swaps", list[4].Subtype)
+	assert.Equal(t, core.SolverFamilySimulatedAnnealing, list[5].Family)
+	assert.Equal(t, "default", list[5].Subtype)
+	assert.Equal(t, core.SolverFamilyTabuSearch, list[6].Family)
 
 	for _, info := range list {
 		assert.Equal(t, builders.JSONSchemaDraft202012, info.ParamSchema.Schema)

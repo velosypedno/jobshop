@@ -12,7 +12,7 @@ import (
 
 func TestPrioritySwapBuilder(t *testing.T) {
 	list := All()
-	require.Len(t, list, 1)
+	require.Len(t, list, 2)
 	b := list[0]
 
 	valid := json.RawMessage(`{
@@ -48,4 +48,12 @@ func TestPrioritySwapBuilder(t *testing.T) {
 	assert.Equal(t, builders.ParamErrCrossFieldConstraint, codes["min_temp"])
 	assert.Equal(t, builders.ParamErrOutOfRange, codes["alpha"])
 	assert.Equal(t, builders.ParamErrOutOfRange, codes["iterations"])
+
+	adaptive := list[1]
+	assert.Equal(t, "adaptive_swaps", adaptive.Info().Subtype)
+	require.NoError(t, adaptive.Validate(valid))
+	s2, err := adaptive.Build("SA-Adaptive", valid)
+	require.NoError(t, err)
+	assert.Equal(t, "SA-Adaptive", s2.Name())
+	assert.Equal(t, "adaptive_swaps", s2.Meta().Subtype)
 }
