@@ -12,8 +12,12 @@ type SimulationResult struct {
 }
 
 type FactorySimulator struct {
-	ops     []*core.Operation
-	problem *core.Problem
+	ops              []*core.Operation
+	problem          *core.Problem
+	initialInDegrees []int
+	inDegreesBuf     []int
+	readyListBuf     []core.OpID
+	session          *Session
 }
 
 func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
@@ -29,9 +33,18 @@ func NewFactorySimulator(problem *core.Problem) *FactorySimulator {
 		}
 	}
 
+	initialInDegrees := make([]int, opsAmount)
+	for i, op := range ops {
+		initialInDegrees[i] = len(op.Predecessors)
+	}
+
 	return &FactorySimulator{
-		ops:     ops,
-		problem: problem,
+		ops:              ops,
+		problem:          problem,
+		initialInDegrees: initialInDegrees,
+		inDegreesBuf:     make([]int, opsAmount),
+		readyListBuf:     make([]core.OpID, 0, opsAmount),
+		session:          NewSession(problem.Machines, problem.Constraints.Hard.MachineDowntime),
 	}
 }
 
@@ -48,19 +61,16 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 		return &SimulationResult{Solution: core.NewSolution()}
 	}
 
-	currentInDegrees := make([]int, total)
-	for i, op := range s.ops {
-		currentInDegrees[i] = len(op.Predecessors)
-	}
+	copy(s.inDegreesBuf, s.initialInDegrees)
 
-	readyList := make([]core.OpID, 0, total)
-	for index, deg := range currentInDegrees {
+	readyList := s.readyListBuf[:0]
+	for index, deg := range s.inDegreesBuf {
 		if deg == 0 {
 			readyList = append(readyList, core.OpID(index))
 		}
 	}
 
-	sess := NewSession(s.problem.Machines, s.problem.Constraints.Hard.MachineDowntime)
+	s.session.Reset()
 	var finishOffset time.Duration
 
 	for len(readyList) > 0 {
@@ -76,15 +86,15 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 		readyList[mostPrioritized] = readyList[len(readyList)-1]
 		readyList = readyList[:len(readyList)-1]
 
-		opSolution := sess.findOpSolution(op)
+		opSolution := s.session.findOpSolution(op)
 
 		if opSolution.Period.End() > finishOffset {
 			finishOffset = opSolution.Period.End()
 		}
 
 		for _, successorOpID := range op.Successors {
-			currentInDegrees[successorOpID]--
-			if currentInDegrees[successorOpID] == 0 {
+			s.inDegreesBuf[successorOpID]--
+			if s.inDegreesBuf[successorOpID] == 0 {
 				readyList = append(readyList, successorOpID)
 			}
 		}
@@ -92,6 +102,6 @@ func (s *FactorySimulator) Simulate(weights []float64) *SimulationResult {
 
 	return &SimulationResult{
 		Cost:     finishOffset.Seconds(),
-		Solution: sess.solution,
+		Solution: s.session.solution,
 	}
 }

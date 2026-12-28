@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -12,16 +13,19 @@ type machineTypeIndex map[core.MachineType][]core.MachineID
 
 type Session struct {
 	occupiedMap      machineTimeSlots
+	baseDowntime     machineTimeSlots
 	machineTypeIndex machineTypeIndex
 	solution         core.Solution
 }
 
 func NewSession(machines []*core.Machine, downtime core.MachineDowntime) *Session {
 	timeSlotsMap := make(map[core.MachineID][]core.Period, len(machines))
+	baseDowntime := make(map[core.MachineID][]core.Period, len(machines))
 	typeIdx := make(map[core.MachineType][]core.MachineID)
 
 	for _, machine := range machines {
 		if dt := downtime.ForMachine(machine.ID); len(dt) > 0 {
+			baseDowntime[machine.ID] = slices.Clone(dt)
 			timeSlotsMap[machine.ID] = dt
 		} else {
 			timeSlotsMap[machine.ID] = []core.Period{}
@@ -31,9 +35,17 @@ func NewSession(machines []*core.Machine, downtime core.MachineDowntime) *Sessio
 
 	return &Session{
 		occupiedMap:      timeSlotsMap,
+		baseDowntime:     baseDowntime,
 		machineTypeIndex: typeIdx,
 		solution:         core.NewSolution(),
 	}
+}
+
+func (s *Session) Reset() {
+	for mID, slots := range s.occupiedMap {
+		s.occupiedMap[mID] = append(slots[:0], s.baseDowntime[mID]...)
+	}
+	s.solution = core.NewSolution()
 }
 
 func (s *Session) Solution() core.Solution {

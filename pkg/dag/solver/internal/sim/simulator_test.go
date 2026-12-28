@@ -134,3 +134,50 @@ func TestFactorySimulatorSelectsBestAlternativeModeAndBreaksTiesByDuration(t *te
 
 	assert.Equal(t, (1 * time.Hour).Seconds(), res.Cost)
 }
+
+func TestFactorySimulatorResetProducesIndependentConsistentSolutions(t *testing.T) {
+	dt, err := core.NewMachineDowntime(map[core.MachineID][]core.Period{
+		1: {{Offset: 30 * time.Minute, Duration: 1 * time.Hour}},
+		2: {{Offset: 0, Duration: 20 * time.Minute}},
+	})
+	require.NoError(t, err)
+
+	base := &core.Problem{
+		Machines: []*core.Machine{
+			{ID: 1, Type: 1, Name: "Assembler"},
+			{ID: 2, Type: 2, Name: "Industrial"},
+		},
+		Jobs: []*core.Job{
+			{
+				ID: 1,
+				Ops: map[core.OpID]*core.Operation{
+					0: {ID: 0, Name: "Op0", Modes: []core.ProcessingOption{
+						{MachineType: 1, ProcessingTime: 40 * time.Minute},
+						{MachineType: 2, ProcessingTime: 25 * time.Minute},
+					}, Successors: []core.OpID{2}},
+					1: {ID: 1, Name: "Op1", Modes: []core.ProcessingOption{
+						{MachineType: 1, ProcessingTime: 35 * time.Minute},
+						{MachineType: 2, ProcessingTime: 15 * time.Minute},
+					}},
+					2: {ID: 2, Name: "Op2", Modes: []core.ProcessingOption{
+						{MachineType: 1, ProcessingTime: 30 * time.Minute},
+						{MachineType: 2, ProcessingTime: 20 * time.Minute},
+					}, Predecessors: []core.OpID{0}},
+				},
+			},
+		},
+	}
+	prob, err := base.WithConstraints(core.Constraints{
+		Hard: core.HardConstraints{MachineDowntime: dt},
+	})
+	require.NoError(t, err)
+
+	sim := NewFactorySimulator(prob)
+	res1 := sim.Simulate([]float64{0.1, 0.5, 0.9})
+	res2 := sim.Simulate([]float64{0.9, 0.1, 0.5})
+	res3 := sim.Simulate([]float64{0.1, 0.5, 0.9})
+
+	assert.Equal(t, res1.Cost, res3.Cost)
+	assert.Equal(t, res1.Solution, res3.Solution)
+	assert.NotEqual(t, res1.Solution, res2.Solution)
+}
