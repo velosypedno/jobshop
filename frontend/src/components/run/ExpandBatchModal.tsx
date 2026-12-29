@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert,
   Box,
   Button,
   Checkbox,
@@ -24,8 +23,6 @@ import { SolverParamsChips } from '../solver/SolverParamsChips'
 import { expandBatch, type ExpandBatchResponse } from '../../api/batches'
 import { ApiError, toApiError } from '../../api/errors'
 import type { ProblemItem, RunSetItem, SolverItem } from '../../types'
-
-const MAX_RUNS_PER_EXPAND = 1000
 
 interface ExpandBatchModalProps {
   open: boolean
@@ -177,8 +174,7 @@ export function ExpandBatchModal({
     }
   }, [existingProblemIds, existingSolverIds, existingPairs, selectedProblemIds, selectedSolverIds, runsPerPair])
 
-  const exceedsLimit = newRunsCount > MAX_RUNS_PER_EXPAND
-  const canSubmit = newPairsCount > 0 && !exceedsLimit && !submitting && runsPerPair >= 1
+  const canSubmit = newPairsCount > 0 && !submitting && runsPerPair >= 1
 
   const toggleProblem = (id: string) => {
     setSelectedProblemIds((prev) =>
@@ -530,7 +526,7 @@ export function ExpandBatchModal({
               const parsed = Number.parseInt(e.target.value, 10)
               setRunsPerPair(Number.isNaN(parsed) ? 1 : Math.max(1, parsed))
             }}
-            slotProps={{ htmlInput: { min: 1, max: MAX_RUNS_PER_EXPAND } }}
+            slotProps={{ htmlInput: { min: 1 } }}
             sx={{ width: '160px', backgroundColor: '#fff' }}
           />
           <Box sx={{ textAlign: { xs: 'left', sm: 'right' } }}>
@@ -540,18 +536,10 @@ export function ExpandBatchModal({
                 : `Will add ${newPairsCount} new ${newPairsCount === 1 ? 'run set' : 'run sets'} (${newRunsCount} ${newRunsCount === 1 ? 'run' : 'runs'})`}
             </Typography>
             <Typography sx={{ fontSize: '11px', color: '#5f6368' }}>
-              Batch default: {defaultRunsPerPair} runs/pair · Max {MAX_RUNS_PER_EXPAND} new runs per
-              expansion
+              Batch default: {defaultRunsPerPair} runs/pair
             </Typography>
           </Box>
         </Box>
-
-        {exceedsLimit && (
-          <Alert severity="warning" sx={{ borderRadius: '8px' }}>
-            This expansion would create {newRunsCount} runs, exceeding the maximum of{' '}
-            {MAX_RUNS_PER_EXPAND} runs per operation. Reduce the selection or runs per pair.
-          </Alert>
-        )}
       </DialogContent>
 
       <DialogActions sx={{ px: '24px', py: '14px', borderTop: '1px solid #e8eaed' }}>

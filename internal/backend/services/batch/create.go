@@ -53,12 +53,6 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (CreateResult, 
 	}
 
 	totalRuns := len(input.ProblemIDs) * len(input.SolverIDs) * runsPerPair
-	if totalRuns > MaxRunsPerBatch {
-		return CreateResult{}, &domain.ValidationError{
-			Err:     domain.ErrInvalidInput,
-			Message: fmt.Sprintf("batch would create %d runs, exceeding maximum limit of %d", totalRuns, MaxRunsPerBatch),
-		}
-	}
 
 	for _, pid := range input.ProblemIDs {
 		if _, err := s.problemRepo.GetByID(ctx, pid); err != nil {

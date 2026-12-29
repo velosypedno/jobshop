@@ -13,7 +13,7 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-const MaxRunsPerSet = 1000
+const defaultRunsPerSet = 1
 
 type problemReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error)
@@ -88,13 +88,7 @@ func New(
 func (s *Service) Create(ctx context.Context, input CreateInput) (CreateResult, error) {
 	runsCount := input.RunsCount
 	if runsCount <= 0 {
-		runsCount = 1
-	}
-	if runsCount > MaxRunsPerSet {
-		return CreateResult{}, &domain.ValidationError{
-			Err:     domain.ErrInvalidInput,
-			Message: fmt.Sprintf("runs_count %d exceeds maximum limit of %d", runsCount, MaxRunsPerSet),
-		}
+		runsCount = defaultRunsPerSet
 	}
 
 	if _, err := s.problemRepo.GetByID(ctx, input.ProblemID); err != nil {

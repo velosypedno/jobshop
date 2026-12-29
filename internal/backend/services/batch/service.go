@@ -12,8 +12,6 @@ import (
 	"github.com/velosypedno/jobshop/pkg/dag/core"
 )
 
-const MaxRunsPerBatch = 1000
-
 type problemReader interface {
 	GetByID(ctx context.Context, id uuid.UUID) (domain.Problem, error)
 }

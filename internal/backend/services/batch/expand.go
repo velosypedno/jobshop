@@ -128,12 +128,6 @@ func (s *Service) Expand(ctx context.Context, batchID uuid.UUID, input ExpandInp
 	}
 
 	totalNewRuns := len(newPairs) * runsPerPair
-	if totalNewRuns > MaxRunsPerBatch {
-		return ExpandResult{}, &domain.ValidationError{
-			Err:     domain.ErrInvalidInput,
-			Message: fmt.Sprintf("expansion would create %d runs, exceeding maximum limit of %d per operation", totalNewRuns, MaxRunsPerBatch),
-		}
-	}
 
 	neededProblems := make([]uuid.UUID, 0)
 	neededProblemSet := make(map[uuid.UUID]struct{})

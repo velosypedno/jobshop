@@ -31,7 +31,6 @@ import { createBatch } from '../../api/batches'
 import { ApiError, toApiError } from '../../api/errors'
 import type { ProblemItem, SolverItem } from '../../types'
 
-const MAX_RUNS = 1000
 const RUNS_COUNT_PRESETS = [1, 5, 10, 30, 50]
 
 export function LaunchPage() {
@@ -147,7 +146,7 @@ export function LaunchPage() {
       setSubmitError(new ApiError(400, null, 'Select both a problem and a solver.'))
       return
     }
-    const count = Math.max(1, Math.min(MAX_RUNS, runSetCount))
+    const count = Math.max(1, runSetCount)
     setSubmitting(true)
     setSubmitError(null)
     try {
@@ -175,10 +174,6 @@ export function LaunchPage() {
     }
     if (selectedProblemIds.size === 0 || selectedSolverIds.size === 0) {
       setSubmitError(new ApiError(400, null, 'Select at least one problem and one solver.'))
-      return
-    }
-    if (totalBatchRuns > MAX_RUNS) {
-      setSubmitError(new ApiError(400, null, `Batch exceeds maximum of ${MAX_RUNS} runs.`))
       return
     }
 
@@ -339,9 +334,9 @@ export function LaunchPage() {
                 value={runSetCount}
                 onChange={(e) => {
                   const v = parseInt(e.target.value, 10)
-                  setRunSetCount(Number.isNaN(v) ? 1 : Math.max(1, Math.min(MAX_RUNS, v)))
+                  setRunSetCount(Number.isNaN(v) ? 1 : Math.max(1, v))
                 }}
-                slotProps={{ htmlInput: { min: 1, max: MAX_RUNS } }}
+                slotProps={{ htmlInput: { min: 1 } }}
               />
               <Box sx={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                 {RUNS_COUNT_PRESETS.map((preset) => (
@@ -661,7 +656,7 @@ export function LaunchPage() {
                   {selectedProblemIds.size} problems × {selectedSolverIds.size} solvers ={' '}
                   <strong>{totalRunSetsInBatch} run sets</strong> × {runsPerPair}{' '}
                   {runsPerPair === 1 ? 'run' : 'runs'} ={' '}
-                  <strong style={{ color: totalBatchRuns > MAX_RUNS ? '#d93025' : '#2e7d32' }}>
+                  <strong style={{ color: '#2e7d32' }}>
                     {totalBatchRuns} total runs
                   </strong>
                 </Typography>
@@ -674,8 +669,7 @@ export function LaunchPage() {
                 disabled={
                   submitting ||
                   !batchName.trim() ||
-                  totalBatchRuns === 0 ||
-                  totalBatchRuns > MAX_RUNS
+                  totalBatchRuns === 0
                 }
                 startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />}
                 onClick={handleLaunchBatch}
