@@ -20,4 +20,5 @@ export {
   RunSetDetailPage,
   RunDetailPage,
   BatchDetailPage,
+  BatchProblemDetailPage,
 } from './run'

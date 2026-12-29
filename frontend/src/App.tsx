@@ -16,6 +16,7 @@ import {
   RunSetDetailPage,
   RunDetailPage,
   BatchDetailPage,
+  BatchProblemDetailPage,
 } from './pages'
 
 export default function App() {
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/runs/:id" element={<RunDetailPage />} />
           <Route path="/run-sets/:id" element={<RunSetDetailPage />} />
           <Route path="/batches/:id" element={<BatchDetailPage />} />
+          <Route path="/batches/:id/problems/:problemId" element={<BatchProblemDetailPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>

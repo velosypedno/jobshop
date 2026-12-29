@@ -126,9 +126,13 @@ export function RunSetDetailPage() {
     ]
     if (runSet.batch_id) {
       base.push({ label: `Batch ${runSet.batch_id.slice(0, 8)}…`, to: `/batches/${runSet.batch_id}` })
+      base.push({
+        label: problem?.name || `Problem ${runSet.problem_id.slice(0, 8)}…`,
+        to: `/batches/${runSet.batch_id}/problems/${runSet.problem_id}`,
+      })
     }
     return [...base, { label: runSet.name || `Run Set ${runSet.id.slice(0, 8)}…` }]
-  }, [runSet])
+  }, [runSet, problem])
 
   useBreadcrumbs(breadcrumbs)
 

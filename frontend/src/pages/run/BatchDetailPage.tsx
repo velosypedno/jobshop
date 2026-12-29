@@ -392,6 +392,7 @@ export function BatchDetailPage() {
               </Box>
             ) : (
               <BatchProblemGroups
+                batchId={batch.id}
                 runSets={runSets}
                 problemNameById={problemNameById}
                 solverById={solverById}
