@@ -33,6 +33,8 @@ import {
   type BatchRankMetric,
   type BatchTableView,
 } from '../../components/run/ProblemRankedSolversTable'
+import { ParetoFrontChart } from '../../components/run/charts/ParetoFrontChart'
+import type { ParetoMakespanMetric } from '../../components/run/charts/paretoModel'
 import { fetchBatchById } from '../../api/batches'
 import { fetchProblemById } from '../../api/problems'
 import { deleteRunSet, fetchRunSetsPage } from '../../api/runSets'
@@ -74,8 +76,21 @@ export function BatchProblemDetailPage() {
   const [error, setError] = useState<ApiError | null>(null)
 
   const [metric, setMetric] = useState<BatchRankMetric>('mean')
+  const [paretoMetric, setParetoMetric] = useState<ParetoMakespanMetric>('mean')
   const [viewMode, setViewMode] = useState<BatchTableView>('detailed')
   const [deleteRunSetTarget, setDeleteRunSetTarget] = useState<RunSetItem | null>(null)
+
+  const handleTableMetricChange = useCallback((next: BatchRankMetric) => {
+    setMetric(next)
+    if (next !== 'runtime') {
+      setParetoMetric(next)
+    }
+  }, [])
+
+  const handleParetoMetricChange = useCallback((next: ParetoMakespanMetric) => {
+    setParetoMetric(next)
+    setMetric(next)
+  }, [])
 
   const problemLabel = useMemo(() => {
     if (problem?.name) return problem.name
@@ -367,6 +382,26 @@ export function BatchProblemDetailPage() {
           />
 
           <SectionCard
+            title="Pareto Front — Makespan vs Runtime"
+            subtitle="Trade-off between schedule quality (makespan) and compute time (runtime). Lower-left solvers dominate upper-right ones."
+          >
+            {loadingRunSets ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: '48px' }}>
+                <CircularProgress size={28} sx={{ color: '#2e7d32' }} />
+              </Box>
+            ) : (
+              <ParetoFrontChart
+                title={`${problemLabel} — Pareto Front`}
+                subtitle={`Batch: ${batch.name}`}
+                runSets={runSets}
+                solverById={solverById}
+                metric={paretoMetric}
+                onMetricChange={handleParetoMetricChange}
+              />
+            )}
+          </SectionCard>
+
+          <SectionCard
             title={`Ranked Solvers (${runSets.length} ${runSets.length === 1 ? 'solver' : 'solvers'})`}
             subtitle={`Solvers evaluated on "${problemLabel}" within batch "${batch.name}", ranked from best (top) to worst (bottom).`}
           >
@@ -405,7 +440,7 @@ export function BatchProblemDetailPage() {
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <RankControlsBar
                   metric={metric}
-                  onMetricChange={setMetric}
+                  onMetricChange={handleTableMetricChange}
                   viewMode={viewMode}
                   onViewModeChange={setViewMode}
                 />
